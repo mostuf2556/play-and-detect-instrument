@@ -1,0 +1,314 @@
+import React from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
+import {
+  FINGER_NAMES,
+  FeedbackState,
+  GUITAR_STRINGS,
+  MusicEvent,
+  PitchReading,
+  midiToFrequency,
+  midiToNoteLabel,
+} from '../types/music';
+
+interface PitchCoachPanelProps {
+  targetNote: MusicEvent | null;
+  micActive: boolean;
+  micError: string | null;
+  rmsLevel: number;
+  latestPitch: PitchReading | null;
+  feedback: FeedbackState;
+  centsTolerance: number;
+  effectiveRmsThreshold: number;
+  onStartMic: () => void;
+  onHearTarget: () => void;
+  onReset: () => void;
+}
+
+export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
+  targetNote,
+  micActive,
+  micError,
+  rmsLevel,
+  latestPitch,
+  feedback,
+  centsTolerance,
+  effectiveRmsThreshold,
+  onStartMic,
+  onHearTarget,
+  onReset,
+}) => {
+  const stringInfo = targetNote?.string
+    ? GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)
+    : null;
+
+  // Map cents (-50..+50) to slider percentage (0..100)
+  const clampedCents = latestPitch ? Math.max(-50, Math.min(50, latestPitch.cents)) : 0;
+  const needlePct = 50 + clampedCents;
+  const levelPct = Math.min(100, Math.round(rmsLevel * 650));
+  const thresholdPct = Math.min(96, Math.max(2, Math.round(effectiveRmsThreshold * 650)));
+
+  const renderFeedbackBanner = () => {
+    if (feedback.kind === 'complete') {
+      return (
+        <div className="flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Lesson complete — every note played accurately.</span>
+          </span>
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Play again
+          </button>
+        </div>
+      );
+    }
+
+    if (feedback.kind === 'holding') {
+      return (
+        <div className="py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Matching {feedback.detectedLabel} — hold steady</span>
+            </span>
+            <span className="font-mono text-xs tabular-nums">
+              {feedback.cents >= 0 ? `+${feedback.cents}` : feedback.cents}¢
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full rounded-full bg-[#0F6B4E]/20 overflow-hidden">
+            <div
+              className="h-full bg-[#0F6B4E] transition-[width] duration-75"
+              style={{ width: `${Math.round(feedback.progress * 100)}%` }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (feedback.kind === 'matched') {
+      return (
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>Matched {feedback.detectedLabel} — advancing cursor</span>
+        </div>
+      );
+    }
+
+    if (feedback.kind === 'close-sharp') {
+      return (
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B45309]/10 text-[#92400E] text-sm font-medium">
+          <ArrowDown className="w-4 h-4 shrink-0" />
+          <span>
+            Right note ({feedback.detectedLabel}), slightly sharp ({feedback.cents > 0 ? `+${feedback.cents}` : feedback.cents}¢) — ease finger pressure or tune slightly down.
+          </span>
+        </div>
+      );
+    }
+
+    if (feedback.kind === 'close-flat') {
+      return (
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B45309]/10 text-[#92400E] text-sm font-medium">
+          <ArrowUp className="w-4 h-4 shrink-0" />
+          <span>
+            Right note ({feedback.detectedLabel}), slightly flat ({feedback.cents}¢) — press closer to the fret wire or tune slightly up.
+          </span>
+        </div>
+      );
+    }
+
+    if (feedback.kind === 'wrong-note') {
+      return (
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B91C1C]/10 text-[#991B1B] text-sm font-medium">
+          <XCircle className="w-4 h-4 shrink-0" />
+          <span>
+            Heard <span className="font-mono">{feedback.detectedLabel}</span> — play a{' '}
+            {feedback.direction === 'higher' ? 'lower' : 'higher'} note.
+          </span>
+        </div>
+      );
+    }
+
+    if (!micActive) {
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[#F3F1EC] text-[#44403C] text-sm">
+          <span className="flex items-center gap-2">
+            <MicOff className="w-4 h-4 shrink-0 text-[#78716C]" />
+            <span>Microphone paused. Start listening or click any fret below.</span>
+          </span>
+          <button
+            type="button"
+            onClick={onStartMic}
+            className="text-xs font-semibold text-[#0F6B4E] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Enable mic
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#1D4ED8]/8 text-[#1E40AF] text-sm font-medium">
+        <Mic className="w-4 h-4 shrink-0" />
+        <span>
+          Listening — pluck {targetNote?.writtenNote?.replace(/\d+$/, '') ?? 'the highlighted note'}
+          {targetNote?.string !== undefined && targetNote?.fret !== undefined
+            ? ` (String ${targetNote.string}, ${targetNote.fret === 0 ? 'open' : `fret ${targetNote.fret}`})`
+            : ''}
+          .
+        </span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium text-[#78716C]">Pointed note</p>
+          {targetNote && !targetNote.isRest ? (
+            <div className="flex items-baseline gap-3 mt-1">
+              <span className="font-serif text-4xl font-semibold text-[#1C1917] leading-none">
+                {targetNote.writtenNote?.replace('#', '♯')}
+              </span>
+              <span className="font-serif text-2xl text-[#57534E]">
+                {targetNote.solfege}
+              </span>
+              {targetNote.lyric && (
+                <span className="text-base italic text-[#78716C]">
+                  “{targetNote.lyric}”
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="font-serif text-2xl text-[#57534E] mt-1">
+              {feedback.kind === 'complete' ? 'Finished' : 'Rest'}
+            </p>
+          )}
+
+          {targetNote && !targetNote.isRest && stringInfo && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+              <span>
+                String {targetNote.string} ({stringInfo.name})
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{FINGER_NAMES[targetNote.finger ?? 0]}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs tabular-nums">
+                Sounds {midiToNoteLabel(targetNote.soundingMidi ?? 48)} (
+                {midiToFrequency(targetNote.soundingMidi ?? 48).toFixed(1)} Hz)
+              </span>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onHearTarget}
+          disabled={!targetNote || targetNote.isRest}
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Volume2 className="w-3.5 h-3.5" />
+          Hear note
+        </button>
+      </div>
+
+      {micError && (
+        <div className="py-2.5 px-3.5 rounded-lg bg-[#B91C1C]/10 text-[#991B1B] text-sm">
+          {micError}
+        </div>
+      )}
+
+      {renderFeedbackBanner()}
+
+      {/* Real-time tuning needle & live mic signal meter */}
+      <div className="pt-2 space-y-3 border-t border-[#E5E2DC]">
+        <div className="flex items-center justify-between text-xs text-[#57534E]">
+          <span>Live pitch monitor</span>
+          <span className="font-mono tabular-nums text-[#1C1917]">
+            {latestPitch
+              ? `${latestPitch.label} · ${latestPitch.frequency.toFixed(1)} Hz · ${
+                  latestPitch.cents >= 0 ? `+${latestPitch.cents}` : latestPitch.cents
+                }¢`
+              : micActive
+              ? 'Waiting for string vibration'
+              : 'Idle'}
+          </span>
+        </div>
+
+        {/* Cents tuning bar */}
+        <div className="relative h-6 flex items-center">
+          <div className="w-full h-1.5 rounded-full bg-[#E5E2DC] relative overflow-hidden">
+            {/* Accepted tolerance window */}
+            <div
+              className="absolute top-0 bottom-0 bg-[#0F6B4E]/22"
+              style={{
+                left: `${50 - Math.min(48, centsTolerance)}%`,
+                width: `${Math.min(96, centsTolerance * 2)}%`,
+              }}
+            />
+          </div>
+          {/* Center tick */}
+          <div className="absolute left-1/2 -translate-x-1/2 w-0.5 h-4 bg-[#78716C]/60" />
+          {/* Live needle */}
+          <div
+            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-white shadow-sm transition-[left,background-color] duration-75 ${
+              !latestPitch
+                ? 'bg-[#A8A29E] opacity-50'
+                : feedback.kind === 'holding' || feedback.kind === 'matched'
+                ? 'bg-[#0F6B4E]'
+                : feedback.kind === 'wrong-note'
+                ? 'bg-[#B91C1C]'
+                : 'bg-[#B45309]'
+            }`}
+            style={{ left: `${needlePct}%` }}
+          />
+        </div>
+        <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#78716C] -mt-2">
+          <span>-50¢ flat</span>
+          <span>0¢ in tune</span>
+          <span>+50¢ sharp</span>
+        </div>
+
+        {/* Input loudness bar with active noise gate tick */}
+        <div className="flex items-center gap-3 pt-1">
+          <span className="text-[11px] text-[#78716C] whitespace-nowrap shrink-0">
+            Mic level
+          </span>
+          <div className="relative flex-1 h-2 rounded-full bg-[#E5E2DC] overflow-visible">
+            <div className="w-full h-full rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-[width] duration-75 ${
+                  rmsLevel >= effectiveRmsThreshold ? 'bg-[#0F6B4E]' : 'bg-[#A8A29E]'
+                }`}
+                style={{ width: `${micActive ? levelPct : 0}%` }}
+              />
+            </div>
+            <div
+              title={`Detection gate: ${(effectiveRmsThreshold * 1000).toFixed(1)} mRMS`}
+              className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[#1C1917] rounded-full"
+              style={{ left: `${thresholdPct}%` }}
+            />
+          </div>
+          <span className="font-mono text-[10px] tabular-nums text-[#78716C] whitespace-nowrap shrink-0">
+            Gate {(effectiveRmsThreshold * 1000).toFixed(0)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

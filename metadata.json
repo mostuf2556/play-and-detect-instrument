@@ -1,0 +1,6 @@
+{
+  "name": "Corda Note",
+  "description": "Real-time classical guitar sheet music teacher with live microphone pitch detection, wait-for-note play cursor, and interactive fingerboard guide.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

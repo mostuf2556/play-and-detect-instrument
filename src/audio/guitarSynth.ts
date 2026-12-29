@@ -1,0 +1,94 @@
+import { midiToFrequency } from '../types/music';
+
+/**
+ * Lightweight Web Audio synthesizer producing a warm nylon-string classical guitar pluck
+ * (fundamental + natural harmonics through a decaying low-pass filter).
+ */
+class NylonGuitarSynth {
+  private ctx: AudioContext | null = null;
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  playMidi(soundingMidi: number, durationSec = 1.4, volume = 0.28): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const freq = midiToFrequency(soundingMidi);
+    const now = ctx.currentTime;
+
+    const masterGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(4200, freq * 8.5), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.8), now + durationSec * 0.7);
+    filter.Q.value = 1.2;
+
+    // Gentle body resonance bump around 180 Hz
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'peaking';
+    bodyFilter.frequency.value = 185;
+    bodyFilter.gain.value = 3.5;
+    bodyFilter.Q.value = 1.8;
+
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    masterGain.gain.exponentialRampToValueAtTime(volume * 0.42, now + 0.14);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+    filter.connect(bodyFilter);
+    bodyFilter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    // Combine soft triangle fundamental with gentle 2nd & 3rd nylon harmonics
+    const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> = [
+      { ratio: 1, gain: 0.75, type: 'triangle' },
+      { ratio: 2, gain: 0.26, type: 'sine' },
+      { ratio: 3, gain: 0.1, type: 'sine' },
+    ];
+
+    partials.forEach(({ ratio, gain, type }) => {
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq * ratio, now);
+      oscGain.gain.value = gain;
+      osc.connect(oscGain);
+      oscGain.connect(filter);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.05);
+    });
+  }
+
+  playMatchedChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.09);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+}
+
+export const guitarSynth = new NylonGuitarSynth();
