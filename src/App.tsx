@@ -15,7 +15,10 @@ import {
   Maximize2,
   Mic,
   MicOff,
+  Minus,
+  Pencil,
   Play,
+  Plus,
   Radio,
   RefreshCw,
   Repeat,
@@ -24,6 +27,7 @@ import {
   Search,
   SkipForward,
   Square,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
@@ -106,6 +110,29 @@ const SONGS_KEY = 'corda-note-songs-v1';
 const AI_PREFS_KEY = 'corda-note-ai-prefs-v1';
 const LEGACY_OPENROUTER_PREFS_KEY = 'corda-note-openrouter-prefs-v1';
 const ADVANCE_COOLDOWN_MS = 280; // Prevents decaying string from triggering next identical note
+
+const CUSTOM_SONG_ACCENTS = [
+  '#0F6B4E',
+  '#1D4ED8',
+  '#7C3AED',
+  '#C2410C',
+  '#0891B2',
+  '#B45309',
+  '#E11D48',
+] as const;
+
+function getSongAccentColor(song: Song, index = 0): string {
+  return song.accentColor ?? CUSTOM_SONG_ACCENTS[index % CUSTOM_SONG_ACCENTS.length];
+}
+
+function getSongCategoryLabel(song: Song): string {
+  if (!BUILT_IN_SONG_IDS.has(song.id)) return 'Custom';
+  if (song.category === 'rhyme') return 'Rhyme';
+  if (song.category === 'classical') return 'Classical';
+  if (song.category === 'folk') return 'Folk';
+  if (song.category === 'study') return 'Study';
+  return 'Song';
+}
 
 function createLayoutPreset(mode: WorkspaceLayoutMode): WorkspaceLayoutState {
   if (mode === 'split') {
@@ -379,6 +406,10 @@ export default function App() {
   const [songs, setSongs] = useState<Song[]>(loadSongs);
   const [selectedSongId, setSelectedSongId] = useState<string>(() => loadSongs()[0].id);
   const [songFilter, setSongFilter] = useState<string>('');
+  const [songCategoryFilter, setSongCategoryFilter] = useState<
+    'all' | 'rhyme' | 'classical-folk' | 'custom'
+  >('all');
+  const [showAllSongsGrid, setShowAllSongsGrid] = useState(false);
   const song = useMemo(
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0],
     [songs, selectedSongId]
@@ -413,6 +444,9 @@ export default function App() {
   const [isFretboardPopup, setIsFretboardPopup] = useState(false);
   const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false);
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
+  const [importExportTab, setImportExportTab] = useState<'import' | 'export'>('import');
+  const [isRenamingSongTitle, setIsRenamingSongTitle] = useState(false);
+  const [songTitleDraft, setSongTitleDraft] = useState('');
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [logErrorCount, setLogErrorCount] = useState(0);
   const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
@@ -1135,7 +1169,7 @@ export default function App() {
     }
     const ev = song.events[currentIndex];
     if (!ev) return;
-    const msPerBeat = 60000 / Math.max(40, settings.bpm);
+    const msPerBeat = 60000 / Math.max(36, settings.bpm);
     const timer = window.setTimeout(() => {
       advanceCursor('skipped');
     }, Math.max(450, ev.beats * msPerBeat));
@@ -1370,6 +1404,7 @@ export default function App() {
     const nextSong = songs.find((s) => s.id === newSongId);
     if (!nextSong) return;
     setSelectedSongId(newSongId);
+    setIsRenamingSongTitle(false);
     setPendingLoopStart(null);
     setIsBarSelectMode(false);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: nextSong.totalMeasures });
@@ -1378,7 +1413,9 @@ export default function App() {
     setMeasureChordOverrides({});
     setNoteStatuses({});
     setCurrentIndex(getFirstPlayableIndex(nextSong));
-    setSettings((prev) => ({ ...prev, bpm: nextSong.defaultBpm }));
+    const nextBpm = Math.max(36, Math.min(220, nextSong.defaultBpm || 92));
+    setSettings((prev) => ({ ...prev, bpm: nextBpm }));
+    settingsRef.current = { ...settingsRef.current, bpm: nextBpm };
     holdStartRef.current = null;
     pitchHistoryRef.current = [];
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
@@ -1464,15 +1501,22 @@ export default function App() {
         return [...SONGS, ...updatedCustom];
       });
       const first = imported[0];
+      setAppMode('practice');
+      appModeRef.current = 'practice';
+      setIsRenamingSongTitle(false);
       setSongFilter('');
       setSelectedSongId(first.id);
+      setPendingLoopStart(null);
+      setIsBarSelectMode(false);
       setLoop({ enabled: false, startMeasure: 1, endMeasure: first.totalMeasures });
       setCustomPianoRhMidi(null);
       setCustomChordId(null);
       setMeasureChordOverrides({});
       setNoteStatuses({});
       setCurrentIndex(getFirstPlayableIndex(first));
-      setSettings((prev) => ({ ...prev, bpm: first.defaultBpm }));
+      const nextBpm = Math.max(36, Math.min(220, first.defaultBpm || 92));
+      setSettings((prev) => ({ ...prev, bpm: nextBpm }));
+      settingsRef.current = { ...settingsRef.current, bpm: nextBpm };
       holdStartRef.current = null;
       pitchHistoryRef.current = [];
       setLatestPitch(null);
@@ -1486,15 +1530,55 @@ export default function App() {
     [micActive]
   );
 
+  const handleRenameCustomSong = useCallback((songId: string, rawTitle: string) => {
+    if (BUILT_IN_SONG_IDS.has(songId)) return;
+    const trimmed = rawTitle.trim().slice(0, 100);
+    if (!trimmed) return;
+    setSongs((prev) => {
+      const updated = prev.map((s) => (s.id === songId ? { ...s, title: trimmed } : s));
+      const customOnly = updated.filter((s) => !BUILT_IN_SONG_IDS.has(s.id));
+      try {
+        localStorage.setItem(SONGS_KEY, JSON.stringify(customOnly));
+      } catch {
+        // ignore storage quota errors
+      }
+      return updated;
+    });
+    setReplaceNotice(`Renamed song to "${trimmed}".`);
+  }, []);
+
+  const handleSetBpm = useCallback((nextBpm: number) => {
+    const clamped = Math.max(36, Math.min(220, Math.round(nextBpm)));
+    setSettings((s) => ({ ...s, bpm: clamped }));
+    settingsRef.current = { ...settingsRef.current, bpm: clamped };
+  }, []);
+
+  const openImportExportModal = useCallback((tab: 'import' | 'export' = 'import') => {
+    setImportExportTab(tab);
+    setIsImportExportOpen(true);
+  }, []);
+
   const customSongs = useMemo(
     () => songs.filter((s) => !BUILT_IN_SONG_IDS.has(s.id)),
     [songs]
   );
   const hasCustomSongs = customSongs.length > 0;
 
+  const builtInOrdered = useMemo(
+    () =>
+      [...SONGS].sort(
+        (a, b) => (a.popularityRank ?? Number.MAX_SAFE_INTEGER) - (b.popularityRank ?? Number.MAX_SAFE_INTEGER)
+      ),
+    []
+  );
+  const activeSongAccent = useMemo(() => {
+    const idx = Math.max(0, songs.findIndex((s) => s.id === song.id));
+    return getSongAccentColor(song, idx);
+  }, [song, songs]);
+
   const handleHearTarget = useCallback(() => {
     if (!targetNote || targetNote.isRest) return;
-    const secPerBeat = 60 / Math.max(40, settings.bpm);
+    const secPerBeat = 60 / Math.max(36, settings.bpm);
     const dur = Math.max(0.95, targetNote.beats * secPerBeat * 1.15);
 
     if (settings.instrument === 'piano') {
@@ -1569,7 +1653,7 @@ export default function App() {
           setPlayAlongStats((prev) => ({ ...prev, attempted: prev.attempted + 1 }));
         }
 
-        const msPerBeat = 60000 / Math.max(40, activeSettings.bpm);
+        const msPerBeat = 60000 / Math.max(36, activeSettings.bpm);
         const durMs = ev.beats * msPerBeat;
         const shouldPlayGuide = !withDetection || playAlongGuideAudioRef.current;
 
@@ -2590,6 +2674,14 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => openImportExportModal('import')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Import MIDI
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowRecordInputPad((v) => !v)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
                 >
@@ -2738,9 +2830,77 @@ export default function App() {
         <section id="sheet-music" className="space-y-5 scroll-mt-20">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] [text-wrap:balance]">
-                {song.title}
-              </h1>
+              {isRenamingSongTitle && !BUILT_IN_SONG_IDS.has(song.id) ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (songTitleDraft.trim()) {
+                      handleRenameCustomSong(song.id, songTitleDraft);
+                    }
+                    setIsRenamingSongTitle(false);
+                  }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={songTitleDraft}
+                    onChange={(e) => setSongTitleDraft(e.target.value)}
+                    maxLength={100}
+                    autoFocus
+                    aria-label="Rename custom song"
+                    className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] px-3 py-1 rounded-lg border border-[#0F6B4E] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 max-w-md"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsRenamingSongTitle(false)}
+                    className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:bg-[#F3F1EC] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border shrink-0"
+                    style={{
+                      borderColor: `${activeSongAccent}45`,
+                      backgroundColor: `${activeSongAccent}14`,
+                      color: activeSongAccent,
+                    }}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-sm shrink-0"
+                      style={{ backgroundColor: activeSongAccent }}
+                      aria-hidden="true"
+                    />
+                    {song.popularityRank ? `#${song.popularityRank} · ` : ''}
+                    {getSongCategoryLabel(song)}
+                  </span>
+                  <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] [text-wrap:balance]">
+                    {song.title}
+                  </h1>
+                  {!BUILT_IN_SONG_IDS.has(song.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSongTitleDraft(song.title);
+                        setIsRenamingSongTitle(true);
+                      }}
+                      title="Rename this custom song"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Rename
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#57534E]">
                 <span>{song.composer}</span>
                 <span aria-hidden="true">·</span>
@@ -2776,10 +2936,11 @@ export default function App() {
                   s.subtitle.toLowerCase().includes(q) ||
                   s.composer.toLowerCase().includes(q) ||
                   s.keySignature.toLowerCase().includes(q) ||
-                  s.difficulty.toLowerCase().includes(q)
+                  s.difficulty.toLowerCase().includes(q) ||
+                  getSongCategoryLabel(s).toLowerCase().includes(q)
                 );
               };
-              const filteredBuiltIns = SONGS.filter(matchesSong);
+              const filteredBuiltIns = builtInOrdered.filter(matchesSong);
               const filteredCustoms = customSongs.filter(matchesSong);
               const totalMatches = filteredBuiltIns.length + filteredCustoms.length;
               const currentInMatches =
@@ -2820,7 +2981,7 @@ export default function App() {
                       id="song-picker"
                       value={song.id}
                       onChange={(e) => handleSongChange(e.target.value)}
-                      className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[260px]"
+                      className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[275px]"
                     >
                       {!currentInMatches && (
                         <option value={song.id}>
@@ -2828,10 +2989,11 @@ export default function App() {
                         </option>
                       )}
                       {filteredBuiltIns.length > 0 && (
-                        <optgroup label={`Built-in songs (${filteredBuiltIns.length})`}>
-                          {filteredBuiltIns.map((s) => (
+                        <optgroup label={`Popular repertoire (${filteredBuiltIns.length})`}>
+                          {filteredBuiltIns.map((s, idx) => (
                             <option key={s.id} value={s.id}>
-                              {s.title}
+                              #{s.popularityRank ?? idx + 1} · {s.title}
+                              {s.category === 'rhyme' ? ' (Rhyme)' : ''}
                             </option>
                           ))}
                         </optgroup>
@@ -2862,7 +3024,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIsImportExportOpen(true)}
+                    onClick={() => openImportExportModal('import')}
                     className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <ArrowUpDown className="w-3.5 h-3.5" />
@@ -2916,6 +3078,142 @@ export default function App() {
             })()}
           </div>
 
+          {/* Color-coded, popularity-ordered Repertoire & Rhymes Browser */}
+          {(() => {
+            const q = songFilter.trim().toLowerCase();
+            const rhymeCount = builtInOrdered.filter((s) => s.category === 'rhyme').length;
+            const classicalFolkCount = builtInOrdered.length - rhymeCount;
+            const allOrdered = [...builtInOrdered, ...customSongs];
+            const filteredBrowserSongs = allOrdered.filter((s) => {
+              const isCustom = !BUILT_IN_SONG_IDS.has(s.id);
+              if (songCategoryFilter === 'rhyme' && s.category !== 'rhyme') return false;
+              if (songCategoryFilter === 'classical-folk' && (isCustom || s.category === 'rhyme')) {
+                return false;
+              }
+              if (songCategoryFilter === 'custom' && !isCustom) return false;
+              if (!q) return true;
+              return (
+                s.title.toLowerCase().includes(q) ||
+                s.subtitle.toLowerCase().includes(q) ||
+                s.composer.toLowerCase().includes(q) ||
+                s.keySignature.toLowerCase().includes(q) ||
+                s.difficulty.toLowerCase().includes(q) ||
+                getSongCategoryLabel(s).toLowerCase().includes(q)
+              );
+            });
+
+            return (
+              <div className="bg-white border border-[#E5E2DC] rounded-2xl p-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C] mr-1">
+                      By popularity
+                    </span>
+                    {(
+                      [
+                        ['all', `All (${allOrdered.length})`],
+                        ['rhyme', `Rhymes (${rhymeCount})`],
+                        ['classical-folk', `Classics & Folk (${classicalFolkCount})`],
+                        ...(customSongs.length > 0
+                          ? ([['custom', `Custom (${customSongs.length})`]] as const)
+                          : []),
+                      ] as const
+                    ).map(([cat, label]) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSongCategoryFilter(cat)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          songCategoryFilter === cat
+                            ? 'bg-[#1C1917] text-white'
+                            : 'bg-[#F3F1EC] text-[#57534E] hover:text-[#1C1917] hover:bg-[#E8E5DE]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSongsGrid((v) => !v)}
+                    className="text-xs font-medium text-[#57534E] hover:text-[#1C1917] px-2.5 py-1 rounded-lg border border-[#E5E2DC] bg-[#FBFAF7] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {showAllSongsGrid
+                      ? 'Compact row'
+                      : `Show all (${filteredBrowserSongs.length})`}
+                  </button>
+                </div>
+
+                {filteredBrowserSongs.length > 0 && (
+                  <div
+                    className={
+                      showAllSongsGrid
+                        ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2'
+                        : 'flex gap-2 overflow-x-auto pb-1'
+                    }
+                  >
+                    {filteredBrowserSongs.map((s, idx) => {
+                      const isSelected = s.id === song.id;
+                      const cardAccent = getSongAccentColor(s, idx);
+                      const isCustom = !BUILT_IN_SONG_IDS.has(s.id);
+                      const categoryLabel = getSongCategoryLabel(s);
+                      const rankText = s.popularityRank
+                        ? `#${s.popularityRank}`
+                        : isCustom
+                        ? 'Custom'
+                        : `#${idx + 1}`;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => handleSongChange(s.id)}
+                          aria-pressed={isSelected}
+                          style={{
+                            borderLeftWidth: '4px',
+                            borderLeftColor: cardAccent,
+                            borderColor: isSelected ? cardAccent : '#E5E2DC',
+                            backgroundColor: isSelected
+                              ? `${cardAccent}1C`
+                              : `${cardAccent}0A`,
+                            boxShadow: isSelected ? `0 0 0 1px ${cardAccent}55` : undefined,
+                          }}
+                          className={`text-left rounded-xl border px-2.5 py-2 transition-all hover:brightness-[0.98] cursor-pointer ${
+                            showAllSongsGrid ? 'w-full' : 'min-w-[168px] max-w-[196px] shrink-0'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                            <span
+                              className="font-mono text-[11px] font-bold tabular-nums"
+                              style={{ color: cardAccent }}
+                            >
+                              {rankText}
+                            </span>
+                            <span
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                              style={{
+                                backgroundColor: `${cardAccent}18`,
+                                color: cardAccent,
+                              }}
+                            >
+                              {categoryLabel}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-[#1C1917] truncate">
+                            {s.title}
+                          </div>
+                          <div className="text-[11px] text-[#57534E] truncate mt-0.5">
+                            {s.keySignature} · {s.timeSignature.beatsPerMeasure}/
+                            {s.timeSignature.beatUnit}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {songFilter.trim() &&
             !SONGS.some(
               (s) =>
@@ -2923,7 +3221,8 @@ export default function App() {
                 s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
                 s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
                 s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase())
+                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                getSongCategoryLabel(s).toLowerCase().includes(songFilter.trim().toLowerCase())
             ) &&
             !customSongs.some(
               (s) =>
@@ -2931,11 +3230,12 @@ export default function App() {
                 s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
                 s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
                 s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase())
+                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                getSongCategoryLabel(s).toLowerCase().includes(songFilter.trim().toLowerCase())
             ) && (
               <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-xl bg-[#FBFAF7] border border-[#E5E2DC] text-xs text-[#44403C]">
                 <span>
-                  No songs match <strong className="text-[#1C1917]">“{songFilter.trim()}”</strong>. Copyrighted songs like <em>Do-Re-Mi</em> (“Do, a deer”) aren’t bundled in the public-domain library—try{' '}
+                  No songs match <strong className="text-[#1C1917]">“{songFilter.trim()}”</strong>. Try{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -2946,12 +3246,12 @@ export default function App() {
                   >
                     C Major First-Position Scale
                   </button>{' '}
-                  or add a custom song.
+                  or import/add a custom song.
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setIsImportExportOpen(true)}
+                    onClick={() => openImportExportModal('import')}
                     className="px-2.5 py-1 rounded-md border border-[#D6D3CD] bg-white font-semibold text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
                   >
                     Import (.json / .mid)
@@ -3027,6 +3327,8 @@ export default function App() {
                     micError={micError}
                     micPermission={micPermission}
                     playMode={settings.playMode}
+                    bpm={settings.bpm}
+                    defaultBpm={song.defaultBpm}
                     isPlayAlong={isPlayAlong}
                     playAlongGuideAudio={playAlongGuideAudio}
                     playAlongMatched={playAlongStats.matched}
@@ -3044,6 +3346,7 @@ export default function App() {
                     }
                     onTogglePlayAlong={handleTogglePlayAlong}
                     onSelectPlayMode={handleSetPlayMode}
+                    onChangeBpm={handleSetBpm}
                     onToggleGuideAudio={() => setPlayAlongGuideAudio((v) => !v)}
                     onToggleMic={() => (micActive ? stopMic() : startMic(isPlayAlong))}
                   />
@@ -3055,6 +3358,7 @@ export default function App() {
               return (
                 <div
                   key={panel.id}
+                  style={{ borderTopWidth: '3px', borderTopColor: activeSongAccent }}
                   className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] ${
                     workspaceLayout.mode === 'compact' ? 'p-3.5 sm:p-4' : 'p-4 sm:p-6'
                   }`}
@@ -3168,6 +3472,71 @@ export default function App() {
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
+
+                <div className="h-5 w-px bg-[#E5E2DC] mx-1 hidden sm:block" />
+
+                {/* Practice & Play Speed controls */}
+                <div
+                  className="inline-flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Practice and playback speed"
+                >
+                  <div className="inline-flex items-center rounded-lg border border-[#E5E2DC] bg-[#FBFAF7]">
+                    <button
+                      type="button"
+                      onClick={() => handleSetBpm(settings.bpm - 4)}
+                      disabled={settings.bpm <= 36}
+                      aria-label="Decrease speed by 4 BPM"
+                      title="Slower (-4 BPM)"
+                      className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetBpm(song.defaultBpm)}
+                      title={`Practice / play speed (song default: ${song.defaultBpm} BPM). Click to reset to 1×.`}
+                      className="px-2 py-1 font-mono text-xs font-semibold tabular-nums text-[#1C1917] hover:bg-[#ECEAE4] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {settings.bpm} BPM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetBpm(settings.bpm + 4)}
+                      disabled={settings.bpm >= 220}
+                      aria-label="Increase speed by 4 BPM"
+                      title="Faster (+4 BPM)"
+                      className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4]">
+                    {([0.5, 0.75, 1, 1.25, 1.5] as const).map((mult) => {
+                      const targetBpm = Math.max(
+                        36,
+                        Math.min(220, Math.round(song.defaultBpm * mult))
+                      );
+                      const isActive = Math.abs(settings.bpm - targetBpm) <= 1;
+                      return (
+                        <button
+                          key={mult}
+                          type="button"
+                          onClick={() => handleSetBpm(targetBpm)}
+                          title={`${mult}× song speed (${targetBpm} BPM)`}
+                          className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? 'bg-white text-[#1C1917] shadow-sm'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          {mult}×
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* View switcher (Guitar: Staff/Tabs/Both · Piano: Both/RH/LH) + layer toggles + Popup */}
@@ -3582,27 +3951,52 @@ export default function App() {
 
             {/* Sliders with explicit numeric values & units */}
             <div className="space-y-4">
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <label htmlFor="bpm-slider" className="font-medium text-[#57534E]">
-                    Listening tempo
+                    Practice / play speed
                   </label>
                   <span className="font-mono tabular-nums text-[#1C1917]">
-                    {settings.bpm} BPM
+                    {settings.bpm} BPM ·{' '}
+                    {(settings.bpm / Math.max(1, song.defaultBpm))
+                      .toFixed(2)
+                      .replace(/\.?0+$/, '')}
+                    ×
                   </span>
                 </div>
                 <input
                   id="bpm-slider"
                   type="range"
-                  min={48}
-                  max={136}
+                  min={36}
+                  max={220}
                   step={2}
                   value={settings.bpm}
-                  onChange={(e) =>
-                    setSettings((s) => ({ ...s, bpm: Number(e.target.value) }))
-                  }
+                  onChange={(e) => handleSetBpm(Number(e.target.value))}
                   className="studio-slider w-full"
                 />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {([0.5, 0.75, 1, 1.25, 1.5] as const).map((mult) => {
+                    const targetBpm = Math.max(
+                      36,
+                      Math.min(220, Math.round(song.defaultBpm * mult))
+                    );
+                    const active = Math.abs(settings.bpm - targetBpm) <= 1;
+                    return (
+                      <button
+                        key={mult}
+                        type="button"
+                        onClick={() => handleSetBpm(targetBpm)}
+                        className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md border transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E]'
+                            : 'border-[#E5E2DC] bg-white text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        {mult === 1 ? `1× (${song.defaultBpm})` : `${mult}×`}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -4160,11 +4554,14 @@ export default function App() {
 
       <ImportExportSongModal
         isOpen={isImportExportOpen}
+        initialTab={importExportTab}
         activeSong={song}
+        existingSongs={songs}
         customSongs={customSongs}
         instrument={settings.instrument}
         onClose={() => setIsImportExportOpen(false)}
         onImportSongs={handleImportSongs}
+        onRenameCustomSong={handleRenameCustomSong}
       />
 
       <DiagnosticLogModal

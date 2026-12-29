@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Mic,
   MicOff,
+  Minus,
+  Plus,
   Radio,
   Square,
   Volume2,
@@ -28,6 +30,8 @@ interface DetectionFeedbackBarProps {
   micError: string | null;
   micPermission: 'prompt' | 'granted' | 'denied' | 'unsupported';
   playMode: 'wait' | 'free';
+  bpm: number;
+  defaultBpm: number;
   isPlayAlong: boolean;
   playAlongGuideAudio: boolean;
   playAlongMatched: number;
@@ -41,6 +45,7 @@ interface DetectionFeedbackBarProps {
   fluteSummary?: string;
   onTogglePlayAlong: () => void;
   onSelectPlayMode: (mode: 'wait' | 'free') => void;
+  onChangeBpm: (bpm: number) => void;
   onToggleGuideAudio: () => void;
   onToggleMic: () => void;
 }
@@ -52,6 +57,8 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
   micError,
   micPermission,
   playMode,
+  bpm,
+  defaultBpm,
   isPlayAlong,
   playAlongGuideAudio,
   playAlongMatched,
@@ -65,6 +72,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
   fluteSummary,
   onTogglePlayAlong,
   onSelectPlayMode,
+  onChangeBpm,
   onToggleGuideAudio,
   onToggleMic,
 }) => {
@@ -377,6 +385,41 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               }`}
             >
               Tempo
+            </button>
+          </div>
+
+          <div
+            className="inline-flex items-center rounded-lg border border-[#E5E2DC] bg-[#FBFAF7] shrink-0"
+            role="group"
+            aria-label="Practice and play speed"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeBpm(bpm - 4)}
+              disabled={bpm <= 36}
+              aria-label="Decrease speed by 4 BPM"
+              title="Slower (-4 BPM)"
+              className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Minus className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeBpm(defaultBpm)}
+              title={`Practice/play speed (${(bpm / Math.max(1, defaultBpm)).toFixed(2).replace(/\.?0+$/, '')}×). Click to reset to song tempo (${defaultBpm} BPM).`}
+              className="px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1C1917] hover:bg-[#ECEAE4] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {bpm} BPM
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeBpm(bpm + 4)}
+              disabled={bpm >= 220}
+              aria-label="Increase speed by 4 BPM"
+              title="Faster (+4 BPM)"
+              className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <Plus className="w-3 h-3" />
             </button>
           </div>
 

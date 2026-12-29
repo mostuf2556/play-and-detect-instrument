@@ -56,6 +56,9 @@ export interface Song {
   totalMeasures: number;
   measuresPerSystem: number;
   practiceTip: string;
+  category?: 'rhyme' | 'classical' | 'folk' | 'study';
+  popularityRank?: number;
+  accentColor?: string;
   events: MusicEvent[];
 }
 

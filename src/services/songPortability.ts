@@ -658,9 +658,10 @@ export function parseImportedMidiFile(
     notes: recorded,
   });
 
+  const uniqueSuffix = Math.random().toString(36).slice(2, 6);
   return {
     ...song,
-    id: `custom-imp-mid-${Date.now()}`,
+    id: `custom-imp-mid-${Date.now()}-${uniqueSuffix}`,
     subtitle: `${recorded.length} imported MIDI notes · ${estimateKeyFromNotes(recorded)}`,
     composer: 'Imported MIDI',
     difficulty: 'Custom MIDI',

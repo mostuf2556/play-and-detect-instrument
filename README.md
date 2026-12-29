@@ -12,7 +12,7 @@ A real-time sheet music teacher and pitch-detection practice studio for **Guitar
 
 - **Multi-Instrument Practice**: Switch between classical guitar (treble `8vb` staff, TAB, and dynamically scalable fingerboard popup with highlighted lyrics), two-hand piano (Grand Staff, C2–C6 keyboard, and left-hand harmony options), and concert flute (Boehm fingering chart and pitch range up to `2200 Hz`).
 - **Real-Time Pitch Detection & Looping**: Uses Web Audio API + YIN autocorrelation with **Wait for note** and **Steady tempo** modes, color-coded notes, clickable `m.X`–`m.Y` measure-range looping, and composable Practice panels.
-- **Repertoire, Record & Game Modes**: Includes 18 built-in studies, `.corda.json` / `.mid` import & export, optional client-side OpenRouter song replacement/identification, an isolated **Record Song** MIDI studio, and a microphone-driven **Guitar Game**.
+- **Repertoire, Record & Game Modes**: Includes 26 built-in songs (10 popular rhymes and 16 classics/folk studies) color-coded and ordered by popularity, `.corda.json` / `.mid` import & export, optional client-side OpenRouter song replacement/identification, an isolated **Record Song** MIDI studio, and a microphone-driven **Guitar Game**.
 
 ## Local Development
 
