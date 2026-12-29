@@ -854,7 +854,7 @@ function readResponseHeaders(headers: Headers): Record<string, string> {
   return redactHeaders(out);
 }
 
-async function executeLoggedFetch(params: {
+export async function executeLoggedFetch(params: {
   url: string;
   method: 'GET' | 'POST';
   headers: Record<string, string>;

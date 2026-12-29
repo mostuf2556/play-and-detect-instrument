@@ -8,6 +8,7 @@ import {
   PracticeSettings,
   Song,
   findGuitarPositionForMidi,
+  getNoteColorByMidi,
 } from '../types/music';
 
 interface GuitarTabViewProps {
@@ -158,24 +159,27 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
   }, [song, currentIndex]);
 
   useEffect(() => {
-    if (!isStacked && activeSystemRef.current) {
+    if (settings.autoScroll && !isStacked && activeSystemRef.current) {
       activeSystemRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
     }
-  }, [activeSystemIndex, isStacked]);
+  }, [activeSystemIndex, isStacked, settings.autoScroll]);
 
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
     if (ev.isRest) return '#78716C';
+    const noteMidi = ev.writtenMidi ?? ev.soundingMidi;
+    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi) : null;
     if (idx === currentIndex && feedback.kind !== 'complete') {
       if (feedback.kind === 'matched' || feedback.kind === 'holding') return '#0F6B4E';
       if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return '#B45309';
       if (feedback.kind === 'wrong-note') return '#B91C1C';
-      return '#1D4ED8';
+      return pitchColor ?? '#1D4ED8';
     }
-    if (status === 'matched') return '#0F6B4E';
     if (status === 'skipped') return '#A8A29E';
+    if (pitchColor) return pitchColor;
+    if (status === 'matched') return '#0F6B4E';
     return '#1C1917';
   };
 
@@ -601,12 +605,22 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           fill={
                             isActive
                               ? color
+                              : settings.colorNotes && status !== 'skipped'
+                              ? `${color}1A`
                               : status === 'matched'
                               ? '#E8F3EE'
                               : badgeBg
                           }
-                          stroke={isActive ? color : status === 'matched' ? '#0F6B4E' : 'none'}
-                          strokeWidth={isActive ? 1.2 : 0.8}
+                          stroke={
+                            isActive
+                              ? color
+                              : settings.colorNotes && status !== 'skipped'
+                              ? color
+                              : status === 'matched'
+                              ? '#0F6B4E'
+                              : 'none'
+                          }
+                          strokeWidth={isActive ? 1.2 : settings.colorNotes ? 1.15 : 0.8}
                           className={!isActive ? 'group-hover:stroke-[#1D4ED8]/50' : ''}
                         />
                         <text
@@ -648,10 +662,12 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                             y={ly}
                             textAnchor="middle"
                             fontSize="11"
-                            fontWeight={isActive ? '700' : '500'}
+                            fontWeight={isActive || settings.colorNotes ? '700' : '500'}
                             fontFamily="IBM Plex Mono, monospace"
                             fill={
-                              isActive
+                              settings.colorNotes
+                                ? color
+                                : isActive
                                 ? '#1D4ED8'
                                 : status === 'matched'
                                 ? '#0F6B4E'
@@ -671,10 +687,12 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                             y={ly}
                             textAnchor="middle"
                             fontSize="11"
-                            fontWeight={isActive ? '700' : '500'}
+                            fontWeight={isActive || settings.colorNotes ? '600' : '500'}
                             fontFamily="Plus Jakarta Sans, sans-serif"
                             fill={
-                              isActive
+                              settings.colorNotes
+                                ? color
+                                : isActive
                                 ? '#1D4ED8'
                                 : status === 'matched'
                                 ? '#0F6B4E'

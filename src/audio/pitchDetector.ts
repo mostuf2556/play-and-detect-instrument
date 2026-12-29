@@ -24,8 +24,8 @@ export function detectPitchYIN(
     return { rms, reading: null };
   }
 
-  // 2. Define lag search range for guitar fundamentals (70 Hz - 1100 Hz)
-  const minTau = Math.max(2, Math.floor(sampleRate / 1100));
+  // 2. Define lag search range for guitar, piano & concert flute fundamentals (70 Hz - 2200 Hz)
+  const minTau = Math.max(2, Math.floor(sampleRate / 2200));
   const maxTau = Math.min(Math.floor(size / 2), Math.floor(sampleRate / 70));
   const halfLen = Math.floor(size / 2);
 
@@ -98,7 +98,7 @@ export function detectPitchYIN(
   }
 
   const frequency = sampleRate / refinedTau;
-  if (!Number.isFinite(frequency) || frequency < 70 || frequency > 1100) {
+  if (!Number.isFinite(frequency) || frequency < 70 || frequency > 2200) {
     return { rms, reading: null };
   }
 

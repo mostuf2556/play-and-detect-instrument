@@ -5,13 +5,16 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Circle,
   GripHorizontal,
   Maximize2,
   Mic,
   MicOff,
   Play,
+  Radio,
   RefreshCw,
   Repeat,
   RotateCcw,
@@ -21,15 +24,40 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { fluteSynth } from './audio/fluteSynth';
 import { guitarSynth } from './audio/guitarSynth';
+import { pianoSynth } from './audio/pianoSynth';
 import { MicrophonePitchEngine } from './audio/pitchDetector';
+import { DetectionFeedbackBar } from './components/DetectionFeedbackBar';
 import { DiagnosticLogModal, DiagnosticLogPanel } from './components/DiagnosticLogModal';
+import { FluteFingeringView } from './components/FluteFingeringView';
 import { GuitarFretboard } from './components/GuitarFretboard';
 import { GuitarTabView } from './components/GuitarTabView';
+import { LeftHandOptionsPanel } from './components/LeftHandOptionsPanel';
+import { PianoGrandStaff } from './components/PianoGrandStaff';
+import { PianoKeyboard } from './components/PianoKeyboard';
 import { PitchCoachPanel } from './components/PitchCoachPanel';
+import { PracticeLayoutBar } from './components/PracticeLayoutBar';
+import { RecordingStudio } from './components/RecordingStudio';
 import { ReplaceSongModal } from './components/ReplaceSongModal';
 import { SheetMusicStaff } from './components/SheetMusicStaff';
 import { SongSearchReportPanel } from './components/SongSearchReportPanel';
+import {
+  estimateBpmFromNotes,
+  identifyRecordingWithOpenRouter,
+  loadRecordedTakes,
+  recordedTakeToSong,
+  saveRecordedTakes,
+} from './services/recordingService';
+import { getFluteFingering, getFluteTargetMidi } from './music/fluteFingering';
+import {
+  ChordOption,
+  LeftHandOption,
+  buildLeftHandOption,
+  getChordOptionsForRightHandNote,
+  getPianoMelodyMidi,
+  getPianoRightHandFinger,
+} from './music/pianoHarmony';
 import {
   getDiagnosticCounts,
   installGlobalDiagnosticListeners,
@@ -52,21 +80,118 @@ import {
 import {
   FeedbackState,
   LoopRange,
+  NATURAL_NOTE_COLOR_LEGEND,
   NoteStatus,
   PitchReading,
+  PracticePanelId,
   PracticeSettings,
+  RecordedNote,
+  RecordedTake,
   Song,
+  SongIdentificationResult,
+  WorkspaceLayoutMode,
+  WorkspaceLayoutState,
   midiToNoteLabel,
 } from './types/music';
 
 const STORAGE_KEY = 'corda-note-settings-v1';
+const LAYOUT_KEY = 'corda-note-layout-v1';
 const COMPLETED_KEY = 'corda-note-completed-v1';
 const SONGS_KEY = 'corda-note-songs-v1';
 const AI_PREFS_KEY = 'corda-note-ai-prefs-v1';
 const LEGACY_OPENROUTER_PREFS_KEY = 'corda-note-openrouter-prefs-v1';
 const ADVANCE_COOLDOWN_MS = 280; // Prevents decaying string from triggering next identical note
 
+function createLayoutPreset(mode: WorkspaceLayoutMode): WorkspaceLayoutState {
+  if (mode === 'split') {
+    return {
+      mode: 'split',
+      panels: [
+        { id: 'detection', visible: true, span: 'full' },
+        { id: 'score', visible: true, span: 'half' },
+        { id: 'instrument', visible: true, span: 'half' },
+        { id: 'lhOptions', visible: true, span: 'full' },
+        { id: 'coach', visible: false, span: 'full' },
+        { id: 'tips', visible: false, span: 'full' },
+        { id: 'logs', visible: false, span: 'full' },
+      ],
+    };
+  }
+  if (mode === 'stack') {
+    return {
+      mode: 'stack',
+      panels: [
+        { id: 'score', visible: true, span: 'full' },
+        { id: 'detection', visible: true, span: 'full' },
+        { id: 'coach', visible: true, span: 'full' },
+        { id: 'instrument', visible: true, span: 'full' },
+        { id: 'lhOptions', visible: true, span: 'full' },
+        { id: 'tips', visible: true, span: 'full' },
+        { id: 'logs', visible: true, span: 'full' },
+      ],
+    };
+  }
+  // 'compact' — Score bar + Detection feedback bar + Instrument pressings together
+  return {
+    mode: 'compact',
+    panels: [
+      { id: 'score', visible: true, span: 'full' },
+      { id: 'detection', visible: true, span: 'full' },
+      { id: 'instrument', visible: true, span: 'full' },
+      { id: 'lhOptions', visible: true, span: 'full' },
+      { id: 'coach', visible: false, span: 'full' },
+      { id: 'tips', visible: false, span: 'full' },
+      { id: 'logs', visible: false, span: 'full' },
+    ],
+  };
+}
+
+function loadLayout(): WorkspaceLayoutState {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return createLayoutPreset('compact');
+    const parsed = JSON.parse(raw) as Partial<WorkspaceLayoutState>;
+    const validMode: WorkspaceLayoutMode =
+      parsed.mode === 'compact' || parsed.mode === 'split' || parsed.mode === 'stack'
+        ? parsed.mode
+        : 'compact';
+    const base = createLayoutPreset(validMode);
+    if (!Array.isArray(parsed.panels)) return base;
+    const validIds: PracticePanelId[] = [
+      'score',
+      'detection',
+      'instrument',
+      'lhOptions',
+      'coach',
+      'tips',
+      'logs',
+    ];
+    const seen = new Set<PracticePanelId>();
+    const panels = parsed.panels
+      .filter((p): p is { id: PracticePanelId; visible: boolean; span: 'full' | 'half' } =>
+        Boolean(p && validIds.includes(p.id) && !seen.has(p.id))
+      )
+      .map((p) => {
+        seen.add(p.id);
+        return {
+          id: p.id,
+          visible: typeof p.visible === 'boolean' ? p.visible : true,
+          span: p.span === 'half' ? ('half' as const) : ('full' as const),
+        };
+      });
+    for (const def of base.panels) {
+      if (!seen.has(def.id)) panels.push(def);
+    }
+    return { mode: validMode, panels };
+  } catch {
+    return createLayoutPreset('compact');
+  }
+}
+
 const DEFAULT_SETTINGS: PracticeSettings = {
+  instrument: 'guitar',
+  pianoHandPractice: 'both',
+  leftHandStyle: 'triad-block',
   playMode: 'wait',
   matchMode: 'guitar-8vb',
   notationView: 'staff',
@@ -74,6 +199,8 @@ const DEFAULT_SETTINGS: PracticeSettings = {
   showSolfege: true,
   showLyrics: true,
   showStringHints: true,
+  colorNotes: false,
+  autoScroll: true,
   centsTolerance: 35,
   micSensitivity: 0.015,
   sensitivityScale: 1.0,
@@ -265,9 +392,16 @@ export default function App() {
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
   const [micActive, setMicActive] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
+  const [micPermission, setMicPermission] = useState<
+    'prompt' | 'granted' | 'denied' | 'unsupported'
+  >('prompt');
   const [rmsLevel, setRmsLevel] = useState(0);
   const [latestPitch, setLatestPitch] = useState<PitchReading | null>(null);
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
+  const [isPlayAlong, setIsPlayAlong] = useState(false);
+  const [playAlongGuideAudio, setPlayAlongGuideAudio] = useState(false);
+  const [playAlongStats, setPlayAlongStats] = useState({ matched: 0, attempted: 0 });
+  const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutState>(loadLayout);
   const [isFretboardPopup, setIsFretboardPopup] = useState(false);
   const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
@@ -276,6 +410,180 @@ export default function App() {
   const [lastSearchReport, setLastSearchReport] = useState<SongGenerationReport | null>(null);
   const [popupPos, setPopupPos] = useState<{ x: number; y: number }>({ x: 24, y: 84 });
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
+  // Piano two-hand interactive state
+  const [customPianoRhMidi, setCustomPianoRhMidi] = useState<number | null>(null);
+  const [customChordId, setCustomChordId] = useState<string | null>(null);
+  const [measureChordOverrides, setMeasureChordOverrides] = useState<Record<number, ChordOption>>({});
+  const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
+  // Top-level workspace isolation: Practice vs Record Song
+  const [appMode, setAppMode] = useState<'practice' | 'record'>('practice');
+  const [showRecordInputPad, setShowRecordInputPad] = useState(false);
+  // Recording Studio state (live note capture, playback, persistence, OpenRouter ID)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recStartingMic, setRecStartingMic] = useState(false);
+  const [recElapsedMs, setRecElapsedMs] = useState(0);
+  const [recordedNotes, setRecordedNotes] = useState<RecordedNote[]>([]);
+  const [isPlayingRecording, setIsPlayingRecording] = useState(false);
+  const [activePlaybackNoteId, setActivePlaybackNoteId] = useState<string | null>(null);
+  const [playbackTimeMs, setPlaybackTimeMs] = useState(0);
+  const [savedTakes, setSavedTakes] = useState<RecordedTake[]>(loadRecordedTakes);
+  const [loadedTakeId, setLoadedTakeId] = useState<string | null>(null);
+  const [recUndoStack, setRecUndoStack] = useState<RecordedNote[][]>([]);
+  const [currentIdentification, setCurrentIdentification] =
+    useState<SongIdentificationResult | null>(null);
+  const [isIdentifying, setIsIdentifying] = useState(false);
+  const [identifyStatus, setIdentifyStatus] = useState<string | null>(null);
+  const [identifyError, setIdentifyError] = useState<string | null>(null);
+
+  const appModeRef = useRef(appMode);
+  const isPlayAlongRef = useRef(false);
+  const playAlongGuideAudioRef = useRef(true);
+  const playAlongMatchedIdsRef = useRef<Set<string>>(new Set());
+  const isRecordingRef = useRef(false);
+  const recStartRef = useRef(0);
+  const recStartedMicRef = useRef(false);
+  const recNotesRef = useRef<RecordedNote[]>([]);
+  const recLastMicSeenRef = useRef<{ midi: number; lastMs: number } | null>(null);
+  const recMicCandidateRef = useRef<{ midi: number; count: number; firstMs: number; lastMs: number } | null>(null);
+  const recLastSilenceAtRef = useRef<number | null>(null);
+  const recCounterRef = useRef(0);
+  const recTimerRef = useRef<number | null>(null);
+  const recPlayTimersRef = useRef<number[]>([]);
+  const recPlayRafRef = useRef<number | null>(null);
+  const recPlayStartRef = useRef(0);
+  const lastPitchSeenAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    appModeRef.current = appMode;
+  }, [appMode]);
+
+  useEffect(() => {
+    isPlayAlongRef.current = isPlayAlong;
+  }, [isPlayAlong]);
+
+  useEffect(() => {
+    playAlongGuideAudioRef.current = playAlongGuideAudio;
+  }, [playAlongGuideAudio]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(workspaceLayout));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [workspaceLayout]);
+
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
+
+  useEffect(() => {
+    recNotesRef.current = recordedNotes;
+  }, [recordedNotes]);
+
+  const appendRecordedNote = useCallback(
+    (midi: number, source: RecordedNote['source'], defaultDurationMs = 360) => {
+      if (!isRecordingRef.current) return;
+      const nowOffset = Math.max(0, Math.round(performance.now() - recStartRef.current));
+
+      if (source === 'mic') {
+        recLastSilenceAtRef.current = null;
+        const lastMic = recLastMicSeenRef.current;
+        if (lastMic && lastMic.midi === midi && nowOffset - lastMic.lastMs <= 220) {
+          // Extend active held note cleanly instead of spamming duplicate events
+          recLastMicSeenRef.current = { midi, lastMs: nowOffset };
+          recMicCandidateRef.current = null;
+          setRecordedNotes((prev) => {
+            if (prev.length === 0) return prev;
+            const copy = [...prev];
+            const last = copy[copy.length - 1];
+            if (last.source === 'mic' && last.midi === midi) {
+              const nextDur = Math.max(last.durationMs, nowOffset - last.startMs + 90);
+              if (nextDur !== last.durationMs) {
+                copy[copy.length - 1] = {
+                  ...last,
+                  durationMs: nextDur,
+                };
+              }
+            }
+            return copy;
+          });
+          return;
+        }
+
+        // Brief 2-frame onset stabilizer avoids single-frame harmonic glitches
+        const cand = recMicCandidateRef.current;
+        if (!cand || cand.midi !== midi || nowOffset - cand.lastMs > 180) {
+          recMicCandidateRef.current = { midi, count: 1, firstMs: nowOffset, lastMs: nowOffset };
+          return;
+        }
+        cand.count += 1;
+        cand.lastMs = nowOffset;
+        if (cand.count < 2) return;
+
+        const onsetStart = cand.firstMs;
+        recMicCandidateRef.current = null;
+        recLastMicSeenRef.current = { midi, lastMs: nowOffset };
+        recCounterRef.current += 1;
+        const note: RecordedNote = {
+          id: `rn-${Date.now()}-${recCounterRef.current}`,
+          midi,
+          label: midiToNoteLabel(midi).replace('#', '♯'),
+          startMs: onsetStart,
+          durationMs: Math.max(160, nowOffset - onsetStart + 120),
+          source,
+        };
+        setRecordedNotes((prev) => [...prev, note]);
+        return;
+      }
+
+      recCounterRef.current += 1;
+      const note: RecordedNote = {
+        id: `rn-${Date.now()}-${recCounterRef.current}`,
+        midi,
+        label: midiToNoteLabel(midi).replace('#', '♯'),
+        startMs: nowOffset,
+        durationMs: defaultDurationMs,
+        source,
+      };
+      setRecordedNotes((prev) => [...prev, note]);
+    },
+    []
+  );
+
+  const stopRecordingPlayback = useCallback(() => {
+    for (const id of recPlayTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    recPlayTimersRef.current = [];
+    if (recPlayRafRef.current !== null) {
+      cancelAnimationFrame(recPlayRafRef.current);
+      recPlayRafRef.current = null;
+    }
+    setIsPlayingRecording(false);
+    setActivePlaybackNoteId(null);
+    setPlaybackTimeMs(0);
+  }, []);
+
+  const stopRecordingSession = useCallback(() => {
+    if (recTimerRef.current !== null) {
+      window.clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
+    }
+    setIsRecording(false);
+    isRecordingRef.current = false;
+    recLastMicSeenRef.current = null;
+    recMicCandidateRef.current = null;
+    recLastSilenceAtRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recTimerRef.current !== null) window.clearInterval(recTimerRef.current);
+      for (const id of recPlayTimersRef.current) window.clearTimeout(id);
+      if (recPlayRafRef.current !== null) cancelAnimationFrame(recPlayRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     installGlobalDiagnosticListeners();
@@ -353,13 +661,63 @@ export default function App() {
   );
 
   const targetNote = song.events[currentIndex] ?? null;
+  const activeMeasure = targetNote?.measure ?? 1;
+  const songRhMidi = getPianoMelodyMidi(targetNote);
+  const activePianoRhMidi = customPianoRhMidi ?? songRhMidi ?? 60;
+
+  const chordOptions = useMemo(
+    () => getChordOptionsForRightHandNote(activePianoRhMidi, song.keySignature),
+    [activePianoRhMidi, song.keySignature]
+  );
+
+  const activeChord = useMemo(() => {
+    if (customPianoRhMidi !== null && customChordId) {
+      return chordOptions.find((c) => c.id === customChordId) ?? chordOptions[0];
+    }
+    return measureChordOverrides[activeMeasure] ?? chordOptions[0];
+  }, [customPianoRhMidi, customChordId, chordOptions, measureChordOverrides, activeMeasure]);
+
+  const activeLhOption = useMemo(
+    () => buildLeftHandOption(settings.leftHandStyle, activeChord),
+    [settings.leftHandStyle, activeChord]
+  );
+
+  const activeRhFinger = useMemo(
+    () => getPianoRightHandFinger(activePianoRhMidi),
+    [activePianoRhMidi]
+  );
+
+  const activeFluteMidi = useMemo(() => getFluteTargetMidi(targetNote), [targetNote]);
+  const activeFluteHint = useMemo(() => {
+    if (activeFluteMidi === null) return undefined;
+    const f = getFluteFingering(activeFluteMidi);
+    return {
+      midi: f.midi,
+      label: f.label,
+      register: f.register,
+      summary: f.summary,
+      airTip: f.airTip,
+    };
+  }, [activeFluteMidi]);
+
+  const measureChordOverridesRef = useRef(measureChordOverrides);
+  const activeLhOptionRef = useRef(activeLhOption);
+  useEffect(() => {
+    measureChordOverridesRef.current = measureChordOverrides;
+  }, [measureChordOverrides]);
+  useEffect(() => {
+    activeLhOptionRef.current = activeLhOption;
+  }, [activeLhOption]);
 
   const stopDemoPlayback = useCallback(() => {
     if (demoTimerRef.current !== null) {
       window.clearTimeout(demoTimerRef.current);
       demoTimerRef.current = null;
     }
+    pianoSynth.stopScheduled();
     setIsPlayingDemo(false);
+    setIsPlayAlong(false);
+    isPlayAlongRef.current = false;
   }, []);
 
   const advanceCursor = useCallback((markCurrentAs: NoteStatus) => {
@@ -445,7 +803,15 @@ export default function App() {
         }
       }
 
-      const targetSoundingMidi = ev.soundingMidi;
+      const isPiano = activeSettings.instrument === 'piano';
+      const isFlute = activeSettings.instrument === 'flute';
+      const targetSoundingMidi = isPiano
+        ? activeSettings.pianoHandPractice === 'left'
+          ? activeLhOptionRef.current.midis[0] ?? 48
+          : getPianoMelodyMidi(ev) ?? 60
+        : isFlute
+        ? getFluteTargetMidi(ev) ?? 72
+        : ev.soundingMidi;
       let isSamePitchClass = false;
       let semitoneDiff = reading.midi - targetSoundingMidi;
 
@@ -462,9 +828,40 @@ export default function App() {
       if (isSamePitchClass) {
         const absCents = Math.abs(reading.cents);
         if (isInstantPluck || absCents <= activeSettings.centsTolerance) {
+          // Play & Detect in Steady tempo mode: mark note matched without overriding the BPM cursor
+          const isTimedPlayAlong =
+            isPlayAlongRef.current && activeSettings.playMode === 'free';
+          if (isTimedPlayAlong) {
+            setNoteStatuses((prev) => ({ ...prev, [ev.id]: 'matched' }));
+            if (!playAlongMatchedIdsRef.current.has(ev.id)) {
+              playAlongMatchedIdsRef.current.add(ev.id);
+              setPlayAlongStats((prev) => ({ ...prev, matched: prev.matched + 1 }));
+              if (activeSettings.playConfirmationTone) {
+                if (isPiano) pianoSynth.playMatchedChime();
+                else if (isFlute) fluteSynth.playMatchedChime();
+                else guitarSynth.playMatchedChime();
+              }
+            }
+            setFeedback({
+              kind: 'matched',
+              detectedLabel: reading.label,
+              cents: reading.cents,
+            });
+            return;
+          }
+
           if (isInstantPluck) {
+            if (isPlayAlongRef.current && !playAlongMatchedIdsRef.current.has(ev.id)) {
+              playAlongMatchedIdsRef.current.add(ev.id);
+              setPlayAlongStats((prev) => ({
+                matched: prev.matched + 1,
+                attempted: prev.attempted + 1,
+              }));
+            }
             if (activeSettings.playConfirmationTone) {
-              guitarSynth.playMatchedChime();
+              if (isPiano) pianoSynth.playMatchedChime();
+              else if (isFlute) fluteSynth.playMatchedChime();
+              else guitarSynth.playMatchedChime();
             }
             setFeedback({
               kind: 'matched',
@@ -474,7 +871,11 @@ export default function App() {
             window.setTimeout(() => {
               advanceCursor('matched');
               window.setTimeout(() => {
-                setFeedback((f) => (f.kind === 'matched' ? { kind: micActive ? 'listening' : 'idle' } : f));
+                setFeedback((f) =>
+                  f.kind === 'matched'
+                    ? { kind: micEngineRef.current?.isRunning() || isPlayAlongRef.current ? 'listening' : 'idle' }
+                    : f
+                );
               }, 260);
             }, 140);
             return;
@@ -488,7 +889,16 @@ export default function App() {
 
           if (progress >= 1) {
             if (activeSettings.playConfirmationTone) {
-              guitarSynth.playMatchedChime();
+              if (isPiano) pianoSynth.playMatchedChime();
+              else if (isFlute) fluteSynth.playMatchedChime();
+              else guitarSynth.playMatchedChime();
+            }
+            if (isPlayAlongRef.current && !playAlongMatchedIdsRef.current.has(ev.id)) {
+              playAlongMatchedIdsRef.current.add(ev.id);
+              setPlayAlongStats((prev) => ({
+                matched: prev.matched + 1,
+                attempted: prev.attempted + 1,
+              }));
             }
             setFeedback({
               kind: 'matched',
@@ -519,7 +929,7 @@ export default function App() {
         }
       } else {
         holdStartRef.current = null;
-        if (activeSettings.playMode === 'wait') {
+        if (activeSettings.playMode === 'wait' || isPlayAlongRef.current) {
           setFeedback({
             kind: 'wrong-note',
             detectedLabel: reading.label,
@@ -541,11 +951,17 @@ export default function App() {
     setFeedback((prev) => (prev.kind === 'complete' ? prev : { kind: 'idle' }));
   }, []);
 
-  const startMic = useCallback(async () => {
+  const startMic = useCallback(async (keepPlayback = false): Promise<boolean> => {
     setMicError(null);
-    stopDemoPlayback();
+    if (!keepPlayback && !isPlayAlongRef.current) {
+      stopDemoPlayback();
+    }
     if (!micEngineRef.current) {
       micEngineRef.current = new MicrophonePitchEngine();
+    }
+    if (micEngineRef.current.isRunning()) {
+      setMicActive(true);
+      return true;
     }
     try {
       await micEngineRef.current.start(
@@ -556,38 +972,129 @@ export default function App() {
             lastUiFrameRef.current = now;
             setRmsLevel(rms);
             if (reading) {
+              lastPitchSeenAtRef.current = now;
               setLatestPitch(reading);
+            } else if (lastPitchSeenAtRef.current > 0 && now - lastPitchSeenAtRef.current > 450) {
+              setLatestPitch(null);
             }
           }
 
           if (reading) {
-            evaluatePitchAgainstTarget(reading, false);
-          } else if (holdStartRef.current !== null && now - holdStartRef.current > 240) {
-            holdStartRef.current = null;
+            if (isRecordingRef.current) {
+              appendRecordedNote(reading.midi, 'mic', 280);
+            } else if (appModeRef.current !== 'record') {
+              evaluatePitchAgainstTarget(reading, false);
+            }
+          } else {
+            if (isRecordingRef.current) {
+              if (recLastSilenceAtRef.current === null) {
+                recLastSilenceAtRef.current = now;
+              } else if (now - recLastSilenceAtRef.current > 130) {
+                // Clear held-note latch after a brief silence so repeated same notes split cleanly
+                recLastMicSeenRef.current = null;
+                recMicCandidateRef.current = null;
+              }
+            }
+            if (holdStartRef.current !== null && now - holdStartRef.current > 240) {
+              holdStartRef.current = null;
+            }
           }
         },
-        () => computeDetectionParams(settingsRef.current)
+        () => {
+          const base = computeDetectionParams(settingsRef.current);
+          // Slightly more forgiving clarity/gate while freely recording melodies
+          if (isRecordingRef.current || appModeRef.current === 'record') {
+            return {
+              rmsThreshold: Math.max(0.004, base.rmsThreshold * 0.72),
+              yinThreshold: Math.min(0.24, base.yinThreshold + 0.04),
+            };
+          }
+          return base;
+        }
       );
       setMicActive(true);
+      setMicPermission('granted');
       setFeedback((prev) => (prev.kind === 'complete' ? prev : { kind: 'listening' }));
+      return true;
     } catch (err) {
       const msg =
         err instanceof Error
           ? err.message
           : 'Could not access microphone. Please check browser permissions.';
-      setMicError(
-        msg.toLowerCase().includes('denied') || msg.toLowerCase().includes('permission')
-          ? 'Microphone permission was blocked. Allow mic access in your browser bar, or click notes on the guitar fingerboard below to practice.'
-          : msg
-      );
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('denied') ||
+        lower.includes('permission') ||
+        (err instanceof DOMException && err.name === 'NotAllowedError')
+      ) {
+        setMicPermission('denied');
+        setMicError(
+          'Microphone permission was blocked. Allow mic access in your browser site settings, or continue practicing with the on-screen instrument.'
+        );
+      } else if (
+        lower.includes('not supported') ||
+        lower.includes('mediadevices') ||
+        lower.includes('https')
+      ) {
+        setMicPermission('unsupported');
+        setMicError(msg);
+      } else {
+        setMicError(msg);
+      }
       logClient('error', 'microphone', `Microphone start failed: ${msg}`, undefined, { error: err });
       setMicActive(false);
+      return false;
     }
-  }, [evaluatePitchAgainstTarget, stopDemoPlayback]);
+  }, [appendRecordedNote, evaluatePitchAgainstTarget, stopDemoPlayback]);
 
-  // Free-flow auto-advance timer when user toggles Play Mode -> Free Flow
+  // Monitor browser microphone permission changes so UI updates automatically when the user unblocks access
   useEffect(() => {
-    if (settings.playMode !== 'free' || !micActive || feedback.kind === 'complete') {
+    if (typeof navigator === 'undefined') return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMicPermission('unsupported');
+      return;
+    }
+    if (!navigator.permissions?.query) return;
+    let status: PermissionStatus | null = null;
+    let cancelled = false;
+    navigator.permissions
+      .query({ name: 'microphone' as PermissionName })
+      .then((res) => {
+        if (cancelled) return;
+        status = res;
+        if (res.state === 'granted' || res.state === 'denied' || res.state === 'prompt') {
+          setMicPermission(res.state);
+          if (res.state === 'granted') {
+            setMicError(null);
+          }
+        }
+        res.onchange = () => {
+          if (res.state === 'granted' || res.state === 'denied' || res.state === 'prompt') {
+            setMicPermission(res.state);
+            if (res.state === 'granted') {
+              setMicError(null);
+            }
+          }
+        };
+      })
+      .catch(() => {
+        // Ignore on browsers/WebViews that don't support microphone permission queries
+      });
+    return () => {
+      cancelled = true;
+      if (status) status.onchange = null;
+    };
+  }, []);
+
+  // Free-flow auto-advance timer when user toggles Steady tempo with mic active (not during Play & Detect sequence)
+  useEffect(() => {
+    if (
+      settings.playMode !== 'free' ||
+      !micActive ||
+      isPlayAlong ||
+      isPlayingDemo ||
+      feedback.kind === 'complete'
+    ) {
       return;
     }
     const ev = song.events[currentIndex];
@@ -597,7 +1104,7 @@ export default function App() {
       advanceCursor('skipped');
     }, Math.max(450, ev.beats * msPerBeat));
     return () => window.clearTimeout(timer);
-  }, [settings.playMode, settings.bpm, micActive, currentIndex, song, feedback.kind, advanceCursor]);
+  }, [settings.playMode, settings.bpm, micActive, isPlayAlong, isPlayingDemo, currentIndex, song, feedback.kind, advanceCursor]);
 
   useEffect(() => {
     return () => {
@@ -720,6 +1227,9 @@ export default function App() {
     if (!nextSong) return;
     setSelectedSongId(newSongId);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: nextSong.totalMeasures });
+    setCustomPianoRhMidi(null);
+    setCustomChordId(null);
+    setMeasureChordOverrides({});
     setNoteStatuses({});
     setCurrentIndex(getFirstPlayableIndex(nextSong));
     setSettings((prev) => ({ ...prev, bpm: nextSong.defaultBpm }));
@@ -751,6 +1261,9 @@ export default function App() {
     });
     setSelectedSongId(newSong.id);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: newSong.totalMeasures });
+    setCustomPianoRhMidi(null);
+    setCustomChordId(null);
+    setMeasureChordOverrides({});
     setNoteStatuses({});
     setCurrentIndex(getFirstPlayableIndex(newSong));
     setSettings((prev) => ({ ...prev, bpm: newSong.defaultBpm }));
@@ -772,6 +1285,9 @@ export default function App() {
     }
     setSelectedSongId(SONGS[0].id);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: SONGS[0].totalMeasures });
+    setCustomPianoRhMidi(null);
+    setCustomChordId(null);
+    setMeasureChordOverrides({});
     setNoteStatuses({});
     setCurrentIndex(getFirstPlayableIndex(SONGS[0]));
     setSettings((prev) => ({ ...prev, bpm: SONGS[0].defaultBpm }));
@@ -786,94 +1302,288 @@ export default function App() {
   const hasCustomSongs = customSongs.length > 0;
 
   const handleHearTarget = useCallback(() => {
-    if (!targetNote || targetNote.isRest || targetNote.soundingMidi === undefined) return;
+    if (!targetNote || targetNote.isRest) return;
     const secPerBeat = 60 / Math.max(40, settings.bpm);
-    guitarSynth.playMidi(
-      targetNote.soundingMidi,
-      Math.max(0.85, targetNote.beats * secPerBeat * 1.15)
-    );
-  }, [targetNote, settings.bpm]);
+    const dur = Math.max(0.95, targetNote.beats * secPerBeat * 1.15);
+
+    if (settings.instrument === 'piano') {
+      const rh = getPianoMelodyMidi(targetNote);
+      if (settings.pianoHandPractice === 'right') {
+        if (rh !== null) pianoSynth.playMidi(rh, dur, 0.28);
+      } else if (settings.pianoHandPractice === 'left') {
+        pianoSynth.playBothHands(null, activeLhOption.midis, settings.leftHandStyle, dur);
+      } else {
+        pianoSynth.playBothHands(rh, activeLhOption.midis, settings.leftHandStyle, dur);
+      }
+      return;
+    }
+
+    if (settings.instrument === 'flute') {
+      const fm = getFluteTargetMidi(targetNote);
+      if (fm !== null) fluteSynth.playMidi(fm, dur);
+      return;
+    }
+
+    if (targetNote.soundingMidi === undefined) return;
+    guitarSynth.playMidi(targetNote.soundingMidi, dur);
+  }, [targetNote, settings.bpm, settings.instrument, settings.pianoHandPractice, settings.leftHandStyle, activeLhOption]);
+
+  const runPlaybackSequence = useCallback(
+    (withDetection: boolean) => {
+      const activeLoop = loopRef.current;
+      let startIdx =
+        feedback.kind === 'complete' ? getFirstPlayableIndex(song) : currentIndex;
+
+      if (activeLoop.enabled) {
+        const bounds = getLoopEventBounds(
+          song,
+          activeLoop.startMeasure,
+          activeLoop.endMeasure
+        );
+        if (startIdx < bounds.startEventIdx || startIdx > bounds.endEventIdx) {
+          startIdx = bounds.startEventIdx;
+        }
+      }
+
+      if (withDetection) {
+        playAlongMatchedIdsRef.current = new Set();
+        setPlayAlongStats({ matched: 0, attempted: 0 });
+        setIsPlayAlong(true);
+        isPlayAlongRef.current = true;
+        setIsPlayingDemo(false);
+        setFeedback({ kind: 'listening' });
+      } else {
+        setIsPlayingDemo(true);
+        setIsPlayAlong(false);
+        isPlayAlongRef.current = false;
+        setFeedback({ kind: 'idle' });
+      }
+
+      let lastPlayedMeasure = -1;
+
+      const stepEvent = (idx: number) => {
+        const activeSong = songRef.current;
+        const activeSettings = settingsRef.current;
+        const ev = activeSong.events[idx];
+        if (!ev) {
+          setIsPlayingDemo(false);
+          setIsPlayAlong(false);
+          isPlayAlongRef.current = false;
+          return;
+        }
+        setCurrentIndex(idx);
+        holdStartRef.current = null;
+        pitchHistoryRef.current = [];
+        if (withDetection && !ev.isRest) {
+          setPlayAlongStats((prev) => ({ ...prev, attempted: prev.attempted + 1 }));
+        }
+
+        const msPerBeat = 60000 / Math.max(40, activeSettings.bpm);
+        const durMs = ev.beats * msPerBeat;
+        const shouldPlayGuide = !withDetection || playAlongGuideAudioRef.current;
+
+        if (shouldPlayGuide) {
+          if (activeSettings.instrument === 'piano') {
+            const rh =
+              !ev.isRest && activeSettings.pianoHandPractice !== 'left'
+                ? getPianoMelodyMidi(ev)
+                : null;
+            const shouldPlayLh =
+              activeSettings.pianoHandPractice !== 'right' &&
+              ev.measure !== lastPlayedMeasure;
+
+            if (shouldPlayLh) {
+              lastPlayedMeasure = ev.measure;
+              const anchorEv = activeSong.events.find(
+                (e) => e.measure === ev.measure && !e.isRest
+              );
+              const anchorMidi = getPianoMelodyMidi(anchorEv) ?? 60;
+              const measureChord =
+                measureChordOverridesRef.current[ev.measure] ??
+                getChordOptionsForRightHandNote(anchorMidi, activeSong.keySignature)[0];
+              const lhOpt = buildLeftHandOption(activeSettings.leftHandStyle, measureChord);
+              const measureSec =
+                (activeSong.timeSignature.beatsPerMeasure *
+                  (4 / activeSong.timeSignature.beatUnit) *
+                  msPerBeat) /
+                1000;
+              pianoSynth.playBothHands(
+                rh,
+                lhOpt.midis,
+                activeSettings.leftHandStyle,
+                measureSec
+              );
+            } else if (rh !== null) {
+              pianoSynth.playMidi(rh, Math.max(0.45, (durMs / 1000) * 1.15), 0.25);
+            }
+          } else if (activeSettings.instrument === 'flute' && !ev.isRest) {
+            const fm = getFluteTargetMidi(ev);
+            if (fm !== null) fluteSynth.playMidi(fm, Math.max(0.42, (durMs / 1000) * 1.02));
+          } else if (!ev.isRest && ev.soundingMidi !== undefined) {
+            guitarSynth.playMidi(ev.soundingMidi, Math.max(0.45, (durMs / 1000) * 1.05));
+          }
+        }
+
+        const curLoop = loopRef.current;
+        let nextIdx = idx + 1;
+        if (curLoop.enabled) {
+          const bounds = getLoopEventBounds(
+            activeSong,
+            curLoop.startMeasure,
+            curLoop.endMeasure
+          );
+          if (nextIdx > bounds.endEventIdx) {
+            nextIdx = bounds.startEventIdx;
+            lastPlayedMeasure = -1;
+            if (withDetection) {
+              playAlongMatchedIdsRef.current = new Set();
+            }
+          }
+        }
+
+        if (nextIdx >= 0 && nextIdx < activeSong.events.length) {
+          demoTimerRef.current = window.setTimeout(() => stepEvent(nextIdx), durMs);
+        } else {
+          demoTimerRef.current = window.setTimeout(() => {
+            setIsPlayingDemo(false);
+            setIsPlayAlong(false);
+            isPlayAlongRef.current = false;
+          }, durMs);
+        }
+      };
+
+      stepEvent(startIdx);
+    },
+    [feedback.kind, song, currentIndex]
+  );
 
   const handleToggleDemoPlay = useCallback(() => {
     if (isPlayingDemo) {
       stopDemoPlayback();
       return;
     }
-    if (micActive) stopMic();
-    setIsPlayingDemo(true);
-    setFeedback({ kind: 'idle' });
+    if (isPlayAlong) stopDemoPlayback();
+    runPlaybackSequence(false);
+  }, [isPlayingDemo, isPlayAlong, stopDemoPlayback, runPlaybackSequence]);
 
-    const activeLoop = loopRef.current;
-    let startIdx =
-      feedback.kind === 'complete' ? getFirstPlayableIndex(song) : currentIndex;
+  const handleTogglePlayAlong = useCallback(async () => {
+    if (isPlayAlong) {
+      stopDemoPlayback();
+      stopMic();
+      return;
+    }
+    stopDemoPlayback();
+    playAlongMatchedIdsRef.current = new Set();
+    setPlayAlongStats({ matched: 0, attempted: 0 });
+    setIsPlayAlong(true);
+    isPlayAlongRef.current = true;
 
-    if (activeLoop.enabled) {
-      const bounds = getLoopEventBounds(
-        song,
-        activeLoop.startMeasure,
-        activeLoop.endMeasure
-      );
-      if (startIdx < bounds.startEventIdx || startIdx > bounds.endEventIdx) {
-        startIdx = bounds.startEventIdx;
-      }
+    // Auto-request browser microphone permission (triggers native popup — no separate Start Mic step needed)
+    if (!micEngineRef.current?.isRunning()) {
+      await startMic(true);
     }
 
-    const stepEvent = (idx: number) => {
-      const activeSong = songRef.current;
-      const ev = activeSong.events[idx];
-      if (!ev) {
-        setIsPlayingDemo(false);
-        return;
+    // In Wait-for-note mode, hold the cursor on the target note so the user can actually practice & get live detection.
+    // In Steady-tempo mode, advance at BPM while grading live input simultaneously.
+    if (settingsRef.current.playMode === 'free') {
+      runPlaybackSequence(true);
+    } else {
+      if (feedback.kind === 'complete') {
+        setNoteStatuses({});
+        setCurrentIndex(getFirstPlayableIndex(song));
       }
-      setCurrentIndex(idx);
-      const msPerBeat = 60000 / Math.max(40, settingsRef.current.bpm);
-      const durMs = ev.beats * msPerBeat;
+      setFeedback({ kind: 'listening' });
+    }
+  }, [isPlayAlong, stopDemoPlayback, stopMic, startMic, runPlaybackSequence, feedback.kind, song]);
 
-      if (!ev.isRest && ev.soundingMidi !== undefined) {
-        guitarSynth.playMidi(ev.soundingMidi, Math.max(0.45, (durMs / 1000) * 1.05));
-      }
+  const handleSetPlayMode = useCallback(
+    (nextMode: 'wait' | 'free') => {
+      setSettings((s) => ({ ...s, playMode: nextMode }));
+      settingsRef.current = { ...settingsRef.current, playMode: nextMode };
+      if (!isPlayAlongRef.current) return;
 
-      const curLoop = loopRef.current;
-      let nextIdx = idx + 1;
-      if (curLoop.enabled) {
-        const bounds = getLoopEventBounds(
-          activeSong,
-          curLoop.startMeasure,
-          curLoop.endMeasure
-        );
-        if (nextIdx > bounds.endEventIdx) {
-          nextIdx = bounds.startEventIdx;
+      if (nextMode === 'wait') {
+        if (demoTimerRef.current !== null) {
+          window.clearTimeout(demoTimerRef.current);
+          demoTimerRef.current = null;
         }
-      }
-
-      if (nextIdx >= 0 && nextIdx < activeSong.events.length) {
-        demoTimerRef.current = window.setTimeout(() => stepEvent(nextIdx), durMs);
+        pianoSynth.stopScheduled();
+        setFeedback({ kind: 'listening' });
       } else {
-        demoTimerRef.current = window.setTimeout(() => {
-          setIsPlayingDemo(false);
-        }, durMs);
+        if (demoTimerRef.current !== null) {
+          window.clearTimeout(demoTimerRef.current);
+          demoTimerRef.current = null;
+        }
+        runPlaybackSequence(true);
       }
-    };
+    },
+    [runPlaybackSequence]
+  );
 
-    stepEvent(startIdx);
-  }, [isPlayingDemo, stopDemoPlayback, micActive, stopMic, feedback.kind, song, currentIndex]);
+  const handleSelectLayoutMode = useCallback((mode: WorkspaceLayoutMode) => {
+    setWorkspaceLayout(createLayoutPreset(mode));
+  }, []);
+
+  const handleTogglePanel = useCallback((id: PracticePanelId) => {
+    setWorkspaceLayout((prev) => ({
+      ...prev,
+      panels: prev.panels.map((p) => (p.id === id ? { ...p, visible: !p.visible } : p)),
+    }));
+  }, []);
+
+  const handleMovePanel = useCallback((id: PracticePanelId, dir: -1 | 1) => {
+    setWorkspaceLayout((prev) => {
+      const idx = prev.panels.findIndex((p) => p.id === id);
+      const targetIdx = idx + dir;
+      if (idx === -1 || targetIdx < 0 || targetIdx >= prev.panels.length) return prev;
+      const next = [...prev.panels];
+      const [item] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, item);
+      return { ...prev, panels: next };
+    });
+  }, []);
+
+  const handleTogglePanelSpan = useCallback((id: PracticePanelId) => {
+    setWorkspaceLayout((prev) => ({
+      ...prev,
+      panels: prev.panels.map((p) =>
+        p.id === id ? { ...p, span: p.span === 'half' ? 'full' : 'half' } : p
+      ),
+    }));
+  }, []);
+
+  const handleResetLayout = useCallback(() => {
+    setWorkspaceLayout(createLayoutPreset('compact'));
+  }, []);
 
   const handleSelectNote = (index: number) => {
     stopDemoPlayback();
     const ev = song.events[index];
     if (!ev || ev.isRest) return;
     setCurrentIndex(index);
+    setCustomPianoRhMidi(null);
+    setCustomChordId(null);
     holdStartRef.current = null;
     pitchHistoryRef.current = [];
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
-    if (ev.soundingMidi !== undefined) {
+    if (settings.instrument === 'piano') {
+      const rh = getPianoMelodyMidi(ev);
+      if (rh !== null) pianoSynth.playMidi(rh, 1.2);
+    } else if (settings.instrument === 'flute') {
+      const fm = getFluteTargetMidi(ev);
+      if (fm !== null) fluteSynth.playMidi(fm, 1.05);
+    } else if (ev.soundingMidi !== undefined) {
       guitarSynth.playMidi(ev.soundingMidi, 1.1);
     }
   };
 
   const handlePluckFretboard = (soundingMidi: number) => {
     guitarSynth.playMidi(soundingMidi, 1.25);
-    if (feedback.kind === 'complete') return;
+    if (isRecordingRef.current) {
+      appendRecordedNote(soundingMidi, 'guitar', 420);
+    }
+    // In Record Song mode, keep interaction strictly isolated from Practice cursor/coach
+    if (appModeRef.current === 'record' || feedback.kind === 'complete') return;
 
     const fakeReading: PitchReading = {
       frequency: 440 * Math.pow(2, (soundingMidi - 69) / 12),
@@ -890,31 +1600,517 @@ export default function App() {
     evaluatePitchAgainstTarget(fakeReading, true);
   };
 
+  const handlePlayFluteNote = (midi: number) => {
+    fluteSynth.playMidi(midi, 1.1);
+    if (isRecordingRef.current) {
+      appendRecordedNote(midi, 'flute', 420);
+    }
+    if (appModeRef.current === 'record' || feedback.kind === 'complete') return;
+
+    const fakeReading: PitchReading = {
+      frequency: 440 * Math.pow(2, (midi - 69) / 12),
+      rms: 0.25,
+      clarity: 1,
+      midi,
+      noteName: midiToNoteLabel(midi).replace(/\d+$/, ''),
+      octave: Math.floor(midi / 12) - 1,
+      label: midiToNoteLabel(midi),
+      cents: 0,
+      timestamp: performance.now(),
+    };
+    setLatestPitch(fakeReading);
+    evaluatePitchAgainstTarget(fakeReading, true);
+  };
+
+  const handlePressPianoKey = useCallback(
+    (midi: number) => {
+      pianoSynth.playMidi(midi, 1.35, 0.26);
+      setLastPressedPianoMidi(midi);
+      window.setTimeout(() => {
+        setLastPressedPianoMidi((cur) => (cur === midi ? null : cur));
+      }, 280);
+
+      if (isRecordingRef.current) {
+        appendRecordedNote(midi, 'piano', 420);
+      }
+
+      // In Record Song mode, do NOT touch practice chords, cursor, or auto-scroll
+      if (appModeRef.current === 'record') return;
+
+      // Right-hand key press immediately updates Left-Hand accompaniment options!
+      if (midi >= 60) {
+        setCustomPianoRhMidi(midi);
+        setCustomChordId(null);
+      }
+
+      if (feedback.kind === 'complete') return;
+
+      const fakeReading: PitchReading = {
+        frequency: 440 * Math.pow(2, (midi - 69) / 12),
+        rms: 0.25,
+        clarity: 1,
+        midi,
+        noteName: midiToNoteLabel(midi).replace(/\d+$/, ''),
+        octave: Math.floor(midi / 12) - 1,
+        label: midiToNoteLabel(midi),
+        cents: 0,
+        timestamp: performance.now(),
+      };
+      setLatestPitch(fakeReading);
+      evaluatePitchAgainstTarget(fakeReading, true);
+    },
+    [evaluatePitchAgainstTarget, feedback.kind, appendRecordedNote]
+  );
+
+  const handleToggleRecord = useCallback(async () => {
+    if (isRecordingRef.current) {
+      stopRecordingSession();
+      if (recStartedMicRef.current) {
+        recStartedMicRef.current = false;
+        stopMic();
+      }
+      return;
+    }
+    stopDemoPlayback();
+    stopRecordingPlayback();
+    setCurrentIdentification(null);
+    setIdentifyError(null);
+    setRecordedNotes([]);
+    setRecUndoStack([]);
+    setLoadedTakeId(null);
+    setRecElapsedMs(0);
+    recLastMicSeenRef.current = null;
+    recMicCandidateRef.current = null;
+    recLastSilenceAtRef.current = null;
+
+    // Automatically open the microphone when the user presses Record
+    if (!micEngineRef.current?.isRunning()) {
+      setRecStartingMic(true);
+      const started = await startMic();
+      setRecStartingMic(false);
+      recStartedMicRef.current = started;
+    } else {
+      recStartedMicRef.current = false;
+    }
+
+    recStartRef.current = performance.now();
+    isRecordingRef.current = true;
+    setIsRecording(true);
+    recTimerRef.current = window.setInterval(() => {
+      setRecElapsedMs(Math.max(0, performance.now() - recStartRef.current));
+    }, 60);
+  }, [stopRecordingSession, stopDemoPlayback, stopRecordingPlayback, startMic, stopMic]);
+
+  const playNotesSequence = useCallback(
+    (notes: RecordedNote[], inst: PracticeSettings['instrument']) => {
+      if (notes.length === 0) return;
+      stopDemoPlayback();
+      stopRecordingSession();
+      stopRecordingPlayback();
+
+      setIsPlayingRecording(true);
+      const firstStart = notes[0].startMs;
+      const last = notes[notes.length - 1];
+      const totalMs = Math.max(400, last.startMs - firstStart + last.durationMs + 250);
+      recPlayStartRef.current = performance.now();
+
+      const synth =
+        inst === 'piano' ? pianoSynth : inst === 'flute' ? fluteSynth : guitarSynth;
+      notes.forEach((n) => {
+        const delay = Math.max(0, n.startMs - firstStart);
+        const durSec = Math.max(0.28, n.durationMs / 1000);
+        const t = window.setTimeout(() => {
+          setActivePlaybackNoteId(n.id);
+          synth.playMidi(n.midi, durSec, 0.26);
+        }, delay);
+        recPlayTimersRef.current.push(t);
+      });
+
+      const endTimer = window.setTimeout(() => {
+        stopRecordingPlayback();
+      }, totalMs);
+      recPlayTimersRef.current.push(endTimer);
+
+      const tick = () => {
+        const elapsed = performance.now() - recPlayStartRef.current;
+        setPlaybackTimeMs(firstStart + elapsed);
+        if (elapsed < totalMs) {
+          recPlayRafRef.current = requestAnimationFrame(tick);
+        }
+      };
+      recPlayRafRef.current = requestAnimationFrame(tick);
+    },
+    [stopDemoPlayback, stopRecordingSession, stopRecordingPlayback]
+  );
+
+  const handleToggleRecordingPlayback = useCallback(() => {
+    if (isPlayingRecording) {
+      stopRecordingPlayback();
+      return;
+    }
+    playNotesSequence(recordedNotes, settings.instrument);
+  }, [isPlayingRecording, stopRecordingPlayback, playNotesSequence, recordedNotes, settings.instrument]);
+
+  const handleClearRecording = useCallback(() => {
+    stopRecordingSession();
+    stopRecordingPlayback();
+    setRecordedNotes([]);
+    setRecUndoStack([]);
+    setLoadedTakeId(null);
+    setRecElapsedMs(0);
+    setCurrentIdentification(null);
+    setIdentifyError(null);
+    setIdentifyStatus(null);
+  }, [stopRecordingSession, stopRecordingPlayback]);
+
+  const pushRecUndo = useCallback((snapshot: RecordedNote[]) => {
+    setRecUndoStack((prev) => [...prev.slice(-24), snapshot]);
+  }, []);
+
+  const handleUndoRecordingEdit = useCallback(() => {
+    setRecUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setRecordedNotes(last);
+      setCurrentIdentification(null);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleDeleteRecordedNote = useCallback(
+    (noteId: string) => {
+      setRecordedNotes((prev) => {
+        const next = prev.filter((n) => n.id !== noteId);
+        if (next.length === prev.length) return prev;
+        pushRecUndo(prev);
+        return next;
+      });
+      setCurrentIdentification(null);
+    },
+    [pushRecUndo]
+  );
+
+  const handleNudgeRecordedNotePitch = useCallback(
+    (noteId: string, semitones: number) => {
+      setRecordedNotes((prev) => {
+        const idx = prev.findIndex((n) => n.id === noteId);
+        if (idx === -1) return prev;
+        const target = prev[idx];
+        const nextMidi = Math.max(21, Math.min(108, target.midi + semitones));
+        if (nextMidi === target.midi) return prev;
+        pushRecUndo(prev);
+        const copy = [...prev];
+        copy[idx] = {
+          ...target,
+          midi: nextMidi,
+          label: midiToNoteLabel(nextMidi).replace('#', '♯'),
+        };
+        if (settingsRef.current.instrument === 'piano') pianoSynth.playMidi(nextMidi, 0.7, 0.24);
+        else if (settingsRef.current.instrument === 'flute') fluteSynth.playMidi(nextMidi, 0.7, 0.24);
+        else guitarSynth.playMidi(nextMidi, 0.7);
+        return copy;
+      });
+      setCurrentIdentification(null);
+    },
+    [pushRecUndo]
+  );
+
+  const handleNudgeRecordedNoteDuration = useCallback(
+    (noteId: string, deltaMs: number) => {
+      setRecordedNotes((prev) => {
+        const idx = prev.findIndex((n) => n.id === noteId);
+        if (idx === -1) return prev;
+        const target = prev[idx];
+        const nextDur = Math.max(80, Math.min(4000, Math.round(target.durationMs + deltaMs)));
+        if (nextDur === target.durationMs) return prev;
+        pushRecUndo(prev);
+        const copy = [...prev];
+        copy[idx] = { ...target, durationMs: nextDur };
+        return copy;
+      });
+      setCurrentIdentification(null);
+    },
+    [pushRecUndo]
+  );
+
+  const handleTrimShortNotes = useCallback(
+    (minDurationMs = 150) => {
+      setRecordedNotes((prev) => {
+        const next = prev.filter((n) => n.durationMs >= minDurationMs);
+        if (next.length === prev.length || next.length === 0) return prev;
+        pushRecUndo(prev);
+        return next;
+      });
+      setCurrentIdentification(null);
+    },
+    [pushRecUndo]
+  );
+
+  const handleCompactRecordingGaps = useCallback(() => {
+    setRecordedNotes((prev) => {
+      if (prev.length < 2) return prev;
+      pushRecUndo(prev);
+      let cursor = 0;
+      return prev.map((n) => {
+        const next = { ...n, startMs: cursor };
+        cursor += Math.max(120, n.durationMs + 40);
+        return next;
+      });
+    });
+    setCurrentIdentification(null);
+  }, [pushRecUndo]);
+
+  const handleSaveTake = useCallback(
+    (name: string) => {
+      if (recordedNotes.length === 0) return;
+      const take: RecordedTake = {
+        id: `take-${Date.now()}`,
+        name,
+        createdAt: new Date().toISOString(),
+        instrument: settings.instrument,
+        estimatedBpm: estimateBpmFromNotes(recordedNotes),
+        notes: recordedNotes,
+        identification: currentIdentification ?? undefined,
+      };
+      setSavedTakes((prev) => {
+        const next = [take, ...prev].slice(0, 40);
+        saveRecordedTakes(next);
+        return next;
+      });
+      setLoadedTakeId(take.id);
+      setReplaceNotice(`Saved recording "${name}".`);
+    },
+    [recordedNotes, settings.instrument, currentIdentification]
+  );
+
+  const handleUpdateLoadedTake = useCallback(() => {
+    if (!loadedTakeId || recordedNotes.length === 0) return;
+    setSavedTakes((prev) => {
+      const next = prev.map((t) =>
+        t.id === loadedTakeId
+          ? {
+              ...t,
+              estimatedBpm: estimateBpmFromNotes(recordedNotes),
+              notes: recordedNotes,
+              identification: currentIdentification ?? undefined,
+            }
+          : t
+      );
+      saveRecordedTakes(next);
+      return next;
+    });
+  }, [loadedTakeId, recordedNotes, currentIdentification]);
+
+  const handleLoadTake = useCallback(
+    (take: RecordedTake) => {
+      stopRecordingSession();
+      stopRecordingPlayback();
+      setRecordedNotes(take.notes);
+      setRecUndoStack([]);
+      setLoadedTakeId(take.id);
+      setCurrentIdentification(take.identification ?? null);
+      setIdentifyError(null);
+      setIdentifyStatus(null);
+      const last = take.notes[take.notes.length - 1];
+      setRecElapsedMs(last ? last.startMs + last.durationMs : 0);
+    },
+    [stopRecordingSession, stopRecordingPlayback]
+  );
+
+  const handlePlayTake = useCallback(
+    (take: RecordedTake) => {
+      handleLoadTake(take);
+      playNotesSequence(take.notes, take.instrument);
+    },
+    [handleLoadTake, playNotesSequence]
+  );
+
+  const handleDeleteTake = useCallback((takeId: string) => {
+    setSavedTakes((prev) => {
+      const next = prev.filter((t) => t.id !== takeId);
+      saveRecordedTakes(next);
+      return next;
+    });
+    setLoadedTakeId((cur) => (cur === takeId ? null : cur));
+  }, []);
+
+  const handleOpenRecordingOnStaff = useCallback(
+    (take?: RecordedTake) => {
+      const targetTake: RecordedTake | null = take
+        ? take
+        : recordedNotes.length > 0
+        ? {
+            id: `live-${Date.now()}`,
+            name:
+              currentIdentification?.bestGuess &&
+              currentIdentification.bestGuess !== 'See AI analysis below'
+                ? currentIdentification.bestGuess
+                : `${
+                    settings.instrument === 'piano'
+                      ? 'Piano'
+                      : settings.instrument === 'flute'
+                      ? 'Flute'
+                      : 'Guitar'
+                  } Recording`,
+            createdAt: new Date().toISOString(),
+            instrument: settings.instrument,
+            estimatedBpm: estimateBpmFromNotes(recordedNotes),
+            notes: recordedNotes,
+            identification: currentIdentification ?? undefined,
+          }
+        : null;
+      if (!targetTake) return;
+
+      const newSong = recordedTakeToSong(targetTake);
+      setSongs((prev) => {
+        const existingCustom = prev.filter(
+          (s) => !BUILT_IN_SONG_IDS.has(s.id) && s.id !== newSong.id
+        );
+        const updatedCustom = [...existingCustom, newSong];
+        try {
+          localStorage.setItem(SONGS_KEY, JSON.stringify(updatedCustom));
+        } catch {
+          // ignore
+        }
+        return [...SONGS, ...updatedCustom];
+      });
+      setSelectedSongId(newSong.id);
+      setLoop({ enabled: false, startMeasure: 1, endMeasure: newSong.totalMeasures });
+      setCustomPianoRhMidi(null);
+      setCustomChordId(null);
+      setMeasureChordOverrides({});
+      setNoteStatuses({});
+      setCurrentIndex(getFirstPlayableIndex(newSong));
+      setSettings((prev) => ({
+        ...prev,
+        instrument: targetTake.instrument,
+        bpm: newSong.defaultBpm,
+      }));
+      setReplaceNotice(`Opened "${newSong.title}" on the main staff.`);
+      setAppMode('practice');
+      appModeRef.current = 'practice';
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [recordedNotes, currentIdentification, settings.instrument]
+  );
+
+  const handleSwitchMode = useCallback(
+    (nextMode: 'practice' | 'record') => {
+      if (nextMode === appModeRef.current) return;
+      stopDemoPlayback();
+      stopRecordingPlayback();
+      if (appModeRef.current === 'record' && isRecordingRef.current) {
+        stopRecordingSession();
+        if (recStartedMicRef.current) {
+          recStartedMicRef.current = false;
+          stopMic();
+        }
+      }
+      if (nextMode === 'record') {
+        setIsFretboardPopup(false);
+      }
+      setAppMode(nextMode);
+      appModeRef.current = nextMode;
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [stopDemoPlayback, stopRecordingPlayback, stopRecordingSession, stopMic]
+  );
+
+  const handleIdentifyRecording = useCallback(async () => {
+    if (recordedNotes.length < 3) {
+      setIdentifyError('Record at least 3 notes first so AI can identify the melody.');
+      return;
+    }
+    setIsIdentifying(true);
+    setIdentifyError(null);
+    setIdentifyStatus('Connecting to OpenRouter…');
+    try {
+      const result = await identifyRecordingWithOpenRouter({
+        apiKey: aiPrefs.keys.openrouter ?? '',
+        model: aiPrefs.models.openrouter ?? 'openrouter/auto:free',
+        notes: recordedNotes,
+        instrument: settings.instrument,
+        onStatus: (msg) => setIdentifyStatus(msg),
+      });
+      setCurrentIdentification(result);
+      setIdentifyStatus(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setIdentifyError(msg);
+      logClient('error', 'recorder', `OpenRouter identify failed: ${msg}`, undefined, { error: err });
+    } finally {
+      setIsIdentifying(false);
+    }
+  }, [recordedNotes, aiPrefs.keys.openrouter, aiPrefs.models.openrouter, settings.instrument]);
+
+  const handleSelectChordOption = (chord: ChordOption) => {
+    if (customPianoRhMidi !== null) {
+      setCustomChordId(chord.id);
+    } else {
+      setMeasureChordOverrides((prev) => ({ ...prev, [activeMeasure]: chord }));
+    }
+    const preview = buildLeftHandOption(settings.leftHandStyle, chord);
+    pianoSynth.playBothHands(activePianoRhMidi, preview.midis, settings.leftHandStyle, 1.5);
+  };
+
+  const handleSelectLeftHandStyle = (style: PracticeSettings['leftHandStyle'], option: LeftHandOption) => {
+    setSettings((s) => ({ ...s, leftHandStyle: style }));
+    pianoSynth.playBothHands(activePianoRhMidi, option.midis, style, 1.5);
+  };
+
+  const handleAuditionLeftHandOption = (option: LeftHandOption) => {
+    pianoSynth.playBothHands(activePianoRhMidi, option.midis, option.id, 1.6);
+  };
+
   const handlePrev = useCallback(() => {
     stopDemoPlayback();
     const prevIdx = getPrevPlayableIndex(song, currentIndex);
     if (prevIdx !== -1) {
       setCurrentIndex(prevIdx);
+      setCustomPianoRhMidi(null);
+      setCustomChordId(null);
       setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
     }
   }, [song, currentIndex, micActive, stopDemoPlayback]);
 
   const handleSkip = useCallback(() => {
     stopDemoPlayback();
+    setCustomPianoRhMidi(null);
+    setCustomChordId(null);
     advanceCursor('skipped');
     setFeedback((prev) =>
       prev.kind === 'complete' ? prev : micActive ? { kind: 'listening' } : { kind: 'idle' }
     );
   }, [advanceCursor, micActive, stopDemoPlayback]);
 
-  // Keyboard shortcuts for hands-free desk practice
+  // Keyboard shortcuts for hands-free desk practice (+ live piano keys in Piano mode)
   useEffect(() => {
+    const PIANO_KEY_MAP: Record<string, number> = {
+      z: 48, x: 50, c: 52, v: 53, b: 55, n: 57, m: 59, // LH C3–B3
+      a: 60, s: 62, d: 64, f: 65, g: 67, h: 69, j: 71, k: 72, // RH C4–C5
+      w: 61, e: 63, t: 66, y: 68, u: 70, // RH sharps
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) {
+        return;
+      }
+      if (appModeRef.current === 'record') {
+        // In Record Song mode, block all Practice shortcuts (Space, arrows, R)
+        if (settingsRef.current.instrument === 'piano' && !e.repeat) {
+          const mappedMidi = PIANO_KEY_MAP[e.key.toLowerCase()];
+          if (mappedMidi !== undefined) {
+            e.preventDefault();
+            handlePressPianoKey(mappedMidi);
+          }
+        }
         return;
       }
       if (e.code === 'Space') {
@@ -928,11 +2124,17 @@ export default function App() {
         handlePrev();
       } else if (e.key === 'r' || e.key === 'R') {
         handleReset();
+      } else if (settingsRef.current.instrument === 'piano' && !e.repeat) {
+        const mappedMidi = PIANO_KEY_MAP[e.key.toLowerCase()];
+        if (mappedMidi !== undefined) {
+          e.preventDefault();
+          handlePressPianoKey(mappedMidi);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleHearTarget, handleSkip, handlePrev, handleReset]);
+  }, [handleHearTarget, handleSkip, handlePrev, handleReset, handlePressPianoKey]);
 
   const toggleSetting = (key: keyof PracticeSettings) => {
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -995,60 +2197,257 @@ export default function App() {
     <div className="min-h-screen bg-[#F8F7F4] text-[#1C1917] flex flex-col">
       {/* Strict 3-zone Top Bar Contract */}
       <header className="w-full border-b border-[#E5E2DC] bg-[#F8F7F4]/95 sticky top-0 z-30 backdrop-blur-sm">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          <a
-            href="#sheet-music"
-            className="font-serif text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0"
-          >
-            Corda Note
-          </a>
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('practice')}
+              className="font-serif text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Corda Note
+            </button>
+            <div
+              className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+              role="group"
+              aria-label="Choose instrument"
+            >
+              {(
+                [
+                  ['guitar', 'Guitar'],
+                  ['piano', 'Piano'],
+                  ['flute', 'Flute'],
+                ] as const
+              ).map(([inst, label]) => (
+                <button
+                  key={inst}
+                  type="button"
+                  onClick={() => {
+                    stopDemoPlayback();
+                    setCustomPianoRhMidi(null);
+                    setCustomChordId(null);
+                    setSettings((s) => ({ ...s, instrument: inst }));
+                  }}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    settings.instrument === inst
+                      ? 'bg-white text-[#1C1917] shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57534E]">
-            <a
-              href="#sheet-music"
-              className="hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0"
+          <nav
+            className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+            aria-label="Workspace mode"
+          >
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('practice')}
+              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                appMode === 'practice'
+                  ? 'bg-white text-[#1C1917] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Sheet Music
-            </a>
-            <a
-              href="#guitar-map"
-              className="hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0"
+              Practice
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('record')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                appMode === 'record'
+                  ? 'bg-white text-[#1C1917] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
             >
-              Guitar Map
-            </a>
-            <a
-              href="#practice-tips"
-              className="hover:text-[#1C1917] transition-colors whitespace-nowrap shrink-0"
-            >
-              Practice Tips
-            </a>
+              <Circle
+                className={`w-2.5 h-2.5 ${
+                  isRecording
+                    ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                    : 'fill-[#DC2626] text-[#DC2626]'
+                }`}
+              />
+              Record Song
+            </button>
           </nav>
 
-          <button
-            type="button"
-            onClick={micActive ? stopMic : startMic}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              micActive
-                ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
-                : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
-            }`}
-          >
-            {micActive ? (
-              <>
-                <MicOff className="w-3.5 h-3.5" />
-                Stop Mic
-              </>
-            ) : (
-              <>
-                <Mic className="w-3.5 h-3.5" />
-                Start Mic
-              </>
-            )}
-          </button>
+          {micActive && (
+            <button
+              type="button"
+              onClick={stopMic}
+              title="Microphone is active — click to mute"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#B91C1C] animate-pulse" />
+              Mic live · Mute
+            </button>
+          )}
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-8 space-y-10">
+      <main
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 transition-[max-width] duration-200 ${
+          appMode === 'practice' &&
+          (workspaceLayout.mode === 'split' ||
+            workspaceLayout.panels.some((p) => p.visible && p.span === 'half'))
+            ? 'max-w-[1440px]'
+            : 'max-w-[1200px]'
+        } ${
+          appMode === 'practice' && workspaceLayout.mode === 'compact'
+            ? 'py-4 space-y-4'
+            : 'py-6 sm:py-8 space-y-6'
+        }`}
+      >
+        {appMode === 'record' ? (
+          <section id="record-studio" className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('practice')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Practice
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRecordInputPad((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                >
+                  {showRecordInputPad
+                    ? settings.instrument === 'piano'
+                      ? 'Hide piano keys'
+                      : settings.instrument === 'flute'
+                      ? 'Hide flute keys'
+                      : 'Hide fretboard'
+                    : settings.instrument === 'piano'
+                    ? 'Show piano keys'
+                    : settings.instrument === 'flute'
+                    ? 'Show flute keys'
+                    : 'Show fretboard'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLogModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    logErrorCount > 0
+                      ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
+                      : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  Logs{logErrorCount > 0 ? ` (${logErrorCount})` : ''}
+                </button>
+              </div>
+            </div>
+
+            <RecordingStudio
+              instrument={settings.instrument}
+              isRecording={isRecording}
+              isStartingMic={recStartingMic}
+              micActive={micActive}
+              micError={micError}
+              micPermission={micPermission}
+              rmsLevel={rmsLevel}
+              effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+              latestPitch={latestPitch}
+              elapsedMs={recElapsedMs}
+              recordedNotes={recordedNotes}
+              isPlayingBack={isPlayingRecording}
+              activePlaybackNoteId={activePlaybackNoteId}
+              playbackTimeMs={playbackTimeMs}
+              savedTakes={savedTakes}
+              loadedTakeId={loadedTakeId}
+              canUndoEdit={recUndoStack.length > 0}
+              colorNotes={settings.colorNotes}
+              onToggleColorNotes={() => toggleSetting('colorNotes')}
+              autoScroll={settings.autoScroll}
+              onToggleAutoScroll={() => toggleSetting('autoScroll')}
+              currentIdentification={currentIdentification}
+              isIdentifying={isIdentifying}
+              identifyStatus={identifyStatus}
+              identifyError={identifyError}
+              aiPrefs={aiPrefs}
+              onAiPrefsChange={setAiPrefs}
+              onToggleRecord={handleToggleRecord}
+              onRetryMic={() => startMic(false)}
+              onTogglePlayback={handleToggleRecordingPlayback}
+              onAuditionNote={(midi) => {
+                if (settings.instrument === 'piano') pianoSynth.playMidi(midi, 1.1, 0.25);
+                else if (settings.instrument === 'flute') fluteSynth.playMidi(midi, 1.0, 0.24);
+                else guitarSynth.playMidi(midi, 1.1);
+              }}
+              onDeleteNote={handleDeleteRecordedNote}
+              onNudgeNotePitch={handleNudgeRecordedNotePitch}
+              onNudgeNoteDuration={handleNudgeRecordedNoteDuration}
+              onTrimShortNotes={() => handleTrimShortNotes(150)}
+              onCompactGaps={handleCompactRecordingGaps}
+              onUndoEdit={handleUndoRecordingEdit}
+              onClear={handleClearRecording}
+              onSaveTake={handleSaveTake}
+              onUpdateLoadedTake={handleUpdateLoadedTake}
+              onOpenOnStaff={handleOpenRecordingOnStaff}
+              onLoadTake={handleLoadTake}
+              onPlayTake={handlePlayTake}
+              onDeleteTake={handleDeleteTake}
+              onIdentify={handleIdentifyRecording}
+              onOpenLogs={() => setIsLogModalOpen(true)}
+            />
+
+            {showRecordInputPad && (
+              <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-2">
+                <p className="text-xs text-[#57534E]">
+                  Isolated recording input — notes played here only go to the recorder and MIDI generator above (never affects Practice songs).
+                </p>
+                {settings.instrument === 'piano' ? (
+                  <PianoKeyboard
+                    rightHandMidi={lastPressedPianoMidi ?? 60}
+                    rightHandFinger={undefined}
+                    leftHandMidis={[]}
+                    leftHandFingers={[]}
+                    pressedMidi={lastPressedPianoMidi}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={false}
+                    handPractice="right"
+                    onPressKey={handlePressPianoKey}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                  />
+                ) : settings.instrument === 'flute' ? (
+                  <FluteFingeringView
+                    targetMidi={latestPitch?.midi ?? 72}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={false}
+                    colorNotes={settings.colorNotes}
+                    onPlayNote={handlePlayFluteNote}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                  />
+                ) : (
+                  <GuitarFretboard
+                    targetNote={null}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={false}
+                    onPluckPosition={(midi) => handlePluckFretboard(midi)}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                  />
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
         {/* Song Header & Selector */}
         <section id="sheet-music" className="space-y-5 scroll-mt-20">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
@@ -1121,6 +2520,24 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => handleSwitchMode('record')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isRecording
+                    ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
+                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                }`}
+              >
+                <Circle
+                  className={`w-3 h-3 ${
+                    isRecording
+                      ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                      : 'fill-[#DC2626] text-[#DC2626]'
+                  }`}
+                />
+                {isRecording ? 'Recording…' : 'Record'}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   const el = document.getElementById('diagnostic-log');
                   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1169,15 +2586,125 @@ export default function App() {
             </div>
           )}
 
-          {/* Primary Engraved Sheet Music Surface */}
-          <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+          {/* Composable Workspace Toolbar */}
+          <PracticeLayoutBar
+            layout={workspaceLayout}
+            instrument={settings.instrument}
+            onSelectMode={handleSelectLayoutMode}
+            onTogglePanel={handleTogglePanel}
+            onMovePanel={handleMovePanel}
+            onTogglePanelSpan={handleTogglePanelSpan}
+            onResetLayout={handleResetLayout}
+          />
+        </section>
+
+        {/* Composable Practice Workspace Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {workspaceLayout.panels.map((panel) => {
+            if (!panel.visible) return null;
+            if (panel.id === 'lhOptions' && settings.instrument !== 'piano') return null;
+
+            const colSpanClass =
+              panel.span === 'half' ? 'lg:col-span-6' : 'lg:col-span-12';
+
+            if (panel.id === 'detection') {
+              return (
+                <div key={panel.id} className={colSpanClass}>
+                  <DetectionFeedbackBar
+                    instrument={settings.instrument}
+                    targetNote={targetNote}
+                    micActive={micActive}
+                    micError={micError}
+                    micPermission={micPermission}
+                    playMode={settings.playMode}
+                    isPlayAlong={isPlayAlong}
+                    playAlongGuideAudio={playAlongGuideAudio}
+                    playAlongMatched={playAlongStats.matched}
+                    playAlongAttempted={playAlongStats.attempted}
+                    latestPitch={latestPitch}
+                    rmsLevel={rmsLevel}
+                    effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+                    centsTolerance={settings.centsTolerance}
+                    feedback={feedback}
+                    pianoSummary={`RH f${getPianoRightHandFinger(songRhMidi)} · LH ${activeChord.symbol}`}
+                    fluteSummary={
+                      activeFluteHint
+                        ? `${activeFluteHint.register} · ${activeFluteHint.summary}`
+                        : undefined
+                    }
+                    onTogglePlayAlong={handleTogglePlayAlong}
+                    onTogglePlayMode={() =>
+                      handleSetPlayMode(settings.playMode === 'wait' ? 'free' : 'wait')
+                    }
+                    onToggleGuideAudio={() => setPlayAlongGuideAudio((v) => !v)}
+                    onToggleMic={() => (micActive ? stopMic() : startMic(isPlayAlong))}
+                  />
+                </div>
+              );
+            }
+
+            if (panel.id === 'score') {
+              return (
+                <div
+                  key={panel.id}
+                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] ${
+                    workspaceLayout.mode === 'compact' ? 'p-3.5 sm:p-4' : 'p-4 sm:p-6'
+                  }`}
+                >
             {/* Compact inline transport & notation layer toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-[#EFECE6]">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] ${
+                workspaceLayout.mode === 'compact' ? 'pb-3 mb-3' : 'pb-5 mb-5'
+              }`}
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={handleTogglePlayAlong}
+                  disabled={
+                    !isPlayAlong &&
+                    !micActive &&
+                    (micPermission === 'denied' || micPermission === 'unsupported')
+                  }
+                  title={
+                    !isPlayAlong &&
+                    !micActive &&
+                    (micPermission === 'denied' || micPermission === 'unsupported')
+                      ? 'Live mic detection is disabled until microphone access is allowed. You can still use Listen and tap the on-screen instrument.'
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isPlayAlong
+                      ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
+                      : !micActive &&
+                        (micPermission === 'denied' || micPermission === 'unsupported')
+                      ? 'bg-[#78716C] text-white'
+                      : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+                  }`}
+                >
+                  {isPlayAlong ? (
+                    <>
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      Stop
+                    </>
+                  ) : !micActive &&
+                    (micPermission === 'denied' || micPermission === 'unsupported') ? (
+                    <>
+                      <MicOff className="w-3.5 h-3.5" />
+                      {micPermission === 'unsupported' ? 'Mic unavailable' : 'Mic blocked'}
+                    </>
+                  ) : (
+                    <>
+                      <Radio className="w-3.5 h-3.5" />
+                      Play &amp; Detect
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleToggleDemoPlay}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isPlayingDemo
                       ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
                       : 'bg-[#1C1917] text-white hover:bg-[#292524]'
@@ -1235,30 +2762,59 @@ export default function App() {
                 </button>
               </div>
 
-              {/* View switcher (Staff / Tabs / Both) + layer toggles + Fretboard popup */}
+              {/* View switcher (Guitar: Staff/Tabs/Both · Piano: Both/RH/LH) + layer toggles + Popup */}
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
-                  {(
-                    [
-                      ['staff', 'Staff'],
-                      ['tabs', 'Tabs'],
-                      ['both', 'Both'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        settings.notationView === mode
-                          ? 'bg-white text-[#1C1917] shadow-sm'
-                          : 'text-[#57534E] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {settings.instrument === 'piano' ? (
+                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                    {(
+                      [
+                        ['both', 'Both hands'],
+                        ['right', 'Right hand'],
+                        ['left', 'Left hand'],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, pianoHandPractice: mode }))}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          settings.pianoHandPractice === mode
+                            ? 'bg-white text-[#1C1917] shadow-sm'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : settings.instrument === 'flute' ? (
+                  <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECEAE4] text-[#44403C]">
+                    Concert Treble Staff
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                    {(
+                      [
+                        ['staff', 'Staff'],
+                        ['tabs', 'Tabs'],
+                        ['both', 'Both'],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          settings.notationView === mode
+                            ? 'bg-white text-[#1C1917] shadow-sm'
+                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
                   {(
@@ -1266,7 +2822,18 @@ export default function App() {
                       ['showNoteNames', 'Notes'],
                       ['showSolfege', 'Solfège'],
                       ['showLyrics', 'Lyrics'],
-                      ['showStringHints', settings.notationView === 'tabs' ? 'Fingers' : 'String·Fret'],
+                      [
+                        'showStringHints',
+                        settings.instrument === 'piano'
+                          ? 'Fingering'
+                          : settings.instrument === 'flute'
+                          ? 'Register'
+                          : settings.notationView === 'tabs'
+                          ? 'Fingers'
+                          : 'String·Fret',
+                      ],
+                      ['colorNotes', 'Colors'],
+                      ['autoScroll', 'Auto-scroll'],
                     ] as const
                   ).map(([key, label]) => (
                     <button
@@ -1294,7 +2861,11 @@ export default function App() {
                   }`}
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
-                  Fretboard
+                  {settings.instrument === 'piano'
+                    ? 'Keyboard'
+                    : settings.instrument === 'flute'
+                    ? 'Fingering'
+                    : 'Fretboard'}
                 </button>
               </div>
             </div>
@@ -1382,8 +2953,19 @@ export default function App() {
               />
             </div>
 
-            {/* Notation stage: 5-line Staff, 6-line Guitar Tabs, or Both stacked */}
-            {settings.notationView === 'tabs' ? (
+            {/* Notation stage: Piano Grand Staff or Guitar Staff/Tabs/Both */}
+            {settings.instrument === 'piano' ? (
+              <PianoGrandStaff
+                song={song}
+                currentIndex={currentIndex}
+                noteStatuses={noteStatuses}
+                feedback={feedback}
+                settings={settings}
+                onSelectNote={handleSelectNote}
+                loopRange={loop}
+                measureChordOverrides={measureChordOverrides}
+              />
+            ) : settings.instrument === 'guitar' && settings.notationView === 'tabs' ? (
               <GuitarTabView
                 song={song}
                 currentIndex={currentIndex}
@@ -1403,41 +2985,80 @@ export default function App() {
                 settings={settings}
                 detectedMidi={latestPitch?.midi ?? null}
                 onSelectNote={handleSelectNote}
-                showStackedTabs={settings.notationView === 'both'}
+                showStackedTabs={
+                  settings.instrument === 'guitar' && settings.notationView === 'both'
+                }
                 loopRange={loop}
+                instrument={settings.instrument}
               />
             )}
 
+            {settings.colorNotes && (
+              <div className="mt-4 pt-3 border-t border-[#EFECE6] flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px]">
+                <span className="font-semibold text-[#57534E]">Note colors:</span>
+                {NATURAL_NOTE_COLOR_LEGEND.map((item) => (
+                  <span key={item.note} className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#1C1917]">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    {item.note}
+                    <span className="font-sans font-normal text-[#78716C]">{item.solfege}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
             <p className="mt-4 text-xs text-[#78716C]">
-              {settings.notationView === 'tabs'
+              {settings.instrument === 'piano'
+                ? 'Grand Staff pairs treble clef (Right Hand, emerald) with bass clef (Left Hand, cobalt) · Change the chord or LH pattern below to update both staves live'
+                : settings.instrument === 'flute'
+                ? 'Standard concert-pitch treble clef (no 8vb) · Click any note to jump directly there · Boehm key chart below updates automatically'
+                : settings.notationView === 'tabs'
                 ? 'Numbers show the exact fret to press on each string (0 = open string) · Click any fret to jump directly there'
                 : settings.notationView === 'both'
                 ? '5-line treble clef paired with synchronized 6-line guitar tablature below · Click any note or fret to jump directly there'
                 : 'Blue diamond marks the active play cursor · Click any note to jump directly there · Guitar clef shows '}
-              {settings.notationView === 'staff' && (
+              {settings.instrument === 'guitar' && settings.notationView === 'staff' && (
                 <>
                   <span className="italic font-serif">8</span> beneath (sounds one octave lower than written)
                 </>
               )}
             </p>
-          </div>
-        </section>
+                </div>
+              );
+            }
 
-        {/* Two-Zone Coaching & Practice Control Section */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2 border-t border-[#E5E2DC]">
-          <div className="lg:col-span-7 pt-4">
-            <PitchCoachPanel
-              targetNote={targetNote}
-              micActive={micActive}
-              micError={micError}
-              rmsLevel={rmsLevel}
-              latestPitch={latestPitch}
-              feedback={feedback}
-              centsTolerance={settings.centsTolerance}
-              effectiveRmsThreshold={effectiveDetection.rmsThreshold}
-              onStartMic={startMic}
-              onHearTarget={handleHearTarget}
-              onReset={handleReset}
+            if (panel.id === 'coach') {
+              return (
+                <section
+                  key={panel.id}
+                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]`}
+                >
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div className="lg:col-span-7">
+                      <PitchCoachPanel
+                        targetNote={targetNote}
+                        micActive={micActive}
+                        micError={micError}
+                        micPermission={micPermission}
+                        rmsLevel={rmsLevel}
+                        latestPitch={latestPitch}
+                        feedback={feedback}
+                        centsTolerance={settings.centsTolerance}
+                        effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+                        onStartMic={() => startMic(isPlayAlong)}
+                        onHearTarget={handleHearTarget}
+                        onReset={handleReset}
+              instrument={settings.instrument}
+              pianoHint={{
+                rhMidi: songRhMidi ?? 60,
+                rhFinger: getPianoRightHandFinger(songRhMidi),
+                chordSymbol: activeChord.symbol,
+                lhNotes: activeLhOption.noteLabels.join('·'),
+                handPractice: settings.pianoHandPractice,
+              }}
+              fluteHint={activeFluteHint}
             />
           </div>
 
@@ -1447,7 +3068,11 @@ export default function App() {
                 Practice Settings
               </h2>
               <p className="text-xs text-[#78716C] mt-0.5">
-                Adjust how the play cursor listens and waits for your guitar.
+                {settings.instrument === 'piano'
+                  ? 'Adjust how the play cursor listens and waits for your piano.'
+                  : settings.instrument === 'flute'
+                  ? 'Adjust how the play cursor listens and waits for your flute.'
+                  : 'Adjust how the play cursor listens and waits for your guitar.'}
               </p>
             </div>
 
@@ -1457,7 +3082,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
                 <button
                   type="button"
-                  onClick={() => setSettings((s) => ({ ...s, playMode: 'wait' }))}
+                  onClick={() => handleSetPlayMode('wait')}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.playMode === 'wait'
                       ? 'bg-white text-[#1C1917] shadow-sm'
@@ -1468,7 +3093,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSettings((s) => ({ ...s, playMode: 'free' }))}
+                  onClick={() => handleSetPlayMode('free')}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.playMode === 'free'
                       ? 'bg-white text-[#1C1917] shadow-sm'
@@ -1493,7 +3118,9 @@ export default function App() {
                       : 'text-[#57534E] hover:text-[#1C1917]'
                   }`}
                 >
-                  Guitar (8vb exact)
+                  {settings.instrument === 'piano' || settings.instrument === 'flute'
+                    ? 'Exact octave'
+                    : 'Guitar (8vb exact)'}
                 </button>
                 <button
                   type="button"
@@ -1659,41 +3286,254 @@ export default function App() {
                 className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
               />
             </label>
+            <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
+              <span className="text-xs font-medium text-[#57534E]">
+                Auto-scroll active staff line
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.autoScroll}
+                onChange={() => toggleSetting('autoScroll')}
+                className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
+              />
+            </label>
           </div>
-        </section>
+                  </div>
+                </section>
+              );
+            }
 
-        {/* Interactive Classical Guitar Neck */}
-        <section
-          id="guitar-map"
-          className="pt-8 border-t border-[#E5E2DC] scroll-mt-20"
-        >
-          {isFretboardPopup ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
-              <span>Classical guitar fingerboard is open in a floating popup window.</span>
-              <button
-                type="button"
-                onClick={toggleFretboardPopup}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
-              >
-                Dock back here
-              </button>
-            </div>
-          ) : (
-            <GuitarFretboard
-              targetNote={targetNote}
-              detectedMidi={latestPitch?.midi ?? null}
-              isWrongNote={feedback.kind === 'wrong-note'}
-              onPluckPosition={(midi) => handlePluckFretboard(midi)}
-              scale={settings.fretboardScale}
-              onScaleChange={(fretboardScale) =>
-                setSettings((s) => ({ ...s, fretboardScale }))
-              }
-              onTogglePopup={toggleFretboardPopup}
-            />
-          )}
-        </section>
+            if (panel.id === 'instrument') {
+              return (
+                <section
+                  key={panel.id}
+                  id="guitar-map"
+                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] scroll-mt-20 ${
+                    workspaceLayout.mode === 'compact' ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
+                  }`}
+                >
+                  {settings.instrument === 'piano' ? (
+                    isFretboardPopup ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                        <span>Piano keyboard is open in a floating popup window.</span>
+                        <button
+                          type="button"
+                          onClick={toggleFretboardPopup}
+                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                        >
+                          Dock back here
+                        </button>
+                      </div>
+                    ) : (
+                      <PianoKeyboard
+                        rightHandMidi={activePianoRhMidi}
+                        rightHandFinger={activeRhFinger}
+                        leftHandMidis={activeLhOption.midis}
+                        leftHandFingers={activeLhOption.fingers}
+                        pressedMidi={lastPressedPianoMidi}
+                        detectedMidi={latestPitch?.midi ?? null}
+                        isWrongNote={feedback.kind === 'wrong-note'}
+                        handPractice={settings.pianoHandPractice}
+                        onPressKey={handlePressPianoKey}
+                        scale={settings.fretboardScale}
+                        onScaleChange={(fretboardScale) =>
+                          setSettings((s) => ({ ...s, fretboardScale }))
+                        }
+                        onTogglePopup={toggleFretboardPopup}
+                      />
+                    )
+                  ) : settings.instrument === 'flute' ? (
+                    isFretboardPopup ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                        <span>Flute fingering chart is open in a floating popup window.</span>
+                        <button
+                          type="button"
+                          onClick={toggleFretboardPopup}
+                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                        >
+                          Dock back here
+                        </button>
+                      </div>
+                    ) : (
+                      <FluteFingeringView
+                        targetMidi={activeFluteMidi}
+                        detectedMidi={latestPitch?.midi ?? null}
+                        isWrongNote={feedback.kind === 'wrong-note'}
+                        colorNotes={settings.colorNotes}
+                        onPlayNote={handlePlayFluteNote}
+                        scale={settings.fretboardScale}
+                        onScaleChange={(fretboardScale) =>
+                          setSettings((s) => ({ ...s, fretboardScale }))
+                        }
+                        onTogglePopup={toggleFretboardPopup}
+                      />
+                    )
+                  ) : isFretboardPopup ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                      <span>Classical guitar fingerboard is open in a floating popup window.</span>
+                      <button
+                        type="button"
+                        onClick={toggleFretboardPopup}
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                      >
+                        Dock back here
+                      </button>
+                    </div>
+                  ) : (
+                    <GuitarFretboard
+                      targetNote={targetNote}
+                      detectedMidi={latestPitch?.midi ?? null}
+                      isWrongNote={feedback.kind === 'wrong-note'}
+                      onPluckPosition={(midi) => handlePluckFretboard(midi)}
+                      scale={settings.fretboardScale}
+                      onScaleChange={(fretboardScale) =>
+                        setSettings((s) => ({ ...s, fretboardScale }))
+                      }
+                      onTogglePopup={toggleFretboardPopup}
+                    />
+                  )}
+                </section>
+              );
+            }
 
-        {/* Floating Draggable & Resizable Guitar Fingerboard Popup */}
+            if (panel.id === 'lhOptions') {
+              return (
+                <div key={panel.id} className={colSpanClass}>
+                  <LeftHandOptionsPanel
+                    rightHandMidi={activePianoRhMidi}
+                    isCustomPress={customPianoRhMidi !== null}
+                    keySignature={song.keySignature}
+                    chordOptions={chordOptions}
+                    selectedChordId={activeChord.id}
+                    onSelectChord={handleSelectChordOption}
+                    selectedStyle={settings.leftHandStyle}
+                    onSelectStyle={handleSelectLeftHandStyle}
+                    onAuditionOption={handleAuditionLeftHandOption}
+                    onResetToSongNote={() => {
+                      setCustomPianoRhMidi(null);
+                      setCustomChordId(null);
+                    }}
+                  />
+                </div>
+              );
+            }
+
+            if (panel.id === 'tips') {
+              return (
+                <section
+                  key={panel.id}
+                  id="practice-tips"
+                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6 scroll-mt-20`}
+                >
+                  {settings.instrument === 'piano' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Pairing both hands
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Start with <strong className="text-[#1C1917]">Single Bass</strong> or <strong className="text-[#1C1917]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading the Grand Staff
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          The top treble clef guides your right hand (emerald) at true concert pitch, while the lower bass clef updates live to show your chosen left-hand voicing (cobalt).
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Explore chords live
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Click any right-hand key on the piano (or press A–K on your computer keyboard) to instantly see and hear matching left-hand chords and accompaniment styles.
+                        </p>
+                      </div>
+                    </>
+                  ) : settings.instrument === 'flute' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Breath &amp; embouchure
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Keep shoulders relaxed and aim a steady, focused airstream across the far edge of the embouchure hole. Use warm, gentle air for Low (C4–B4) and slightly faster air for Middle/High octaves.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading concert pitch
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Concert flute reads standard treble clef at sounding pitch (no <span className="italic">8</span> below). Toggle <strong className="text-[#1C1917]">Register</strong> hints above the staff to spot octave shifts quickly.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Microphone placement
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Place your mic 30–60 cm to the side of the headjoint so breath blasts don&apos;t clip the level meter. The pitch tracker now supports flute notes up to C7 (~2200 Hz).
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Clean nylon tone
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          {song.practiceTip}
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading guitar sheet music
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Classical guitar music is written in treble clef one octave higher than it sounds (shown by the small <span className="italic">8</span> below the clef). Switch to Any octave if you hum or test with a piano.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Quiet-room microphone tips
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Seat your device near the soundhole and raise the noise gate slightly if fan noise flickers the needle. Use Space to hear the note or arrow keys to step freely.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </section>
+              );
+            }
+
+            if (panel.id === 'logs') {
+              return (
+                <section
+                  key={panel.id}
+                  id="diagnostic-log"
+                  className={`${colSpanClass} scroll-mt-20`}
+                >
+                  <div className="max-h-[560px] flex">
+                    <DiagnosticLogPanel
+                      compact
+                      initialTab={logErrorCount > 0 ? 'errors' : 'all'}
+                      onPopOut={() => setIsLogModalOpen(true)}
+                    />
+                  </div>
+                </section>
+              );
+            }
+
+            return null;
+          })}
+        </div>
+
+        {/* Floating Draggable Instrument Popup */}
         {isFretboardPopup && (
           <div
             style={{
@@ -1703,7 +3543,13 @@ export default function App() {
             }}
             className="fixed z-50 bg-white border border-[#D6D3CD] rounded-2xl shadow-2xl overflow-hidden"
             role="dialog"
-            aria-label="Floating classical guitar fingerboard"
+            aria-label={
+              settings.instrument === 'piano'
+                ? 'Floating piano keyboard'
+                : settings.instrument === 'flute'
+                ? 'Floating flute fingering chart'
+                : 'Floating classical guitar fingerboard'
+            }
           >
             <div
               onPointerDown={handlePopupPointerDown}
@@ -1714,7 +3560,13 @@ export default function App() {
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917]">
                 <GripHorizontal className="w-4 h-4 text-[#78716C]" />
-                <span>Guitar Fingerboard</span>
+                <span>
+                  {settings.instrument === 'piano'
+                    ? 'Piano Keyboard'
+                    : settings.instrument === 'flute'
+                    ? 'Flute Fingering Chart'
+                    : 'Guitar Fingerboard'}
+                </span>
                 <span className="font-normal text-[#78716C] hidden sm:inline">
                   · Drag to move
                 </span>
@@ -1722,80 +3574,80 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsFretboardPopup(false)}
-                aria-label="Close popup and dock fingerboard"
+                aria-label="Close popup and dock instrument"
                 className="p-1 rounded-md text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-4 max-h-[70vh] overflow-auto">
-              <GuitarFretboard
-                targetNote={targetNote}
-                detectedMidi={latestPitch?.midi ?? null}
-                isWrongNote={feedback.kind === 'wrong-note'}
-                onPluckPosition={(midi) => handlePluckFretboard(midi)}
-                scale={settings.fretboardScale}
-                onScaleChange={(fretboardScale) =>
-                  setSettings((s) => ({ ...s, fretboardScale }))
-                }
-                isPopup
-                onTogglePopup={toggleFretboardPopup}
-              />
+              {settings.instrument === 'piano' ? (
+                <PianoKeyboard
+                  rightHandMidi={activePianoRhMidi}
+                  rightHandFinger={activeRhFinger}
+                  leftHandMidis={activeLhOption.midis}
+                  leftHandFingers={activeLhOption.fingers}
+                  pressedMidi={lastPressedPianoMidi}
+                  detectedMidi={latestPitch?.midi ?? null}
+                  isWrongNote={feedback.kind === 'wrong-note'}
+                  handPractice={settings.pianoHandPractice}
+                  onPressKey={handlePressPianoKey}
+                  scale={settings.fretboardScale}
+                  onScaleChange={(fretboardScale) =>
+                    setSettings((s) => ({ ...s, fretboardScale }))
+                  }
+                  isPopup
+                  onTogglePopup={toggleFretboardPopup}
+                />
+              ) : settings.instrument === 'flute' ? (
+                <FluteFingeringView
+                  targetMidi={activeFluteMidi}
+                  detectedMidi={latestPitch?.midi ?? null}
+                  isWrongNote={feedback.kind === 'wrong-note'}
+                  colorNotes={settings.colorNotes}
+                  onPlayNote={handlePlayFluteNote}
+                  scale={settings.fretboardScale}
+                  onScaleChange={(fretboardScale) =>
+                    setSettings((s) => ({ ...s, fretboardScale }))
+                  }
+                  isPopup
+                  onTogglePopup={toggleFretboardPopup}
+                />
+              ) : (
+                <GuitarFretboard
+                  targetNote={targetNote}
+                  detectedMidi={latestPitch?.midi ?? null}
+                  isWrongNote={feedback.kind === 'wrong-note'}
+                  onPluckPosition={(midi) => handlePluckFretboard(midi)}
+                  scale={settings.fretboardScale}
+                  onScaleChange={(fretboardScale) =>
+                    setSettings((s) => ({ ...s, fretboardScale }))
+                  }
+                  isPopup
+                  onTogglePopup={toggleFretboardPopup}
+                />
+              )}
             </div>
           </div>
         )}
 
-        {/* Classical Guitar Practice Tips */}
-        <section
-          id="practice-tips"
-          className="pt-8 border-t border-[#E5E2DC] grid grid-cols-1 md:grid-cols-3 gap-8 scroll-mt-20"
-        >
-          <div className="space-y-1.5">
-            <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-              01. Clean nylon tone
-            </h3>
-            <p className="text-sm text-[#57534E] leading-relaxed">
-              {song.practiceTip}
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-              02. Reading guitar sheet music
-            </h3>
-            <p className="text-sm text-[#57534E] leading-relaxed">
-              Classical guitar music is written in treble clef one octave higher than it sounds (shown by the small <span className="italic">8</span> below the clef). Switch to Any octave if you hum or test with a piano.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-              03. Quiet-room microphone tips
-            </h3>
-            <p className="text-sm text-[#57534E] leading-relaxed">
-              Seat your device near the soundhole and raise the noise gate slightly if fan noise flickers the needle. Use Space to hear the note or arrow keys to step freely.
-            </p>
-          </div>
-        </section>
-
-        {/* Inline Full Diagnostic Log (accessible directly outside any popup) */}
-        <section
-          id="diagnostic-log"
-          className="pt-8 border-t border-[#E5E2DC] scroll-mt-20"
-        >
-          <div className="max-h-[560px] flex">
-            <DiagnosticLogPanel
-              compact
-              initialTab={logErrorCount > 0 ? 'errors' : 'all'}
-              onPopOut={() => setIsLogModalOpen(true)}
-            />
-          </div>
-        </section>
+          </>
+        )}
       </main>
 
       <footer className="border-t border-[#E5E2DC] mt-10">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#78716C]">
-          <span>Corda Note · Classical guitar sheet music &amp; real-time pitch coaching</span>
+          <span>Corda Note · Classical guitar, two-hand piano &amp; concert flute trainer</span>
           <div className="flex flex-wrap items-center gap-4">
-            <span>Shortcuts: Space hear note · ←/→ step cursor · R restart</span>
+            <span>
+              {appMode === 'record'
+                ? settings.instrument === 'piano'
+                  ? 'Shortcuts: A–K / Z–M play piano notes while recording'
+                  : settings.instrument === 'flute'
+                  ? 'Click Record to capture live flute notes & MIDI (GM 73)'
+                  : 'Click Record to capture live notes & MIDI automatically'
+                : 'Shortcuts: Space hear note · ←/→ step cursor · R restart'}
+            </span>
             <button
               type="button"
               onClick={() => setIsLogModalOpen(true)}

@@ -74,11 +74,58 @@ export interface PitchReading {
 export type MatchMode = 'guitar-8vb' | 'any-octave';
 export type PlayMode = 'wait' | 'free';
 export type NotationViewMode = 'staff' | 'tabs' | 'both';
+export type InstrumentMode = 'guitar' | 'piano' | 'flute';
+export type PianoHandPractice = 'both' | 'right' | 'left';
+export type LeftHandStyleId =
+  | 'root-single'
+  | 'root-fifth'
+  | 'root-octave'
+  | 'triad-block'
+  | 'broken-arpeggio'
+  | 'alberti';
 
 export interface LoopRange {
   enabled: boolean;
   startMeasure: number;
   endMeasure: number;
+}
+
+export interface RecordedNote {
+  id: string;
+  midi: number;
+  label: string;
+  startMs: number;
+  durationMs: number;
+  source: 'mic' | 'piano' | 'guitar' | 'flute' | 'keyboard';
+}
+
+export interface SongIdentificationMatch {
+  title: string;
+  artist: string;
+  confidence: 'High' | 'Medium' | 'Low';
+  reasoning: string;
+}
+
+export interface SongIdentificationResult {
+  model: string;
+  timestamp: string;
+  bestGuess: string;
+  artist: string;
+  keySignature: string;
+  estimatedBpm: number;
+  summary: string;
+  candidates: SongIdentificationMatch[];
+  rawPreview?: string;
+}
+
+export interface RecordedTake {
+  id: string;
+  name: string;
+  createdAt: string;
+  instrument: InstrumentMode;
+  estimatedBpm: number;
+  notes: RecordedNote[];
+  identification?: SongIdentificationResult;
 }
 
 export type NoteStatus = 'pending' | 'active' | 'matched' | 'skipped';
@@ -94,6 +141,9 @@ export type FeedbackState =
   | { kind: 'complete' };
 
 export interface PracticeSettings {
+  instrument: InstrumentMode;
+  pianoHandPractice: PianoHandPractice;
+  leftHandStyle: LeftHandStyleId;
   playMode: PlayMode;
   matchMode: MatchMode;
   notationView: NotationViewMode;
@@ -101,6 +151,8 @@ export interface PracticeSettings {
   showSolfege: boolean;
   showLyrics: boolean;
   showStringHints: boolean;
+  colorNotes: boolean;
+  autoScroll: boolean;
   centsTolerance: number;
   micSensitivity: number; // Base noise gate threshold (0.005 to 0.06)
   sensitivityScale: number; // Multiplier scale: 0.4 (strict/loud room) to 3.0 (very sensitive)
@@ -108,6 +160,28 @@ export interface PracticeSettings {
   fretboardScale: number; // Fretboard SVG size scale (0.55 to 1.4)
   bpm: number;
   playConfirmationTone: boolean;
+}
+
+export type PracticePanelId =
+  | 'score'
+  | 'detection'
+  | 'instrument'
+  | 'lhOptions'
+  | 'coach'
+  | 'tips'
+  | 'logs';
+
+export type WorkspaceLayoutMode = 'compact' | 'split' | 'stack';
+
+export interface PanelConfig {
+  id: PracticePanelId;
+  visible: boolean;
+  span: 'full' | 'half';
+}
+
+export interface WorkspaceLayoutState {
+  mode: WorkspaceLayoutMode;
+  panels: PanelConfig[];
 }
 
 export interface GuitarStringInfo {
@@ -129,6 +203,38 @@ export const GUITAR_STRINGS: GuitarStringInfo[] = [
 ];
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+
+// High-contrast, Boomwhacker-inspired pitch-class palette tuned for warm ivory paper
+export const NOTE_COLORS: readonly string[] = [
+  '#C81E1E', // C  (Do)  - ruby red
+  '#9F1239', // C#       - deep rose
+  '#C2410C', // D  (Re)  - burnt orange
+  '#B45309', // D#       - amber
+  '#A16207', // E  (Mi)  - deep goldenrod
+  '#15803D', // F  (Fa)  - forest green
+  '#0F766E', // F#       - teal
+  '#0369A1', // G  (Sol) - ocean blue
+  '#1D4ED8', // G#       - cobalt
+  '#4338CA', // A  (La)  - indigo
+  '#6D28D9', // A#       - violet
+  '#A21CAF', // B  (Ti)  - plum magenta
+];
+
+export const NATURAL_NOTE_COLOR_LEGEND: Array<{ note: string; solfege: string; color: string }> = [
+  { note: 'C', solfege: 'Do', color: NOTE_COLORS[0] },
+  { note: 'D', solfege: 'Re', color: NOTE_COLORS[2] },
+  { note: 'E', solfege: 'Mi', color: NOTE_COLORS[4] },
+  { note: 'F', solfege: 'Fa', color: NOTE_COLORS[5] },
+  { note: 'G', solfege: 'Sol', color: NOTE_COLORS[7] },
+  { note: 'A', solfege: 'La', color: NOTE_COLORS[9] },
+  { note: 'B', solfege: 'Ti', color: NOTE_COLORS[11] },
+];
+
+export function getNoteColorByMidi(midi: number | undefined | null): string {
+  if (midi === undefined || midi === null || !Number.isFinite(midi)) return '#1C1917';
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  return NOTE_COLORS[pc];
+}
 
 export const FINGER_NAMES: Record<number, string> = {
   0: 'Open string',

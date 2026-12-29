@@ -13,16 +13,20 @@ import {
   FINGER_NAMES,
   FeedbackState,
   GUITAR_STRINGS,
+  InstrumentMode,
   MusicEvent,
   PitchReading,
   midiToFrequency,
   midiToNoteLabel,
 } from '../types/music';
 
+import { MicPermissionBanner } from './MicPermissionBanner';
+
 interface PitchCoachPanelProps {
   targetNote: MusicEvent | null;
   micActive: boolean;
   micError: string | null;
+  micPermission: 'prompt' | 'granted' | 'denied' | 'unsupported';
   rmsLevel: number;
   latestPitch: PitchReading | null;
   feedback: FeedbackState;
@@ -31,12 +35,28 @@ interface PitchCoachPanelProps {
   onStartMic: () => void;
   onHearTarget: () => void;
   onReset: () => void;
+  instrument?: InstrumentMode;
+  pianoHint?: {
+    rhMidi: number;
+    rhFinger: number;
+    chordSymbol: string;
+    lhNotes: string;
+    handPractice: 'both' | 'right' | 'left';
+  };
+  fluteHint?: {
+    midi: number;
+    label: string;
+    register: string;
+    summary: string;
+    airTip: string;
+  };
 }
 
 export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
   targetNote,
   micActive,
   micError,
+  micPermission,
   rmsLevel,
   latestPitch,
   feedback,
@@ -45,6 +65,9 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
   onStartMic,
   onHearTarget,
   onReset,
+  instrument = 'guitar',
+  pianoHint,
+  fluteHint,
 }) => {
   const stringInfo = targetNote?.string
     ? GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)
@@ -146,14 +169,20 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[#F3F1EC] text-[#44403C] text-sm">
           <span className="flex items-center gap-2">
             <MicOff className="w-4 h-4 shrink-0 text-[#78716C]" />
-            <span>Microphone paused. Start listening or click any fret below.</span>
+            <span>
+              {instrument === 'flute'
+                ? 'Click Play & Detect to use your mic (permission prompts automatically), or click any note below.'
+                : instrument === 'piano'
+                ? 'Click Play & Detect to use your mic (permission prompts automatically), or press any key below.'
+                : 'Click Play & Detect to use your mic (permission prompts automatically), or click any fret below.'}
+            </span>
           </span>
           <button
             type="button"
             onClick={onStartMic}
             className="text-xs font-semibold text-[#0F6B4E] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Enable mic
+            Allow mic
           </button>
         </div>
       );
@@ -163,11 +192,17 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
       <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#1D4ED8]/8 text-[#1E40AF] text-sm font-medium">
         <Mic className="w-4 h-4 shrink-0" />
         <span>
-          Listening — pluck {targetNote?.writtenNote?.replace(/\d+$/, '') ?? 'the highlighted note'}
-          {targetNote?.string !== undefined && targetNote?.fret !== undefined
-            ? ` (String ${targetNote.string}, ${targetNote.fret === 0 ? 'open' : `fret ${targetNote.fret}`})`
-            : ''}
-          .
+          {instrument === 'piano' && pianoHint
+            ? pianoHint.handPractice === 'left'
+              ? `Listening — play left-hand ${pianoHint.chordSymbol} bass (${pianoHint.lhNotes}).`
+              : `Listening — press right-hand ${targetNote?.writtenNote?.replace('#', '♯') ?? 'note'} (f${pianoHint.rhFinger})${pianoHint.handPractice === 'both' ? ` with LH ${pianoHint.chordSymbol} (${pianoHint.lhNotes})` : ''}.`
+            : instrument === 'flute' && fluteHint
+            ? `Listening — play ${fluteHint.label} (${fluteHint.register} register): ${fluteHint.summary}.`
+            : `Listening — pluck ${targetNote?.writtenNote?.replace(/\d+$/, '') ?? 'the highlighted note'}${
+                targetNote?.string !== undefined && targetNote?.fret !== undefined
+                  ? ` (String ${targetNote.string}, ${targetNote.fret === 0 ? 'open' : `fret ${targetNote.fret}`})`
+                  : ''
+              }.`}
         </span>
       </div>
     );
@@ -198,7 +233,38 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
             </p>
           )}
 
-          {targetNote && !targetNote.isRest && stringInfo && (
+          {targetNote && !targetNote.isRest && instrument === 'piano' && pianoHint && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+              <span className="font-medium text-[#0F6B4E]">
+                RH finger {pianoHint.rhFinger}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-[#1D4ED8]">
+                LH {pianoHint.chordSymbol}: {pianoHint.lhNotes}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs tabular-nums">
+                Concert {midiToNoteLabel(pianoHint.rhMidi)} (
+                {midiToFrequency(pianoHint.rhMidi).toFixed(1)} Hz)
+              </span>
+            </div>
+          )}
+
+          {targetNote && !targetNote.isRest && instrument === 'flute' && fluteHint && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+              <span className="font-medium text-[#0F6B4E]">
+                {fluteHint.register} register
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs text-[#1C1917]">{fluteHint.summary}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-xs tabular-nums">
+                Concert {fluteHint.label} ({midiToFrequency(fluteHint.midi).toFixed(1)} Hz)
+              </span>
+            </div>
+          )}
+
+          {targetNote && !targetNote.isRest && instrument === 'guitar' && stringInfo && (
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
               <span>
                 String {targetNote.string} ({stringInfo.name})
@@ -227,10 +293,13 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
         </button>
       </div>
 
-      {micError && (
-        <div className="py-2.5 px-3.5 rounded-lg bg-[#B91C1C]/10 text-[#991B1B] text-sm">
-          {micError}
-        </div>
+      {(micError || (!micActive && (micPermission === 'denied' || micPermission === 'unsupported'))) && (
+        <MicPermissionBanner
+          micError={micError}
+          micPermission={micPermission}
+          onRetryMic={onStartMic}
+          compact
+        />
       )}
 
       {renderFeedbackBanner()}
@@ -245,7 +314,11 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
                   latestPitch.cents >= 0 ? `+${latestPitch.cents}` : latestPitch.cents
                 }¢`
               : micActive
-              ? 'Waiting for string vibration'
+              ? instrument === 'flute'
+                ? 'Waiting for flute tone'
+                : instrument === 'piano'
+                ? 'Waiting for piano note'
+                : 'Waiting for string vibration'
               : 'Idle'}
           </span>
         </div>

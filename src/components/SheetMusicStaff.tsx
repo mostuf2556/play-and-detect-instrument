@@ -2,13 +2,16 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { GuitarTabView } from './GuitarTabView';
 import {
   FeedbackState,
+  InstrumentMode,
   LoopRange,
   MusicEvent,
   NOTE_NAMES,
   NoteStatus,
   PracticeSettings,
   Song,
+  getNoteColorByMidi,
 } from '../types/music';
+import { getFluteFingering, getFluteTargetMidi } from '../music/fluteFingering';
 
 interface SheetMusicStaffProps {
   song: Song;
@@ -20,6 +23,7 @@ interface SheetMusicStaffProps {
   onSelectNote: (index: number) => void;
   showStackedTabs?: boolean;
   loopRange?: LoopRange;
+  instrument?: InstrumentMode;
 }
 
 const LINE_GAP = 12; // 48px total height across the 5 staff lines
@@ -114,6 +118,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
   onSelectNote,
   showStackedTabs = false,
   loopRange,
+  instrument = 'guitar',
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
 
@@ -216,24 +221,27 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
   }, [song, currentIndex]);
 
   useEffect(() => {
-    if (activeSystemRef.current) {
+    if (settings.autoScroll && activeSystemRef.current) {
       activeSystemRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
     }
-  }, [activeSystemIndex]);
+  }, [activeSystemIndex, settings.autoScroll]);
 
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
     if (ev.isRest) return '#44403C';
+    const noteMidi = ev.writtenMidi ?? ev.soundingMidi;
+    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi) : null;
     if (idx === currentIndex && feedback.kind !== 'complete') {
       if (feedback.kind === 'matched' || feedback.kind === 'holding') return '#0F6B4E';
       if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return '#B45309';
       if (feedback.kind === 'wrong-note') return '#B91C1C';
-      return '#1D4ED8';
+      return pitchColor ?? '#1D4ED8';
     }
-    if (status === 'matched') return '#0F6B4E';
     if (status === 'skipped') return '#A8A29E';
+    if (pitchColor) return pitchColor;
+    if (status === 'matched') return '#0F6B4E';
     return '#1C1917';
   };
 
@@ -376,7 +384,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 strokeWidth={1.5}
               />
 
-              {/* Treble clef (G-clef) + classical guitar 8vb mark */}
+              {/* Treble clef (G-clef) + classical guitar 8vb mark (omitted for concert flute) */}
               <g transform={`translate(${SYSTEM_PADDING_LEFT + 6}, ${staffTopY - 14})`}>
                 <text
                   x="0"
@@ -388,17 +396,19 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 >
                   𝄞
                 </text>
-                <text
-                  x="15"
-                  y="74"
-                  fontSize="11"
-                  fontStyle="italic"
-                  fontWeight="600"
-                  fill="#57534E"
-                  fontFamily="Fraunces, Georgia, serif"
-                >
-                  8
-                </text>
+                {instrument !== 'flute' && (
+                  <text
+                    x="15"
+                    y="74"
+                    fontSize="11"
+                    fontStyle="italic"
+                    fontWeight="600"
+                    fill="#57534E"
+                    fontFamily="Fraunces, Georgia, serif"
+                  >
+                    8
+                  </text>
+                )}
               </g>
 
               {/* 4/4 Time signature on first system */}
@@ -597,10 +607,17 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 sys.events.map((pe) => {
                   if (pe.index !== currentIndex) return null;
                   const targetWrittenMidi = pe.event.writtenMidi ?? 60;
-                  // Map sounding detected pitch back to guitar written pitch (+12 in guitar-8vb mode)
+                  // Map sounding detected pitch back to written pitch (+12 in guitar-8vb mode; concert pitch for flute)
                   const detectedWrittenMidi =
-                    settings.matchMode === 'guitar-8vb' ? detectedMidi + 12 : targetWrittenMidi + (detectedMidi - (pe.event.soundingMidi ?? 48));
-                  const clampedMidi = Math.max(55, Math.min(79, detectedWrittenMidi));
+                    instrument === 'flute'
+                      ? detectedMidi
+                      : settings.matchMode === 'guitar-8vb'
+                      ? detectedMidi + 12
+                      : targetWrittenMidi + (detectedMidi - (pe.event.soundingMidi ?? 48));
+                  const clampedMidi =
+                    instrument === 'flute'
+                      ? Math.max(60, Math.min(86, detectedWrittenMidi))
+                      : Math.max(55, Math.min(79, detectedWrittenMidi));
                   const ghostIdx = midiToWrittenDiatonicIndex(clampedMidi);
                   const ghostY = getNoteY(ghostIdx, staffTopY);
                   const ghostX = pe.x + 22;
@@ -680,18 +697,25 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       />
                     )}
 
-                    {/* Optional string·fret hint above staff */}
+                    {/* Optional string·fret or flute key hint above staff */}
                     {settings.showStringHints && !ev.isRest && (
                       <text
                         x={x}
                         y={staffTopY - 34}
                         textAnchor="middle"
-                        fontSize="10.5"
+                        fontSize="10"
                         fontFamily="IBM Plex Mono, monospace"
                         fill={isActive ? '#1D4ED8' : status === 'matched' ? '#0F6B4E' : '#78716C'}
                         fontWeight={isActive ? '600' : '400'}
                       >
-                        {ev.string}·{ev.fret}
+                        {instrument === 'flute'
+                          ? (() => {
+                              const fm = getFluteTargetMidi(ev);
+                              if (fm === null) return '';
+                              const f = getFluteFingering(fm);
+                              return `${f.register[0]}·${f.label}`;
+                            })()
+                          : `${ev.string}·${ev.fret}`}
                       </text>
                     )}
 
@@ -850,10 +874,12 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                             y={ly}
                             textAnchor="middle"
                             fontSize="11"
-                            fontWeight={isActive ? '700' : '500'}
+                            fontWeight={isActive || settings.colorNotes ? '700' : '500'}
                             fontFamily="IBM Plex Mono, monospace"
                             fill={
-                              isActive
+                              settings.colorNotes
+                                ? color
+                                : isActive
                                 ? '#1D4ED8'
                                 : status === 'matched'
                                 ? '#0F6B4E'
@@ -873,10 +899,12 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                             y={ly}
                             textAnchor="middle"
                             fontSize="11"
-                            fontWeight={isActive ? '700' : '500'}
+                            fontWeight={isActive || settings.colorNotes ? '600' : '500'}
                             fontFamily="Plus Jakarta Sans, sans-serif"
                             fill={
-                              isActive
+                              settings.colorNotes
+                                ? color
+                                : isActive
                                 ? '#1D4ED8'
                                 : status === 'matched'
                                 ? '#0F6B4E'
