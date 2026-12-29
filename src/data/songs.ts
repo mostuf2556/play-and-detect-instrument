@@ -227,6 +227,105 @@ function buildEvents(measures: RawEvent[][]): MusicEvent[] {
   return events;
 }
 
+// 4/4 time · C Major · Do-Re-Mi (Do-a-Deer)
+const DO_RE_MI_MEASURES: RawEvent[][] = [
+  // 1: Doe, a deer, a
+  [
+    { note: 'C4', duration: 'dotted-quarter', lyric: 'Doe,' },
+    { note: 'D4', duration: 'eighth', lyric: 'a' },
+    { note: 'E4', duration: 'dotted-quarter', lyric: 'deer,' },
+    { note: 'C4', duration: 'eighth', lyric: 'a' },
+  ],
+  // 2: fe-male deer,
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'fe-' },
+    { note: 'C4', duration: 'quarter', lyric: 'male' },
+    { note: 'E4', duration: 'half', lyric: 'deer,' },
+  ],
+  // 3: Ray, a drop of gold-en
+  [
+    { note: 'D4', duration: 'dotted-quarter', lyric: 'Ray,' },
+    { note: 'E4', duration: 'eighth', lyric: 'a' },
+    { note: 'F4', duration: 'eighth', lyric: 'drop', beamGroup: 'm3a' },
+    { note: 'F4', duration: 'eighth', lyric: 'of', beamGroup: 'm3a' },
+    { note: 'E4', duration: 'eighth', lyric: 'gold-', beamGroup: 'm3b' },
+    { note: 'D4', duration: 'eighth', lyric: 'en', beamGroup: 'm3b' },
+  ],
+  // 4: sun.
+  [{ note: 'F4', duration: 'whole', lyric: 'sun.' }],
+  // 5: Me, a name I
+  [
+    { note: 'E4', duration: 'dotted-quarter', lyric: 'Me,' },
+    { note: 'F4', duration: 'eighth', lyric: 'a' },
+    { note: 'G4', duration: 'dotted-quarter', lyric: 'name' },
+    { note: 'E4', duration: 'eighth', lyric: 'I' },
+  ],
+  // 6: call my-self,
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'call' },
+    { note: 'E4', duration: 'quarter', lyric: 'my-' },
+    { note: 'G4', duration: 'half', lyric: 'self,' },
+  ],
+  // 7: Far, a long, long way to
+  [
+    { note: 'F4', duration: 'dotted-quarter', lyric: 'Far,' },
+    { note: 'G4', duration: 'eighth', lyric: 'a' },
+    { note: 'A4', duration: 'eighth', lyric: 'long,', beamGroup: 'm7a' },
+    { note: 'A4', duration: 'eighth', lyric: 'long', beamGroup: 'm7a' },
+    { note: 'G4', duration: 'eighth', lyric: 'way', beamGroup: 'm7b' },
+    { note: 'F4', duration: 'eighth', lyric: 'to', beamGroup: 'm7b' },
+  ],
+  // 8: run.
+  [{ note: 'A4', duration: 'whole', lyric: 'run.' }],
+  // 9: Sew, a nee-dle pull-ing
+  [
+    { note: 'G4', duration: 'dotted-quarter', lyric: 'Sew,' },
+    { note: 'C4', duration: 'eighth', lyric: 'a' },
+    { note: 'D4', duration: 'eighth', lyric: 'nee-', beamGroup: 'm9a' },
+    { note: 'E4', duration: 'eighth', lyric: 'dle', beamGroup: 'm9a' },
+    { note: 'F4', duration: 'eighth', lyric: 'pull-', beamGroup: 'm9b' },
+    { note: 'G4', duration: 'eighth', lyric: 'ing', beamGroup: 'm9b' },
+  ],
+  // 10: thread,
+  [{ note: 'A4', duration: 'whole', lyric: 'thread,' }],
+  // 11: La, a note to fol-low
+  [
+    { note: 'A4', duration: 'dotted-quarter', lyric: 'La,' },
+    { note: 'D4', duration: 'eighth', lyric: 'a' },
+    { note: 'E4', duration: 'eighth', lyric: 'note', beamGroup: 'm11a' },
+    { note: 'F#4', duration: 'eighth', lyric: 'to', beamGroup: 'm11a' },
+    { note: 'G4', duration: 'eighth', lyric: 'fol-', beamGroup: 'm11b' },
+    { note: 'A4', duration: 'eighth', lyric: 'low', beamGroup: 'm11b' },
+  ],
+  // 12: sew,
+  [{ note: 'B4', duration: 'whole', lyric: 'sew,' }],
+  // 13: Tea, a drink with jam and
+  [
+    { note: 'B4', duration: 'dotted-quarter', lyric: 'Tea,' },
+    { note: 'E4', duration: 'eighth', lyric: 'a' },
+    { note: 'F#4', duration: 'eighth', lyric: 'drink', beamGroup: 'm13a' },
+    { note: 'G#4', duration: 'eighth', lyric: 'with', beamGroup: 'm13a' },
+    { note: 'A4', duration: 'eighth', lyric: 'jam', beamGroup: 'm13b' },
+    { note: 'B4', duration: 'eighth', lyric: 'and', beamGroup: 'm13b' },
+  ],
+  // 14: bread, (rest) That will
+  [
+    { note: 'C5', duration: 'half', lyric: 'bread,' },
+    { rest: true, duration: 'quarter' },
+    { note: 'C5', duration: 'eighth', lyric: 'That', beamGroup: 'm14a' },
+    { note: 'B4', duration: 'eighth', lyric: 'will', beamGroup: 'm14a' },
+  ],
+  // 15: bring us back to
+  [
+    { note: 'A4', duration: 'quarter', lyric: 'bring' },
+    { note: 'F4', duration: 'quarter', lyric: 'us' },
+    { note: 'B4', duration: 'quarter', lyric: 'back' },
+    { note: 'G4', duration: 'quarter', lyric: 'to' },
+  ],
+  // 16: Do!
+  [{ note: 'C5', duration: 'whole', lyric: 'Do!' }],
+];
+
 // 4/4 time · C Major · Ode to Joy (Beethoven, 1824 — Public Domain)
 const ODE_TO_JOY_MEASURES: RawEvent[][] = [
   [
@@ -1412,7 +1511,133 @@ const C_MAJOR_SCALE_MEASURES: RawEvent[][] = [
   ],
 ];
 
+// 6/8 time (3.0 quarter-note beats per measure)
+// First-position fingerstyle arpeggio study inspired by "Nothing Else Matters" (open Em intro)
+const NOTHING_ELSE_MATTERS_MEASURES: RawEvent[][] = [
+  // 1: Em open-string arpeggio (p-i-m-a-m-i)
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem1a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem1a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem1a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem1b' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem1b' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem1b' },
+  ],
+  // 2: Em open-string arpeggio
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem2a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem2a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem2a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem2b' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem2b' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem2b' },
+  ],
+  // 3: Em ascending treble voice (0-2-3 on high e)
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem3a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem3a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem3a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem3b' },
+    { note: 'F#5', duration: 'eighth', beamGroup: 'nem3b' },
+    { note: 'G5', duration: 'eighth', beamGroup: 'nem3b' },
+  ],
+  // 4: Em descending treble voice (3-2-0 on high e)
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem4a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem4a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem4a' },
+    { note: 'G5', duration: 'eighth', beamGroup: 'nem4b' },
+    { note: 'F#5', duration: 'eighth', beamGroup: 'nem4b' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem4b' },
+  ],
+  // 5: Am arpeggio
+  [
+    { note: 'A3', duration: 'eighth', beamGroup: 'nem5a' },
+    { note: 'E4', duration: 'eighth', beamGroup: 'nem5a' },
+    { note: 'A4', duration: 'eighth', beamGroup: 'nem5a' },
+    { note: 'C5', duration: 'eighth', beamGroup: 'nem5b' },
+    { note: 'A4', duration: 'eighth', beamGroup: 'nem5b' },
+    { note: 'E4', duration: 'eighth', beamGroup: 'nem5b' },
+  ],
+  // 6: C major arpeggio
+  [
+    { note: 'C4', duration: 'eighth', beamGroup: 'nem6a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem6a' },
+    { note: 'C5', duration: 'eighth', beamGroup: 'nem6a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem6b' },
+    { note: 'C5', duration: 'eighth', beamGroup: 'nem6b' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem6b' },
+  ],
+  // 7: D major arpeggio
+  [
+    { note: 'D4', duration: 'eighth', beamGroup: 'nem7a' },
+    { note: 'A4', duration: 'eighth', beamGroup: 'nem7a' },
+    { note: 'D5', duration: 'eighth', beamGroup: 'nem7a' },
+    { note: 'F#5', duration: 'eighth', beamGroup: 'nem7b' },
+    { note: 'D5', duration: 'eighth', beamGroup: 'nem7b' },
+    { note: 'A4', duration: 'eighth', beamGroup: 'nem7b' },
+  ],
+  // 8: Em open return
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem8a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem8a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem8a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem8b' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem8b' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem8b' },
+  ],
+  // 9: Em reach to 5th fret A5
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem9a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem9a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem9a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem9b' },
+    { note: 'G5', duration: 'eighth', beamGroup: 'nem9b' },
+    { note: 'A5', duration: 'eighth', beamGroup: 'nem9b' },
+  ],
+  // 10: Em gentle fall back to B4
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem10a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem10a' },
+    { note: 'G5', duration: 'eighth', beamGroup: 'nem10a' },
+    { note: 'F#5', duration: 'eighth', beamGroup: 'nem10b' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem10b' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem10b' },
+  ],
+  // 11: C to D cadence
+  [
+    { note: 'C4', duration: 'eighth', beamGroup: 'nem11a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem11a' },
+    { note: 'E5', duration: 'eighth', beamGroup: 'nem11a' },
+    { note: 'D4', duration: 'eighth', beamGroup: 'nem11b' },
+    { note: 'A4', duration: 'eighth', beamGroup: 'nem11b' },
+    { note: 'F#5', duration: 'eighth', beamGroup: 'nem11b' },
+  ],
+  // 12: Em closing chord arpeggio
+  [
+    { note: 'E3', duration: 'eighth', beamGroup: 'nem12a' },
+    { note: 'G4', duration: 'eighth', beamGroup: 'nem12a' },
+    { note: 'B4', duration: 'eighth', beamGroup: 'nem12a' },
+    { note: 'E5', duration: 'dotted-quarter' },
+  ],
+];
+
 export const SONGS: Song[] = [
+  {
+    id: 'do-re-mi',
+    title: 'Do-Re-Mi (Do-a-Deer)',
+    subtitle: 'From The Sound of Music · First-Position Classical Guitar',
+    composer: 'Richard Rodgers',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 92,
+    totalMeasures: 16,
+    measuresPerSystem: 4,
+    practiceTip:
+      'Keep your thumb behind the 2nd fret on the back of the neck and curl your left fingers so open strings (D, G, B) ring clearly.',
+    events: buildEvents(DO_RE_MI_MEASURES),
+  },
   {
     id: 'ode-to-joy',
     title: 'Ode to Joy',
@@ -1652,6 +1877,21 @@ export const SONGS: Song[] = [
     practiceTip:
       'Alternate your right-hand index (i) and middle (m) fingers on every pluck while letting each note ring gently.',
     events: buildEvents(C_MAJOR_SCALE_MEASURES),
+  },
+  {
+    id: 'nothing-else-matters',
+    title: 'Nothing Else Matters (Intro Study)',
+    subtitle: '6/8 Open-String Arpeggio Study · First Position (Em)',
+    composer: 'Metallica-inspired Arrangement',
+    difficulty: 'Intermediate',
+    keySignature: 'E Minor',
+    timeSignature: { beatsPerMeasure: 6, beatUnit: 8 },
+    defaultBpm: 72,
+    totalMeasures: 12,
+    measuresPerSystem: 4,
+    practiceTip:
+      'Pluck the bass strings (6, 5, 4) with your thumb (p) and assign index (i), middle (m), and ring (a) to the G, B, and high e strings so every open string rings smoothly.',
+    events: buildEvents(NOTHING_ELSE_MATTERS_MEASURES),
   },
 ];
 

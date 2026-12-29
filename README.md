@@ -2,7 +2,7 @@
 
 A real-time classical guitar sheet music teacher featuring a standard 5-line treble clef staff (`8vb`), YIN microphone pitch detection, a wait-for-note play cursor, and an interactive first-position fingerboard guide.
 
-Starts with **Do-Re-Mi (Do-a-Deer)** from *The Sound of Music* in C major (first position, frets 0–4) plus a **C Major First-Position Scale** warm-up.
+Includes 18 built-in classical, folk, and traditional guitar, piano, and flute studies plus a **C Major First-Position Scale** warm-up, custom song import/export, recording studio, and kids' guitar game.
 
 ## Features
 

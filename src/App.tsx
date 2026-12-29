@@ -6,9 +6,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Circle,
+  Gamepad2,
   GripHorizontal,
   Maximize2,
   Mic,
@@ -19,6 +21,7 @@ import {
   Repeat,
   RotateCcw,
   ScrollText,
+  Search,
   SkipForward,
   Square,
   Volume2,
@@ -32,7 +35,9 @@ import { DetectionFeedbackBar } from './components/DetectionFeedbackBar';
 import { DiagnosticLogModal, DiagnosticLogPanel } from './components/DiagnosticLogModal';
 import { FluteFingeringView } from './components/FluteFingeringView';
 import { GuitarFretboard } from './components/GuitarFretboard';
+import { GuitarKidsGame } from './components/GuitarKidsGame';
 import { GuitarTabView } from './components/GuitarTabView';
+import { ImportExportSongModal } from './components/ImportExportSongModal';
 import { LeftHandOptionsPanel } from './components/LeftHandOptionsPanel';
 import { PianoGrandStaff } from './components/PianoGrandStaff';
 import { PianoKeyboard } from './components/PianoKeyboard';
@@ -258,7 +263,9 @@ function loadSettings(): PracticeSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw) as Partial<PracticeSettings>;
+    // Always default to 'wait' on startup so practicing a song waits for each note by default
+    return { ...DEFAULT_SETTINGS, ...parsed, playMode: 'wait' };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -371,6 +378,7 @@ function loadAiPrefs(): AiProviderPrefs {
 export default function App() {
   const [songs, setSongs] = useState<Song[]>(loadSongs);
   const [selectedSongId, setSelectedSongId] = useState<string>(() => loadSongs()[0].id);
+  const [songFilter, setSongFilter] = useState<string>('');
   const song = useMemo(
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0],
     [songs, selectedSongId]
@@ -404,6 +412,7 @@ export default function App() {
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutState>(loadLayout);
   const [isFretboardPopup, setIsFretboardPopup] = useState(false);
   const [isReplaceModalOpen, setIsReplaceModalOpen] = useState(false);
+  const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [logErrorCount, setLogErrorCount] = useState(0);
   const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
@@ -415,8 +424,8 @@ export default function App() {
   const [customChordId, setCustomChordId] = useState<string | null>(null);
   const [measureChordOverrides, setMeasureChordOverrides] = useState<Record<number, ChordOption>>({});
   const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
-  // Top-level workspace isolation: Practice vs Record Song
-  const [appMode, setAppMode] = useState<'practice' | 'record'>('practice');
+  // Top-level workspace isolation: Practice vs Record Song vs Guitar Game
+  const [appMode, setAppMode] = useState<'practice' | 'record' | 'game'>('practice');
   const [showRecordInputPad, setShowRecordInputPad] = useState(false);
   // Recording Studio state (live note capture, playback, persistence, OpenRouter ID)
   const [isRecording, setIsRecording] = useState(false);
@@ -452,6 +461,13 @@ export default function App() {
   const recPlayRafRef = useRef<number | null>(null);
   const recPlayStartRef = useRef(0);
   const lastPitchSeenAtRef = useRef<number>(0);
+  const gameMicHandlerRef = useRef<((reading: PitchReading) => void) | null>(null);
+  const registerGameMicHandler = useCallback(
+    (handler: ((reading: PitchReading) => void) | null) => {
+      gameMicHandlerRef.current = handler;
+    },
+    []
+  );
 
   useEffect(() => {
     appModeRef.current = appMode;
@@ -982,6 +998,8 @@ export default function App() {
           if (reading) {
             if (isRecordingRef.current) {
               appendRecordedNote(reading.midi, 'mic', 280);
+            } else if (appModeRef.current === 'game') {
+              gameMicHandlerRef.current?.(reading);
             } else if (appModeRef.current !== 'record') {
               evaluatePitchAgainstTarget(reading, false);
             }
@@ -1295,6 +1313,47 @@ export default function App() {
     setReplaceNotice('Removed custom songs. All built-in songs are ready to play.');
   };
 
+  const handleImportSongs = useCallback(
+    (imported: Song[]) => {
+      if (imported.length === 0) return;
+      stopDemoPlayback();
+      const importedIds = new Set(imported.map((s) => s.id));
+      setSongs((prev) => {
+        // Protect built-in songs and avoid duplicate custom IDs
+        const existingCustom = prev.filter(
+          (s) => !BUILT_IN_SONG_IDS.has(s.id) && !importedIds.has(s.id)
+        );
+        const updatedCustom = [...existingCustom, ...imported];
+        try {
+          localStorage.setItem(SONGS_KEY, JSON.stringify(updatedCustom));
+        } catch {
+          // ignore storage quota errors
+        }
+        return [...SONGS, ...updatedCustom];
+      });
+      const first = imported[0];
+      setSongFilter('');
+      setSelectedSongId(first.id);
+      setLoop({ enabled: false, startMeasure: 1, endMeasure: first.totalMeasures });
+      setCustomPianoRhMidi(null);
+      setCustomChordId(null);
+      setMeasureChordOverrides({});
+      setNoteStatuses({});
+      setCurrentIndex(getFirstPlayableIndex(first));
+      setSettings((prev) => ({ ...prev, bpm: first.defaultBpm }));
+      holdStartRef.current = null;
+      pitchHistoryRef.current = [];
+      setLatestPitch(null);
+      setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
+      setReplaceNotice(
+        imported.length === 1
+          ? `Imported "${first.title}" (${first.totalMeasures} bars) into custom songs.`
+          : `Imported ${imported.length} songs (${first.title} and ${imported.length - 1} more).`
+      );
+    },
+    [micActive]
+  );
+
   const customSongs = useMemo(
     () => songs.filter((s) => !BUILT_IN_SONG_IDS.has(s.id)),
     [songs]
@@ -1480,8 +1539,15 @@ export default function App() {
 
     // Auto-request browser microphone permission (triggers native popup — no separate Start Mic step needed)
     if (!micEngineRef.current?.isRunning()) {
-      await startMic(true);
+      const started = await startMic(true);
+      if (!started) {
+        setIsPlayAlong(false);
+        isPlayAlongRef.current = false;
+        return;
+      }
     }
+
+    cooldownUntilRef.current = 0;
 
     // In Wait-for-note mode, hold the cursor on the target note so the user can actually practice & get live detection.
     // In Steady-tempo mode, advance at BPM while grading live input simultaneously.
@@ -1491,10 +1557,13 @@ export default function App() {
       if (feedback.kind === 'complete') {
         setNoteStatuses({});
         setCurrentIndex(getFirstPlayableIndex(song));
+      } else if (song.events[currentIndex]?.isRest) {
+        const nextPlayable = getNextPlayableIndex(song, currentIndex);
+        setCurrentIndex(nextPlayable >= 0 ? nextPlayable : getFirstPlayableIndex(song));
       }
       setFeedback({ kind: 'listening' });
     }
-  }, [isPlayAlong, stopDemoPlayback, stopMic, startMic, runPlaybackSequence, feedback.kind, song]);
+  }, [isPlayAlong, stopDemoPlayback, stopMic, startMic, runPlaybackSequence, feedback.kind, song, currentIndex]);
 
   const handleSetPlayMode = useCallback(
     (nextMode: 'wait' | 'free') => {
@@ -1997,7 +2066,7 @@ export default function App() {
   );
 
   const handleSwitchMode = useCallback(
-    (nextMode: 'practice' | 'record') => {
+    (nextMode: 'practice' | 'record' | 'game') => {
       if (nextMode === appModeRef.current) return;
       stopDemoPlayback();
       stopRecordingPlayback();
@@ -2008,7 +2077,10 @@ export default function App() {
           stopMic();
         }
       }
-      if (nextMode === 'record') {
+      if (appModeRef.current === 'game' && nextMode !== 'game') {
+        gameMicHandlerRef.current = null;
+      }
+      if (nextMode === 'record' || nextMode === 'game') {
         setIsFretboardPopup(false);
       }
       setAppMode(nextMode);
@@ -2100,6 +2172,10 @@ export default function App() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) {
+        return;
+      }
+      if (appModeRef.current === 'game') {
+        // Keep Guitar Game isolated from Practice shortcuts & piano hotkeys
         return;
       }
       if (appModeRef.current === 'record') {
@@ -2206,37 +2282,39 @@ export default function App() {
             >
               Corda Note
             </button>
-            <div
-              className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
-              role="group"
-              aria-label="Choose instrument"
-            >
-              {(
-                [
-                  ['guitar', 'Guitar'],
-                  ['piano', 'Piano'],
-                  ['flute', 'Flute'],
-                ] as const
-              ).map(([inst, label]) => (
-                <button
-                  key={inst}
-                  type="button"
-                  onClick={() => {
-                    stopDemoPlayback();
-                    setCustomPianoRhMidi(null);
-                    setCustomChordId(null);
-                    setSettings((s) => ({ ...s, instrument: inst }));
-                  }}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    settings.instrument === inst
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {appMode !== 'game' && (
+              <div
+                className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+                role="group"
+                aria-label="Choose instrument"
+              >
+                {(
+                  [
+                    ['guitar', 'Guitar'],
+                    ['piano', 'Piano'],
+                    ['flute', 'Flute'],
+                  ] as const
+                ).map(([inst, label]) => (
+                  <button
+                    key={inst}
+                    type="button"
+                    onClick={() => {
+                      stopDemoPlayback();
+                      setCustomPianoRhMidi(null);
+                      setCustomChordId(null);
+                      setSettings((s) => ({ ...s, instrument: inst }));
+                    }}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      settings.instrument === inst
+                        ? 'bg-white text-[#1C1917] shadow-sm'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <nav
@@ -2271,6 +2349,18 @@ export default function App() {
                 }`}
               />
               Record Song
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('game')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                appMode === 'game'
+                  ? 'bg-white text-[#0F6B4E] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              Guitar Game
             </button>
           </nav>
 
@@ -2446,6 +2536,17 @@ export default function App() {
               </div>
             )}
           </section>
+        ) : appMode === 'game' ? (
+          <GuitarKidsGame
+            micActive={micActive}
+            micError={micError}
+            micPermission={micPermission}
+            latestPitch={latestPitch}
+            onStartMic={() => startMic(false)}
+            onStopMic={stopMic}
+            onRegisterMicHandler={registerGameMicHandler}
+            onBackToPractice={() => handleSwitchMode('practice')}
+          />
         ) : (
           <>
         {/* Song Header & Selector */}
@@ -2480,89 +2581,213 @@ export default function App() {
               </div>
             </div>
 
-            {/* Interactive Song Switcher + Replace Song + Logs */}
-            <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-              <div className="flex items-center gap-1.5">
-                <label htmlFor="song-picker" className="sr-only">
-                  Select song
-                </label>
-                <select
-                  id="song-picker"
-                  value={song.id}
-                  onChange={(e) => handleSongChange(e.target.value)}
-                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[260px]"
-                >
-                  <optgroup label="Built-in songs">
-                    {SONGS.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {customSongs.length > 0 && (
-                    <optgroup label="Custom songs">
-                      {customSongs.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.title}
+            {/* Interactive Song Switcher + Filter + Replace Song + Logs */}
+            {(() => {
+              const q = songFilter.trim().toLowerCase();
+              const matchesSong = (s: Song) => {
+                if (!q) return true;
+                return (
+                  s.title.toLowerCase().includes(q) ||
+                  s.subtitle.toLowerCase().includes(q) ||
+                  s.composer.toLowerCase().includes(q) ||
+                  s.keySignature.toLowerCase().includes(q) ||
+                  s.difficulty.toLowerCase().includes(q)
+                );
+              };
+              const filteredBuiltIns = SONGS.filter(matchesSong);
+              const filteredCustoms = customSongs.filter(matchesSong);
+              const totalMatches = filteredBuiltIns.length + filteredCustoms.length;
+              const currentInMatches =
+                filteredBuiltIns.some((s) => s.id === song.id) ||
+                filteredCustoms.some((s) => s.id === song.id);
+
+              return (
+                <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                  <div className="relative flex items-center">
+                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-2.5 pointer-events-none" />
+                    <label htmlFor="song-filter-input" className="sr-only">
+                      Filter songs
+                    </label>
+                    <input
+                      id="song-filter-input"
+                      type="text"
+                      value={songFilter}
+                      onChange={(e) => setSongFilter(e.target.value)}
+                      placeholder="Filter songs…"
+                      className="w-36 sm:w-44 pl-8 pr-7 py-2 text-xs rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                    />
+                    {songFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setSongFilter('')}
+                        aria-label="Clear song filter"
+                        className="absolute right-2 p-0.5 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="song-picker" className="sr-only">
+                      Select song
+                    </label>
+                    <select
+                      id="song-picker"
+                      value={song.id}
+                      onChange={(e) => handleSongChange(e.target.value)}
+                      className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[260px]"
+                    >
+                      {!currentInMatches && (
+                        <option value={song.id}>
+                          Current: {song.title}
                         </option>
-                      ))}
-                    </optgroup>
+                      )}
+                      {filteredBuiltIns.length > 0 && (
+                        <optgroup label={`Built-in songs (${filteredBuiltIns.length})`}>
+                          {filteredBuiltIns.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {filteredCustoms.length > 0 && (
+                        <optgroup label={`Custom songs (${filteredCustoms.length})`}>
+                          {filteredCustoms.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {totalMatches === 0 && (
+                        <option value={song.id} disabled>
+                          No songs match "{songFilter.trim()}"
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsReplaceModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Add / replace song
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsImportExportOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" />
+                    Import / Export
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('record')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isRecording
+                        ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
+                        : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                    }`}
+                  >
+                    <Circle
+                      className={`w-3 h-3 ${
+                        isRecording
+                          ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                          : 'fill-[#DC2626] text-[#DC2626]'
+                      }`}
+                    />
+                    {isRecording ? 'Recording…' : 'Record'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById('diagnostic-log');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      else setIsLogModalOpen(true);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      logErrorCount > 0
+                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
+                        : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                    }`}
+                  >
+                    <ScrollText className="w-3.5 h-3.5" />
+                    Logs{logErrorCount > 0 ? ` (${logErrorCount})` : ''}
+                  </button>
+                  {hasCustomSongs && (
+                    <button
+                      type="button"
+                      onClick={handleRestoreDefaultSongs}
+                      className="text-xs text-[#57534E] hover:text-[#1C1917] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Clear custom
+                    </button>
                   )}
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsReplaceModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Add / replace song
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('record')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isRecording
-                    ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
-                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                }`}
-              >
-                <Circle
-                  className={`w-3 h-3 ${
-                    isRecording
-                      ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
-                      : 'fill-[#DC2626] text-[#DC2626]'
-                  }`}
-                />
-                {isRecording ? 'Recording…' : 'Record'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById('diagnostic-log');
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  else setIsLogModalOpen(true);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  logErrorCount > 0
-                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
-                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                }`}
-              >
-                <ScrollText className="w-3.5 h-3.5" />
-                Logs{logErrorCount > 0 ? ` (${logErrorCount})` : ''}
-              </button>
-              {hasCustomSongs && (
-                <button
-                  type="button"
-                  onClick={handleRestoreDefaultSongs}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Clear custom
-                </button>
-              )}
-            </div>
+                </div>
+              );
+            })()}
           </div>
+
+          {songFilter.trim() &&
+            !SONGS.some(
+              (s) =>
+                s.title.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase())
+            ) &&
+            !customSongs.some(
+              (s) =>
+                s.title.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
+                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase())
+            ) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-xl bg-[#FBFAF7] border border-[#E5E2DC] text-xs text-[#44403C]">
+                <span>
+                  No songs match <strong className="text-[#1C1917]">“{songFilter.trim()}”</strong>. Copyrighted songs like <em>Do-Re-Mi</em> (“Do, a deer”) aren’t bundled in the public-domain library—try{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSongFilter('');
+                      handleSongChange('c-major-scale');
+                    }}
+                    className="font-semibold text-[#0F6B4E] hover:underline cursor-pointer"
+                  >
+                    C Major First-Position Scale
+                  </button>{' '}
+                  or add a custom song.
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsImportExportOpen(true)}
+                    className="px-2.5 py-1 rounded-md border border-[#D6D3CD] bg-white font-semibold text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                  >
+                    Import (.json / .mid)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsReplaceModalOpen(true)}
+                    className="px-2.5 py-1 rounded-md border border-[#D6D3CD] bg-white font-semibold text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                  >
+                    Add custom song
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSongFilter('')}
+                    className="text-[#78716C] hover:text-[#1C1917] underline cursor-pointer"
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              </div>
+            )}
 
           {lastSearchReport && (
             <SongSearchReportPanel
@@ -2633,9 +2858,7 @@ export default function App() {
                         : undefined
                     }
                     onTogglePlayAlong={handleTogglePlayAlong}
-                    onTogglePlayMode={() =>
-                      handleSetPlayMode(settings.playMode === 'wait' ? 'free' : 'wait')
-                    }
+                    onSelectPlayMode={handleSetPlayMode}
                     onToggleGuideAudio={() => setPlayAlongGuideAudio((v) => !v)}
                     onToggleMic={() => (micActive ? stopMic() : startMic(isPlayAlong))}
                   />
@@ -3640,7 +3863,9 @@ export default function App() {
           <span>Corda Note · Classical guitar, two-hand piano &amp; concert flute trainer</span>
           <div className="flex flex-wrap items-center gap-4">
             <span>
-              {appMode === 'record'
+              {appMode === 'game'
+                ? 'Guitar Game · Play the note on your real guitar to jump over each rolling rock'
+                : appMode === 'record'
                 ? settings.instrument === 'piano'
                   ? 'Shortcuts: A–K / Z–M play piano notes while recording'
                   : settings.instrument === 'flute'
@@ -3673,6 +3898,15 @@ export default function App() {
         onClose={() => setIsReplaceModalOpen(false)}
         onOpenFullLogs={() => setIsLogModalOpen(true)}
         onReplaceSong={handleReplaceSong}
+      />
+
+      <ImportExportSongModal
+        isOpen={isImportExportOpen}
+        activeSong={song}
+        customSongs={customSongs}
+        instrument={settings.instrument}
+        onClose={() => setIsImportExportOpen(false)}
+        onImportSongs={handleImportSongs}
       />
 
       <DiagnosticLogModal

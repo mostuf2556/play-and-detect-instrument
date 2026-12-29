@@ -40,7 +40,7 @@ interface DetectionFeedbackBarProps {
   pianoSummary?: string;
   fluteSummary?: string;
   onTogglePlayAlong: () => void;
-  onTogglePlayMode: () => void;
+  onSelectPlayMode: (mode: 'wait' | 'free') => void;
   onToggleGuideAudio: () => void;
   onToggleMic: () => void;
 }
@@ -64,7 +64,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
   pianoSummary,
   fluteSummary,
   onTogglePlayAlong,
-  onTogglePlayMode,
+  onSelectPlayMode,
   onToggleGuideAudio,
   onToggleMic,
 }) => {
@@ -139,7 +139,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
         label:
           playMode === 'wait'
             ? micActive
-              ? 'Waiting for your note'
+              ? 'Play note to advance'
               : 'Tap instrument (mic off)'
             : micActive
             ? 'Tempo + Detecting'
@@ -319,7 +319,9 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             title={
               !isPlayAlong && micBlocked
                 ? 'Live mic detection is disabled until microphone access is allowed. You can still use Listen and tap the on-screen instrument.'
-                : undefined
+                : playMode === 'wait'
+                ? 'Start mic and wait for you to play each note'
+                : 'Advance at tempo while grading live mic input'
             }
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               isPlayAlong
@@ -347,22 +349,36 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onTogglePlayMode}
-            title={
-              playMode === 'wait'
-                ? 'Wait for note: holds cursor until you play the right note'
-                : 'Steady tempo: advances at BPM while grading live input'
-            }
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              playMode === 'wait'
-                ? 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                : 'border-[#C6DAF9] bg-[#F4F8FF] text-[#1E40AF] hover:bg-[#E7F0FF]'
-            }`}
+          <div
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4] border border-[#E5E2DC] shrink-0"
+            role="group"
+            aria-label="Cursor progression mode"
           >
-            {playMode === 'wait' ? 'Wait' : 'Tempo'}
-          </button>
+            <button
+              type="button"
+              onClick={() => onSelectPlayMode('wait')}
+              title="Wait for note: holds cursor until you play the right note"
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                playMode === 'wait'
+                  ? 'bg-white text-[#1C1917] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              Wait for note
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectPlayMode('free')}
+              title="Steady tempo: advances at BPM while grading live input"
+              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                playMode === 'free'
+                  ? 'bg-white text-[#1E40AF] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              Tempo
+            </button>
+          </div>
 
           {playMode === 'free' && (
             <button
