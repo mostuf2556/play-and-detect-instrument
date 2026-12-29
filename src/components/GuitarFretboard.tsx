@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import {
   FINGER_NAMES,
@@ -17,6 +17,15 @@ interface GuitarFretboardProps {
   onScaleChange: (scale: number) => void;
   isPopup?: boolean;
   onTogglePopup?: () => void;
+  events?: MusicEvent[];
+  currentIndex?: number;
+  onSelectNote?: (index: number) => void;
+}
+
+interface LyricToken {
+  eventIndex: number;
+  measure: number;
+  text: string;
 }
 
 const FRET_COUNT = 5;
@@ -46,6 +55,9 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
   onScaleChange,
   isPopup = false,
   onTogglePopup,
+  events,
+  currentIndex,
+  onSelectNote,
 }) => {
   const detectedPos =
     isWrongNote && detectedMidi !== null ? findGuitarPositionForMidi(detectedMidi) : null;
@@ -55,12 +67,74 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
     return NUT_X + (fret - 0.5) * FRET_WIDTH;
   };
 
-  const clampedScale = Math.max(0.55, Math.min(1.4, scale));
-  const scaledWidthPx = Math.round(SVG_W * clampedScale);
+  const minScale = isPopup ? 0.4 : 0.55;
+  const clampedScale = Math.max(minScale, Math.min(1.4, scale));
+
+  const lyricWindow = useMemo(() => {
+    if (!isPopup || !events || events.length === 0) return null;
+    const tokens: LyricToken[] = [];
+    events.forEach((ev, idx) => {
+      const trimmed = ev.lyric?.trim();
+      if (trimmed) {
+        tokens.push({ eventIndex: idx, measure: ev.measure, text: trimmed });
+      }
+    });
+    if (tokens.length === 0) return null;
+
+    const activeIdx = typeof currentIndex === 'number' ? currentIndex : 0;
+    const exactTokenPos = tokens.findIndex((t) => t.eventIndex === activeIdx);
+
+    if (exactTokenPos >= 0) {
+      const prevStart = Math.max(0, exactTokenPos - 4);
+      const nextEnd = Math.min(tokens.length, exactTokenPos + 5);
+      return {
+        prev: tokens.slice(prevStart, exactTokenPos),
+        current: tokens[exactTokenPos],
+        next: tokens.slice(exactTokenPos + 1, nextEnd),
+        hasEarlier: prevStart > 0,
+        hasLater: nextEnd < tokens.length,
+      };
+    }
+
+    let lastBeforePos = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].eventIndex < activeIdx) lastBeforePos = i;
+      else break;
+    }
+    const activeEv = events[activeIdx];
+    const isMelismaInSameBar =
+      lastBeforePos >= 0 &&
+      activeEv &&
+      !activeEv.isRest &&
+      tokens[lastBeforePos].measure === activeEv.measure;
+
+    if (isMelismaInSameBar) {
+      const prevStart = Math.max(0, lastBeforePos - 4);
+      const nextEnd = Math.min(tokens.length, lastBeforePos + 5);
+      return {
+        prev: tokens.slice(prevStart, lastBeforePos),
+        current: tokens[lastBeforePos],
+        next: tokens.slice(lastBeforePos + 1, nextEnd),
+        hasEarlier: prevStart > 0,
+        hasLater: nextEnd < tokens.length,
+      };
+    }
+
+    const firstAfterPos = lastBeforePos + 1;
+    const prevStart = Math.max(0, lastBeforePos - 2);
+    const nextEnd = Math.min(tokens.length, firstAfterPos + 4);
+    return {
+      prev: lastBeforePos >= 0 ? tokens.slice(prevStart, lastBeforePos + 1) : [],
+      current: null,
+      next: tokens.slice(firstAfterPos, nextEnd),
+      hasEarlier: prevStart > 0,
+      hasLater: nextEnd < tokens.length,
+    };
+  }, [isPopup, events, currentIndex]);
 
   return (
     <div className="w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5">
         <div>
           {!isPopup && (
             <>
@@ -92,7 +166,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
         </div>
 
         {/* Size & Popup controls */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
             <div className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md">
               {SIZE_PRESETS.map((preset) => {
@@ -113,16 +187,20 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                 );
               })}
             </div>
-            <label className="hidden sm:flex items-center gap-2 text-[11px] text-[#57534E]">
+            <label
+              className={`${
+                isPopup ? 'flex' : 'hidden sm:flex'
+              } items-center gap-1.5 text-[11px] text-[#57534E]`}
+            >
               <input
                 type="range"
-                min={0.55}
+                min={minScale}
                 max={1.4}
                 step={0.05}
                 value={clampedScale}
                 onChange={(e) => onScaleChange(Number(e.target.value))}
                 aria-label="Fingerboard size"
-                className="studio-slider w-20"
+                className={`studio-slider ${isPopup ? 'w-16' : 'w-20'}`}
               />
               <span className="font-mono tabular-nums w-9 text-right text-[#1C1917]">
                 {Math.round(clampedScale * 100)}%
@@ -152,6 +230,68 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
         </div>
       </div>
 
+      {/* Popup lyrics strip: prev closest · highlighted current · next closest */}
+      {isPopup && lyricWindow && (
+        <div
+          className="mb-2.5 px-3 py-2 rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm leading-snug"
+          aria-label="Current and surrounding lyrics"
+        >
+          <span className="text-[11px] font-medium text-[#78716C] mr-1 shrink-0">
+            Lyrics
+          </span>
+          {lyricWindow.hasEarlier && (
+            <span className="font-serif text-xs text-[#A8A29E] select-none">…</span>
+          )}
+          {lyricWindow.prev.map((tok) => (
+            <button
+              key={`prev-lyr-${tok.eventIndex}`}
+              type="button"
+              onClick={() => onSelectNote?.(tok.eventIndex)}
+              title={`Jump to m.${tok.measure}`}
+              className={`font-serif text-[#78716C] transition-colors ${
+                onSelectNote ? 'hover:text-[#1C1917] cursor-pointer' : 'cursor-default'
+              }`}
+            >
+              {tok.text}
+            </button>
+          ))}
+          {lyricWindow.current ? (
+            <button
+              key={`cur-lyr-${lyricWindow.current.eventIndex}`}
+              type="button"
+              onClick={() => onSelectNote?.(lyricWindow.current!.eventIndex)}
+              className="font-serif font-bold text-[#065F46] bg-[#ECFDF5] border border-[#6EE7B7] px-2 py-0.5 rounded-md shadow-2xs transition-colors cursor-pointer"
+              aria-current="true"
+            >
+              {lyricWindow.current.text}
+            </button>
+          ) : (
+            <span
+              className="font-mono text-xs text-[#0F6B4E] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 rounded"
+              aria-label="Instrumental beat or rest"
+            >
+              ♪
+            </span>
+          )}
+          {lyricWindow.next.map((tok) => (
+            <button
+              key={`next-lyr-${tok.eventIndex}`}
+              type="button"
+              onClick={() => onSelectNote?.(tok.eventIndex)}
+              title={`Jump to m.${tok.measure}`}
+              className={`font-serif text-[#1C1917]/80 font-medium transition-colors ${
+                onSelectNote ? 'hover:text-[#0F6B4E] cursor-pointer' : 'cursor-default'
+              }`}
+            >
+              {tok.text}
+            </button>
+          ))}
+          {lyricWindow.hasLater && (
+            <span className="font-serif text-xs text-[#A8A29E] select-none">…</span>
+          )}
+        </div>
+      )}
+
       {!isPopup && targetNote && !targetNote.isRest && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#1C1917] mb-3">
           <span className="font-mono text-xs uppercase tracking-wide text-[#57534E]">
@@ -171,15 +311,15 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
         </div>
       )}
 
-      <div className="w-full overflow-x-auto pb-1">
+      <div className={`w-full ${isPopup ? 'overflow-hidden' : 'overflow-x-auto'} pb-1`}>
         <svg
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
           style={{
-            width: isPopup ? `${scaledWidthPx}px` : `${Math.round(clampedScale * 100)}%`,
-            maxWidth: isPopup ? 'none' : undefined,
-            minWidth: isPopup ? '320px' : '460px',
+            width: isPopup ? '100%' : `${Math.round(clampedScale * 100)}%`,
+            maxWidth: isPopup ? '100%' : undefined,
+            minWidth: isPopup ? undefined : '460px',
           }}
-          className="h-auto block select-none transition-[width] duration-150"
+          className="h-auto block select-none transition-[width] duration-100"
           role="img"
           aria-label="Interactive classical guitar fretboard"
         >

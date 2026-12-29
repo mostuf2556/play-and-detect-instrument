@@ -26,6 +26,10 @@ interface PianoGrandStaffProps {
   settings: PracticeSettings;
   onSelectNote: (index: number) => void;
   loopRange?: LoopRange;
+  loopSelectionPendingStart?: number | null;
+  loopPreviewRange?: { startMeasure: number; endMeasure: number } | null;
+  isBarSelectMode?: boolean;
+  onMeasurePointerDown?: (measure: number, e: React.PointerEvent<SVGElement>) => void;
   /** Optional user-selected chord override per measure (1-indexed) */
   measureChordOverrides?: Record<number, ChordOption>;
 }
@@ -133,6 +137,10 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   settings,
   onSelectNote,
   loopRange,
+  loopSelectionPendingStart = null,
+  loopPreviewRange = null,
+  isBarSelectMode = false,
+  onMeasurePointerDown,
   measureChordOverrides,
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
@@ -346,6 +354,31 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                   );
                 })}
 
+              {/* Pending / Drag-preview bar selection highlight */}
+              {sys.measures.map((mr) => {
+                const inPreview =
+                  loopPreviewRange !== null &&
+                  mr.measure >= loopPreviewRange.startMeasure &&
+                  mr.measure <= loopPreviewRange.endMeasure;
+                const isPendingStart = loopSelectionPendingStart === mr.measure;
+                if (!inPreview && !isPendingStart) return null;
+                return (
+                  <rect
+                    key={`gp-loop-pick-${mr.measure}`}
+                    x={mr.xStart}
+                    y={trebleTopY - 28}
+                    width={mr.xEnd - mr.xStart}
+                    height={bassTopY + STAFF_HEIGHT - (trebleTopY - 28) + 14}
+                    fill="rgba(29, 78, 216, 0.08)"
+                    stroke="#1D4ED8"
+                    strokeWidth={1.6}
+                    strokeDasharray="4 3"
+                    rx={4}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                );
+              })}
+
               {/* Measure numbers + harmonic chord symbols above each measure */}
               {sys.measures.map((mr, i) => {
                 const isCurrentM = mr.measure === activeMeasure;
@@ -353,21 +386,70 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                   loopRange?.enabled &&
                   mr.measure >= loopRange.startMeasure &&
                   mr.measure <= loopRange.endMeasure;
+                const isPendingStart = loopSelectionPendingStart === mr.measure;
+                const inPreview =
+                  loopPreviewRange !== null &&
+                  mr.measure >= loopPreviewRange.startMeasure &&
+                  mr.measure <= loopPreviewRange.endMeasure;
+                const isHighlighted = isPendingStart || inPreview;
+                const labelX = i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 5;
+                const labelY = trebleTopY - (settings.showStringHints ? 20 : 12);
                 return (
                   <g key={`gp-hdr-${mr.measure}`}>
-                    <text
-                      x={i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 5}
-                      y={trebleTopY - (settings.showStringHints ? 20 : 12)}
-                      fontSize="10"
-                      fontFamily="IBM Plex Mono, monospace"
-                      fill={inLoop ? '#0F6B4E' : '#78716C'}
-                      fontWeight={inLoop ? '700' : '400'}
+                    <g
+                      data-loop-measure={mr.measure}
+                      onPointerDown={(e) => onMeasurePointerDown?.(mr.measure, e)}
+                      className={onMeasurePointerDown ? 'cursor-pointer group' : undefined}
                     >
-                      m.{mr.measure}
-                    </text>
+                      <title>Click or drag across bars to loop from bar X to bar Y</title>
+                      <rect
+                        x={labelX - 4}
+                        y={labelY - 12}
+                        width={34}
+                        height={17}
+                        rx={5}
+                        fill={
+                          isHighlighted
+                            ? '#EFF6FF'
+                            : inLoop
+                            ? '#ECFDF5'
+                            : 'transparent'
+                        }
+                        stroke={
+                          isHighlighted
+                            ? '#1D4ED8'
+                            : inLoop
+                            ? '#A7F3D0'
+                            : 'transparent'
+                        }
+                        strokeWidth={1}
+                        className={
+                          onMeasurePointerDown && !isHighlighted && !inLoop
+                            ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                            : undefined
+                        }
+                      />
+                      <text
+                        x={labelX}
+                        y={labelY}
+                        fontSize="10"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill={
+                          isHighlighted
+                            ? '#1D4ED8'
+                            : inLoop
+                            ? '#0F6B4E'
+                            : '#78716C'
+                        }
+                        fontWeight={inLoop || isHighlighted ? '700' : '500'}
+                        className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                      >
+                        m.{mr.measure}
+                      </text>
+                    </g>
                     <text
-                      x={mr.usableStartX}
-                      y={trebleTopY - (settings.showStringHints ? 20 : 12)}
+                      x={mr.usableStartX + 10}
+                      y={labelY}
                       fontSize="11.5"
                       fontWeight="700"
                       fontFamily="Fraunces, Georgia, serif"
@@ -863,6 +945,23 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     />
                   );
                 })}
+
+              {/* Full-measure selection overlay when Select Bars mode is active */}
+              {isBarSelectMode &&
+                onMeasurePointerDown &&
+                sys.measures.map((mr) => (
+                  <rect
+                    key={`gp-bar-select-${mr.measure}`}
+                    data-loop-measure={mr.measure}
+                    x={mr.xStart}
+                    y={trebleTopY - 28}
+                    width={mr.xEnd - mr.xStart}
+                    height={svgHeight - (trebleTopY - 28)}
+                    fill="transparent"
+                    onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
+                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                  />
+                ))}
             </svg>
           </div>
         );

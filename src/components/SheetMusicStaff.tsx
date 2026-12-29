@@ -23,6 +23,10 @@ interface SheetMusicStaffProps {
   onSelectNote: (index: number) => void;
   showStackedTabs?: boolean;
   loopRange?: LoopRange;
+  loopSelectionPendingStart?: number | null;
+  loopPreviewRange?: { startMeasure: number; endMeasure: number } | null;
+  isBarSelectMode?: boolean;
+  onMeasurePointerDown?: (measure: number, e: React.PointerEvent<SVGElement>) => void;
   instrument?: InstrumentMode;
 }
 
@@ -118,6 +122,10 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
   onSelectNote,
   showStackedTabs = false,
   loopRange,
+  loopSelectionPendingStart = null,
+  loopPreviewRange = null,
+  isBarSelectMode = false,
+  onMeasurePointerDown,
   instrument = 'guitar',
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
@@ -338,23 +346,97 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                   );
                 })}
 
+              {/* Pending / Drag-preview bar selection highlight */}
+              {sys.measures.map((mr) => {
+                const inPreview =
+                  loopPreviewRange !== null &&
+                  mr.measure >= loopPreviewRange.startMeasure &&
+                  mr.measure <= loopPreviewRange.endMeasure;
+                const isPendingStart = loopSelectionPendingStart === mr.measure;
+                if (!inPreview && !isPendingStart) return null;
+                return (
+                  <g key={`loop-pick-${mr.measure}`} style={{ pointerEvents: 'none' }}>
+                    <rect
+                      x={mr.xStart}
+                      y={staffTopY - 24}
+                      width={mr.xEnd - mr.xStart}
+                      height={STAFF_HEIGHT + 42}
+                      fill="rgba(29, 78, 216, 0.08)"
+                      stroke="#1D4ED8"
+                      strokeWidth={1.6}
+                      strokeDasharray="4 3"
+                      rx={4}
+                    />
+                  </g>
+                );
+              })}
+
               {sys.measures.map((mr, i) => {
                 const inLoop =
                   loopRange?.enabled &&
                   mr.measure >= loopRange.startMeasure &&
                   mr.measure <= loopRange.endMeasure;
+                const isPendingStart = loopSelectionPendingStart === mr.measure;
+                const inPreview =
+                  loopPreviewRange !== null &&
+                  mr.measure >= loopPreviewRange.startMeasure &&
+                  mr.measure <= loopPreviewRange.endMeasure;
+                const labelX = i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 4;
+                const labelY = staffTopY - (settings.showStringHints ? 16 : 10);
+                const isHighlighted = isPendingStart || inPreview;
                 return (
-                  <text
+                  <g
                     key={`mnum-${mr.measure}`}
-                    x={i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 4}
-                    y={staffTopY - (settings.showStringHints ? 16 : 10)}
-                    fill={inLoop ? '#0F6B4E' : '#78716C'}
-                    fontSize={i === 0 ? '11' : '9.5'}
-                    fontWeight={inLoop ? '700' : '400'}
-                    fontFamily="IBM Plex Mono, monospace"
+                    data-loop-measure={mr.measure}
+                    onPointerDown={(e) => onMeasurePointerDown?.(mr.measure, e)}
+                    className={onMeasurePointerDown ? 'cursor-pointer group' : undefined}
                   >
-                    m.{mr.measure}
-                  </text>
+                    <title>Click or drag across bars to loop from bar X to bar Y</title>
+                    <rect
+                      x={labelX - 5}
+                      y={labelY - 13}
+                      width={42}
+                      height={18}
+                      rx={5}
+                      fill={
+                        isHighlighted
+                          ? '#EFF6FF'
+                          : inLoop
+                          ? '#ECFDF5'
+                          : 'transparent'
+                      }
+                      stroke={
+                        isHighlighted
+                          ? '#1D4ED8'
+                          : inLoop
+                          ? '#A7F3D0'
+                          : 'transparent'
+                      }
+                      strokeWidth={1}
+                      className={
+                        onMeasurePointerDown && !isHighlighted && !inLoop
+                          ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                          : undefined
+                      }
+                    />
+                    <text
+                      x={labelX}
+                      y={labelY}
+                      fill={
+                        isHighlighted
+                          ? '#1D4ED8'
+                          : inLoop
+                          ? '#0F6B4E'
+                          : '#78716C'
+                      }
+                      fontSize={i === 0 ? '11' : '9.5'}
+                      fontWeight={inLoop || isHighlighted ? '700' : '500'}
+                      fontFamily="IBM Plex Mono, monospace"
+                      className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                    >
+                      m.{mr.measure}
+                    </text>
+                  </g>
                 );
               })}
 
@@ -957,6 +1039,23 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     />
                   );
                 })}
+
+              {/* Full-measure selection overlay when Select Bars mode is active */}
+              {isBarSelectMode &&
+                onMeasurePointerDown &&
+                sys.measures.map((mr) => (
+                  <rect
+                    key={`bar-select-${mr.measure}`}
+                    data-loop-measure={mr.measure}
+                    x={mr.xStart}
+                    y={staffTopY - 24}
+                    width={mr.xEnd - mr.xStart}
+                    height={systemSvgHeight - (staffTopY - 24)}
+                    fill="transparent"
+                    onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
+                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                  />
+                ))}
             </svg>
             {showStackedTabs && (
               <div className="-mt-2 pb-2">
@@ -970,6 +1069,10 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                   onSelectNote={onSelectNote}
                   onlySystemIndex={sys.systemIndex}
                   loopRange={loopRange}
+                  loopSelectionPendingStart={loopSelectionPendingStart}
+                  loopPreviewRange={loopPreviewRange}
+                  isBarSelectMode={isBarSelectMode}
+                  onMeasurePointerDown={onMeasurePointerDown}
                 />
               </div>
             )}

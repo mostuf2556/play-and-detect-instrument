@@ -22,6 +22,10 @@ interface GuitarTabViewProps {
   /** Render only a specific system index when stacked beneath the 5-line staff */
   onlySystemIndex?: number;
   loopRange?: LoopRange;
+  loopSelectionPendingStart?: number | null;
+  loopPreviewRange?: { startMeasure: number; endMeasure: number } | null;
+  isBarSelectMode?: boolean;
+  onMeasurePointerDown?: (measure: number, e: React.PointerEvent<SVGElement>) => void;
 }
 
 const STRING_GAP = 18;
@@ -72,6 +76,10 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
   onSelectNote,
   onlySystemIndex,
   loopRange,
+  loopSelectionPendingStart = null,
+  loopPreviewRange = null,
+  isBarSelectMode = false,
+  onMeasurePointerDown,
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
   const isStacked = onlySystemIndex !== undefined;
@@ -260,6 +268,31 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                   );
                 })}
 
+              {/* Pending / Drag-preview bar selection highlight */}
+              {sys.measures.map((mr) => {
+                const inPreview =
+                  loopPreviewRange !== null &&
+                  mr.measure >= loopPreviewRange.startMeasure &&
+                  mr.measure <= loopPreviewRange.endMeasure;
+                const isPendingStart = loopSelectionPendingStart === mr.measure;
+                if (!inPreview && !isPendingStart) return null;
+                return (
+                  <rect
+                    key={`tab-loop-pick-${mr.measure}`}
+                    x={mr.xStart}
+                    y={tabTopY - 14}
+                    width={mr.xEnd - mr.xStart}
+                    height={TAB_HEIGHT + 28}
+                    fill="rgba(29, 78, 216, 0.08)"
+                    stroke="#1D4ED8"
+                    strokeWidth={1.6}
+                    strokeDasharray="4 3"
+                    rx={4}
+                    style={{ pointerEvents: 'none' }}
+                  />
+                );
+              })}
+
               {/* Measure labels (shown in standalone tab mode) */}
               {!isStacked &&
                 sys.measures.map((mr, i) => {
@@ -267,18 +300,67 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                     loopRange?.enabled &&
                     mr.measure >= loopRange.startMeasure &&
                     mr.measure <= loopRange.endMeasure;
+                  const isPendingStart = loopSelectionPendingStart === mr.measure;
+                  const inPreview =
+                    loopPreviewRange !== null &&
+                    mr.measure >= loopPreviewRange.startMeasure &&
+                    mr.measure <= loopPreviewRange.endMeasure;
+                  const labelX = i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 4;
+                  const labelY = tabTopY - 15;
+                  const isHighlighted = isPendingStart || inPreview;
                   return (
-                    <text
+                    <g
                       key={`tab-mnum-${mr.measure}`}
-                      x={i === 0 ? SYSTEM_PADDING_LEFT : mr.xStart + 4}
-                      y={tabTopY - 15}
-                      fill={inLoop ? '#0F6B4E' : '#78716C'}
-                      fontSize={i === 0 ? '11' : '9.5'}
-                      fontWeight={inLoop ? '700' : '400'}
-                      fontFamily="IBM Plex Mono, monospace"
+                      data-loop-measure={mr.measure}
+                      onPointerDown={(e) => onMeasurePointerDown?.(mr.measure, e)}
+                      className={onMeasurePointerDown ? 'cursor-pointer group' : undefined}
                     >
-                      m.{mr.measure}
-                    </text>
+                      <title>Click or drag across bars to loop from bar X to bar Y</title>
+                      <rect
+                        x={labelX - 5}
+                        y={labelY - 12}
+                        width={42}
+                        height={17}
+                        rx={5}
+                        fill={
+                          isHighlighted
+                            ? '#EFF6FF'
+                            : inLoop
+                            ? '#ECFDF5'
+                            : 'transparent'
+                        }
+                        stroke={
+                          isHighlighted
+                            ? '#1D4ED8'
+                            : inLoop
+                            ? '#A7F3D0'
+                            : 'transparent'
+                        }
+                        strokeWidth={1}
+                        className={
+                          onMeasurePointerDown && !isHighlighted && !inLoop
+                            ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                            : undefined
+                        }
+                      />
+                      <text
+                        x={labelX}
+                        y={labelY}
+                        fill={
+                          isHighlighted
+                            ? '#1D4ED8'
+                            : inLoop
+                            ? '#0F6B4E'
+                            : '#78716C'
+                        }
+                        fontSize={i === 0 ? '11' : '9.5'}
+                        fontWeight={inLoop || isHighlighted ? '700' : '500'}
+                        fontFamily="IBM Plex Mono, monospace"
+                        className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                      >
+                        m.{mr.measure}
+                      </text>
+                    </g>
                   );
                 })}
 
@@ -745,6 +827,23 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                     />
                   );
                 })}
+
+              {/* Full-measure selection overlay when Select Bars mode is active */}
+              {isBarSelectMode &&
+                onMeasurePointerDown &&
+                sys.measures.map((mr) => (
+                  <rect
+                    key={`tab-bar-select-${mr.measure}`}
+                    data-loop-measure={mr.measure}
+                    x={mr.xStart}
+                    y={tabTopY - 14}
+                    width={mr.xEnd - mr.xStart}
+                    height={svgHeight - (tabTopY - 14)}
+                    fill="transparent"
+                    onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
+                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                  />
+                ))}
             </svg>
           </div>
         );

@@ -418,7 +418,25 @@ export default function App() {
   const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
   const [lastSearchReport, setLastSearchReport] = useState<SongGenerationReport | null>(null);
   const [popupPos, setPopupPos] = useState<{ x: number; y: number }>({ x: 24, y: 84 });
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
+  const popupResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  // Direct bar-selection state for looping from bar X to bar Y
+  const [pendingLoopStart, setPendingLoopStart] = useState<number | null>(null);
+  const [isBarSelectMode, setIsBarSelectMode] = useState(false);
+  const [loopDragPreview, setLoopDragPreview] = useState<{
+    startMeasure: number;
+    endMeasure: number;
+  } | null>(null);
+  const barDragRef = useRef<{
+    startMeasure: number;
+    currentMeasure: number;
+    moved: boolean;
+    startX: number;
+    startY: number;
+  } | null>(null);
   // Piano two-hand interactive state
   const [customPianoRhMidi, setCustomPianoRhMidi] = useState<number | null>(null);
   const [customChordId, setCustomChordId] = useState<string | null>(null);
@@ -1198,16 +1216,124 @@ export default function App() {
     [song]
   );
 
+  const applyLoopRange = useCallback(
+    (startMeasure: number, endMeasure: number) => {
+      const s = Math.max(1, Math.min(startMeasure, song.totalMeasures));
+      const e = Math.max(s, Math.min(endMeasure, song.totalMeasures));
+      const bounds = getLoopEventBounds(song, s, e);
+      setLoop({ enabled: true, startMeasure: s, endMeasure: e });
+      const cur = currentIndexRef.current;
+      if (cur < bounds.firstPlayableIdx || cur > bounds.lastPlayableIdx) {
+        setCurrentIndex(bounds.firstPlayableIdx);
+      }
+      setFeedback((f) =>
+        f.kind === 'complete' ? (micActive ? { kind: 'listening' } : { kind: 'idle' }) : f
+      );
+    },
+    [song, micActive]
+  );
+
+  const handleMeasureClickForLoop = useCallback(
+    (measure: number) => {
+      const clamped = Math.max(1, Math.min(measure, song.totalMeasures));
+      setPendingLoopStart((prevStart) => {
+        if (prevStart === null) {
+          return clamped;
+        }
+        const s = Math.min(prevStart, clamped);
+        const e = Math.max(prevStart, clamped);
+        applyLoopRange(s, e);
+        setIsBarSelectMode(false);
+        return null;
+      });
+    },
+    [song.totalMeasures, applyLoopRange]
+  );
+
+  const handleMeasurePointerDown = useCallback(
+    (measure: number, e: React.PointerEvent<SVGElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const clamped = Math.max(1, Math.min(measure, song.totalMeasures));
+      barDragRef.current = {
+        startMeasure: clamped,
+        currentMeasure: clamped,
+        moved: false,
+        startX: e.clientX,
+        startY: e.clientY,
+      };
+      setLoopDragPreview({ startMeasure: clamped, endMeasure: clamped });
+    },
+    [song.totalMeasures]
+  );
+
+  useEffect(() => {
+    if (!loopDragPreview) return;
+
+    const handlePointerMove = (ev: PointerEvent) => {
+      const drag = barDragRef.current;
+      if (!drag) return;
+      if (Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) > 6) {
+        drag.moved = true;
+      }
+      const el = document
+        .elementFromPoint(ev.clientX, ev.clientY)
+        ?.closest('[data-loop-measure]') as HTMLElement | null;
+      if (el) {
+        const m = Number(el.dataset.loopMeasure);
+        if (Number.isFinite(m) && m >= 1 && m <= song.totalMeasures) {
+          if (m !== drag.startMeasure) {
+            drag.moved = true;
+          }
+          if (m !== drag.currentMeasure) {
+            drag.currentMeasure = m;
+            setLoopDragPreview({
+              startMeasure: Math.min(drag.startMeasure, m),
+              endMeasure: Math.max(drag.startMeasure, m),
+            });
+          }
+        }
+      }
+    };
+
+    const handlePointerUp = () => {
+      const drag = barDragRef.current;
+      barDragRef.current = null;
+      setLoopDragPreview(null);
+      if (!drag) return;
+      if (drag.moved) {
+        const s = Math.min(drag.startMeasure, drag.currentMeasure);
+        const e = Math.max(drag.startMeasure, drag.currentMeasure);
+        applyLoopRange(s, e);
+        setPendingLoopStart(null);
+        setIsBarSelectMode(false);
+      } else {
+        handleMeasureClickForLoop(drag.startMeasure);
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [loopDragPreview !== null, song.totalMeasures, applyLoopRange, handleMeasureClickForLoop]);
+
   const handleLoopCurrentMeasure = useCallback(() => {
     const activeEv = song.events[currentIndexRef.current];
     const m = activeEv ? activeEv.measure : 1;
-    const bounds = getLoopEventBounds(song, m, m);
-    setLoop({ enabled: true, startMeasure: m, endMeasure: m });
-    setCurrentIndex(bounds.firstPlayableIdx);
-    setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
-  }, [song, micActive]);
+    setPendingLoopStart(null);
+    setIsBarSelectMode(false);
+    applyLoopRange(m, m);
+  }, [song, applyLoopRange]);
 
   const handleClearLoop = useCallback(() => {
+    setPendingLoopStart(null);
+    setIsBarSelectMode(false);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: song.totalMeasures });
   }, [song.totalMeasures]);
 
@@ -1244,6 +1370,8 @@ export default function App() {
     const nextSong = songs.find((s) => s.id === newSongId);
     if (!nextSong) return;
     setSelectedSongId(newSongId);
+    setPendingLoopStart(null);
+    setIsBarSelectMode(false);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: nextSong.totalMeasures });
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
@@ -1278,6 +1406,8 @@ export default function App() {
       return [...SONGS, ...updatedCustom];
     });
     setSelectedSongId(newSong.id);
+    setPendingLoopStart(null);
+    setIsBarSelectMode(false);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: newSong.totalMeasures });
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
@@ -1302,6 +1432,8 @@ export default function App() {
       // ignore
     }
     setSelectedSongId(SONGS[0].id);
+    setPendingLoopStart(null);
+    setIsBarSelectMode(false);
     setLoop({ enabled: false, startMeasure: 1, endMeasure: SONGS[0].totalMeasures });
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
@@ -2200,6 +2332,9 @@ export default function App() {
         handlePrev();
       } else if (e.key === 'r' || e.key === 'R') {
         handleReset();
+      } else if (e.key === 'Escape') {
+        setPendingLoopStart(null);
+        setIsBarSelectMode(false);
       } else if (settingsRef.current.instrument === 'piano' && !e.repeat) {
         const mappedMidi = PIANO_KEY_MAP[e.key.toLowerCase()];
         if (mappedMidi !== undefined) {
@@ -2246,13 +2381,63 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isFretboardPopup || typeof window === 'undefined') return;
+    setPopupPos((prev) => ({
+      x: Math.max(12, Math.min(prev.x, Math.max(12, viewportWidth - 280))),
+      y: Math.max(12, Math.min(prev.y, Math.max(12, window.innerHeight - 160))),
+    }));
+  }, [viewportWidth, isFretboardPopup]);
+
+  const handlePopupResizePointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    currentWidth: number
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    popupResizeRef.current = { startX: e.clientX, startWidth: currentWidth };
+  };
+
+  const handlePopupResizePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!popupResizeRef.current) return;
+    const maxAllowedWidth = Math.max(280, viewportWidth - popupPos.x - 12);
+    const nextWidth = Math.max(
+      280,
+      Math.min(maxAllowedWidth, popupResizeRef.current.startWidth + (e.clientX - popupResizeRef.current.startX))
+    );
+    const nextScale = Math.max(0.4, Math.min(1.4, (nextWidth - 32) / 860));
+    setSettings((s) => ({
+      ...s,
+      fretboardScale: Math.round(nextScale * 100) / 100,
+    }));
+  };
+
+  const handlePopupResizePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (popupResizeRef.current) {
+      popupResizeRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const toggleFretboardPopup = () => {
     setIsFretboardPopup((prev) => {
       if (!prev && typeof window !== 'undefined') {
         const defaultWidth = Math.min(window.innerWidth - 48, 860 * settings.fretboardScale + 32);
         setPopupPos({
           x: Math.max(16, Math.round((window.innerWidth - defaultWidth) / 2)),
-          y: Math.max(76, Math.round(window.innerHeight - 360)),
+          y: Math.max(76, Math.round(window.innerHeight - 390)),
         });
       }
       return !prev;
@@ -3150,6 +3335,26 @@ export default function App() {
                   This bar
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isBarSelectMode || pendingLoopStart !== null) {
+                      setIsBarSelectMode(false);
+                      setPendingLoopStart(null);
+                    } else {
+                      setIsBarSelectMode(true);
+                    }
+                  }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isBarSelectMode || pendingLoopStart !== null
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8] font-semibold'
+                      : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                  }`}
+                  title="Click or drag bar X to bar Y directly on the score"
+                >
+                  {isBarSelectMode || pendingLoopStart !== null ? 'Cancel bar pick' : 'Select bars'}
+                </button>
+
                 {loop.enabled && (
                   <button
                     type="button"
@@ -3162,9 +3367,13 @@ export default function App() {
               </div>
 
               <span className="text-xs text-[#78716C] font-mono tabular-nums">
-                {loop.enabled
-                  ? `Repeating m.${loopBounds.startMeasure}–m.${loopBounds.endMeasure} (${loopNoteCount} note${loopNoteCount === 1 ? '' : 's'})`
-                  : `${song.totalMeasures} measures`}
+                {pendingLoopStart !== null
+                  ? `Start: m.${pendingLoopStart} — click end bar on score (or m.${pendingLoopStart} again)`
+                  : isBarSelectMode
+                  ? 'Click or drag bar X to bar Y on the score'
+                  : loop.enabled
+                  ? `Repeating m.${loopBounds.startMeasure}–m.${loopBounds.endMeasure} (${loopNoteCount} note${loopNoteCount === 1 ? '' : 's'}) · click m.X–m.Y to change`
+                  : `${song.totalMeasures} measures · click/drag m.X–m.Y to loop`}
               </span>
             </div>
 
@@ -3186,6 +3395,10 @@ export default function App() {
                 settings={settings}
                 onSelectNote={handleSelectNote}
                 loopRange={loop}
+                loopSelectionPendingStart={pendingLoopStart}
+                loopPreviewRange={loopDragPreview}
+                isBarSelectMode={isBarSelectMode}
+                onMeasurePointerDown={handleMeasurePointerDown}
                 measureChordOverrides={measureChordOverrides}
               />
             ) : settings.instrument === 'guitar' && settings.notationView === 'tabs' ? (
@@ -3198,6 +3411,10 @@ export default function App() {
                 detectedMidi={latestPitch?.midi ?? null}
                 onSelectNote={handleSelectNote}
                 loopRange={loop}
+                loopSelectionPendingStart={pendingLoopStart}
+                loopPreviewRange={loopDragPreview}
+                isBarSelectMode={isBarSelectMode}
+                onMeasurePointerDown={handleMeasurePointerDown}
               />
             ) : (
               <SheetMusicStaff
@@ -3212,6 +3429,10 @@ export default function App() {
                   settings.instrument === 'guitar' && settings.notationView === 'both'
                 }
                 loopRange={loop}
+                loopSelectionPendingStart={pendingLoopStart}
+                loopPreviewRange={loopDragPreview}
+                isBarSelectMode={isBarSelectMode}
+                onMeasurePointerDown={handleMeasurePointerDown}
                 instrument={settings.instrument}
               />
             )}
@@ -3613,6 +3834,9 @@ export default function App() {
                         setSettings((s) => ({ ...s, fretboardScale }))
                       }
                       onTogglePopup={toggleFretboardPopup}
+                      events={song.events}
+                      currentIndex={currentIndex}
+                      onSelectNote={handleSelectNote}
                     />
                   )}
                 </section>
@@ -3757,102 +3981,136 @@ export default function App() {
         </div>
 
         {/* Floating Draggable Instrument Popup */}
-        {isFretboardPopup && (
-          <div
-            style={{
-              left: `${popupPos.x}px`,
-              top: `${popupPos.y}px`,
-              maxWidth: 'calc(100vw - 24px)',
-            }}
-            className="fixed z-50 bg-white border border-[#D6D3CD] rounded-2xl shadow-2xl overflow-hidden"
-            role="dialog"
-            aria-label={
-              settings.instrument === 'piano'
-                ? 'Floating piano keyboard'
-                : settings.instrument === 'flute'
-                ? 'Floating flute fingering chart'
-                : 'Floating classical guitar fingerboard'
-            }
-          >
+        {isFretboardPopup && (() => {
+          const isGuitarPopup = settings.instrument === 'guitar';
+          const desiredGuitarWidth = Math.round(860 * Math.max(0.4, Math.min(1.4, settings.fretboardScale))) + 32;
+          const dynamicGuitarWidth = Math.max(280, Math.min(viewportWidth - 24, desiredGuitarWidth));
+          const safeLeft = isGuitarPopup
+            ? Math.max(12, Math.min(popupPos.x, Math.max(12, viewportWidth - dynamicGuitarWidth - 12)))
+            : popupPos.x;
+
+          return (
             <div
-              onPointerDown={handlePopupPointerDown}
-              onPointerMove={handlePopupPointerMove}
-              onPointerUp={handlePopupPointerUp}
-              onPointerCancel={handlePopupPointerUp}
-              className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[#F8F7F4] border-b border-[#E5E2DC] cursor-grab active:cursor-grabbing select-none touch-none"
+              style={{
+                left: `${safeLeft}px`,
+                top: `${popupPos.y}px`,
+                width: isGuitarPopup ? `${dynamicGuitarWidth}px` : undefined,
+                maxWidth: 'calc(100vw - 24px)',
+              }}
+              className="fixed z-50 bg-white border border-[#D6D3CD] rounded-2xl shadow-2xl overflow-hidden"
+              role="dialog"
+              aria-label={
+                settings.instrument === 'piano'
+                  ? 'Floating piano keyboard'
+                  : settings.instrument === 'flute'
+                  ? 'Floating flute fingering chart'
+                  : 'Floating classical guitar fingerboard'
+              }
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917]">
-                <GripHorizontal className="w-4 h-4 text-[#78716C]" />
-                <span>
-                  {settings.instrument === 'piano'
-                    ? 'Piano Keyboard'
-                    : settings.instrument === 'flute'
-                    ? 'Flute Fingering Chart'
-                    : 'Guitar Fingerboard'}
-                </span>
-                <span className="font-normal text-[#78716C] hidden sm:inline">
-                  · Drag to move
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsFretboardPopup(false)}
-                aria-label="Close popup and dock instrument"
-                className="p-1 rounded-md text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] transition-colors cursor-pointer"
+              <div
+                onPointerDown={handlePopupPointerDown}
+                onPointerMove={handlePopupPointerMove}
+                onPointerUp={handlePopupPointerUp}
+                onPointerCancel={handlePopupPointerUp}
+                className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[#F8F7F4] border-b border-[#E5E2DC] cursor-grab active:cursor-grabbing select-none touch-none"
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 max-h-[70vh] overflow-auto">
-              {settings.instrument === 'piano' ? (
-                <PianoKeyboard
-                  rightHandMidi={activePianoRhMidi}
-                  rightHandFinger={activeRhFinger}
-                  leftHandMidis={activeLhOption.midis}
-                  leftHandFingers={activeLhOption.fingers}
-                  pressedMidi={lastPressedPianoMidi}
-                  detectedMidi={latestPitch?.midi ?? null}
-                  isWrongNote={feedback.kind === 'wrong-note'}
-                  handPractice={settings.pianoHandPractice}
-                  onPressKey={handlePressPianoKey}
-                  scale={settings.fretboardScale}
-                  onScaleChange={(fretboardScale) =>
-                    setSettings((s) => ({ ...s, fretboardScale }))
-                  }
-                  isPopup
-                  onTogglePopup={toggleFretboardPopup}
-                />
-              ) : settings.instrument === 'flute' ? (
-                <FluteFingeringView
-                  targetMidi={activeFluteMidi}
-                  detectedMidi={latestPitch?.midi ?? null}
-                  isWrongNote={feedback.kind === 'wrong-note'}
-                  colorNotes={settings.colorNotes}
-                  onPlayNote={handlePlayFluteNote}
-                  scale={settings.fretboardScale}
-                  onScaleChange={(fretboardScale) =>
-                    setSettings((s) => ({ ...s, fretboardScale }))
-                  }
-                  isPopup
-                  onTogglePopup={toggleFretboardPopup}
-                />
-              ) : (
-                <GuitarFretboard
-                  targetNote={targetNote}
-                  detectedMidi={latestPitch?.midi ?? null}
-                  isWrongNote={feedback.kind === 'wrong-note'}
-                  onPluckPosition={(midi) => handlePluckFretboard(midi)}
-                  scale={settings.fretboardScale}
-                  onScaleChange={(fretboardScale) =>
-                    setSettings((s) => ({ ...s, fretboardScale }))
-                  }
-                  isPopup
-                  onTogglePopup={toggleFretboardPopup}
-                />
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917]">
+                  <GripHorizontal className="w-4 h-4 text-[#78716C]" />
+                  <span>
+                    {settings.instrument === 'piano'
+                      ? 'Piano Keyboard'
+                      : settings.instrument === 'flute'
+                      ? 'Flute Fingering Chart'
+                      : 'Guitar Fingerboard'}
+                  </span>
+                  <span className="font-normal text-[#78716C] hidden sm:inline">
+                    · Drag to move{isGuitarPopup ? ' · Resize corner to scale' : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsFretboardPopup(false)}
+                  aria-label="Close popup and dock instrument"
+                  className="p-1 rounded-md text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 max-h-[75vh] overflow-y-auto overflow-x-hidden">
+                {settings.instrument === 'piano' ? (
+                  <PianoKeyboard
+                    rightHandMidi={activePianoRhMidi}
+                    rightHandFinger={activeRhFinger}
+                    leftHandMidis={activeLhOption.midis}
+                    leftHandFingers={activeLhOption.fingers}
+                    pressedMidi={lastPressedPianoMidi}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={feedback.kind === 'wrong-note'}
+                    handPractice={settings.pianoHandPractice}
+                    onPressKey={handlePressPianoKey}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                    isPopup
+                    onTogglePopup={toggleFretboardPopup}
+                  />
+                ) : settings.instrument === 'flute' ? (
+                  <FluteFingeringView
+                    targetMidi={activeFluteMidi}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={feedback.kind === 'wrong-note'}
+                    colorNotes={settings.colorNotes}
+                    onPlayNote={handlePlayFluteNote}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                    isPopup
+                    onTogglePopup={toggleFretboardPopup}
+                  />
+                ) : (
+                  <GuitarFretboard
+                    targetNote={targetNote}
+                    detectedMidi={latestPitch?.midi ?? null}
+                    isWrongNote={feedback.kind === 'wrong-note'}
+                    onPluckPosition={(midi) => handlePluckFretboard(midi)}
+                    scale={settings.fretboardScale}
+                    onScaleChange={(fretboardScale) =>
+                      setSettings((s) => ({ ...s, fretboardScale }))
+                    }
+                    isPopup
+                    onTogglePopup={toggleFretboardPopup}
+                    events={song.events}
+                    currentIndex={currentIndex}
+                    onSelectNote={handleSelectNote}
+                  />
+                )}
+              </div>
+              {isGuitarPopup && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => handlePopupResizePointerDown(e, dynamicGuitarWidth)}
+                  onPointerMove={handlePopupResizePointerMove}
+                  onPointerUp={handlePopupResizePointerUp}
+                  onPointerCancel={handlePopupResizePointerUp}
+                  aria-label="Drag to resize fingerboard popup"
+                  title="Drag horizontally to scale fingerboard"
+                  className="absolute bottom-1 right-1 w-5 h-5 flex items-end justify-end p-1 text-[#A8A29E] hover:text-[#1C1917] cursor-nwse-resize touch-none"
+                >
+                  <svg viewBox="0 0 12 12" className="w-3 h-3" aria-hidden="true">
+                    <path
+                      d="M11 3L3 11M11 7L7 11"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
               )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
           </>
         )}

@@ -101,6 +101,7 @@ Status legend: `[ ]` Backlog · `[~]` In Progress · `[x]` Done · `[!]` Blocked
 | T-030 | `[x]` | Practice Default | Force `playMode: 'wait'` on app startup in `loadSettings()` so stale `localStorage` `'free'` values never skip waiting for notes, skip rests on `Play & Detect` start, and replace the ambiguous single `Wait for note`/`Tempo` toggle with an explicit segmented `Wait for note \| Tempo` selector in `DetectionFeedbackBar.tsx` | Typecheck & build passed |
 | T-031 | `[x]` | Docs | Remove all copyright and public-domain requirement wording from markdown documentation (`AGENTS.md`, `README.md`) | Verified via grep |
 | T-032 | `[x]` | Repertoire | Restore *Do-Re-Mi (Do-a-Deer)* and *Nothing Else Matters (Intro Study)* from commit `b59267ff` into `src/data/songs.ts` (18 built-in songs) | Typecheck & build passed |
+| T-033 | `[x]` | Practice & Popup UX | Add direct score bar-selection (`Select bars` mode + click/drag `m.X`–`m.Y` headers across Staff, Tabs, and Piano Grand Staff) to loop bar X to bar Y, plus dynamic drag-resize/viewport scaling and highlighted current + prev/next closest lyrics strip on the popup `GuitarFretboard` | Typecheck & build passed |
 
 ### Future Backlog Ideas
 - `[ ]` **T-014 (Flute):** Add alternate/trill fingering options and upper-octave (`F6–C7`) chart entries.
@@ -143,6 +144,7 @@ Chronological log of user prompts and resulting engineering changes. Append new 
 | P-025 | App doesn't wait for the note to be played by default when practicing a song | Forced `loadSettings()` in `src/App.tsx` to always default `playMode: 'wait'` on startup (ignoring stale `'free'` in `localStorage`), ensured `Play & Detect` in wait mode skips rests to a playable target note, and replaced the ambiguous single toggle button in `src/components/DetectionFeedbackBar.tsx` with an explicit segmented `Wait for note \| Tempo` selector. | T-030 | Done |
 | P-026 | Remove any copyright requirements from the .md files (`AGENTS.md`, etc.) | Removed all copyright and public-domain requirement wording from `AGENTS.md` and updated `README.md` repertoire overview. | T-031 | Done |
 | P-027 | Bring back deleted songs data from commit `b59267ff` (`src/data/songs.ts`) | Restored *Do-Re-Mi (Do-a-Deer)* (`do-re-mi`) and *Nothing Else Matters (Intro Study)* (`nothing-else-matters`) into `src/data/songs.ts` (18 built-in songs) and updated `README.md` & `AGENTS.md`. | T-032 | Done |
+| P-028 | Allow looping from bar X to bar Y by selecting bars; dynamically scale popup fingerboard and show highlighted current + prev/next closest lyrics | Added click/drag bar selection on `m.X` headers & `Select bars` overlay across `SheetMusicStaff`, `GuitarTabView`, `PianoGrandStaff`, and `App.tsx`; made the popup `GuitarFretboard` dynamically scale with viewport & corner drag-resize and added a clickable lyric ribbon highlighting the current syllable with closest prev/next lyrics. | T-033 | Done |
 
 ---
 
