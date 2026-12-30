@@ -12,6 +12,8 @@ interface PianoKeyboardProps {
   leftHandFingers?: number[];
   /** Currently pressed/previewed custom note MIDI */
   pressedMidi?: number | null;
+  /** Currently matched/ringing chord MIDIs (live mic or key latch) */
+  matchedMidis?: number[];
   /** Wrong detected pitch from microphone */
   detectedMidi: number | null;
   isWrongNote: boolean;
@@ -51,9 +53,10 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
   leftHandMidis,
   leftHandFingers = [],
   pressedMidi = null,
+  matchedMidis = [],
   detectedMidi,
   isWrongNote,
-  handPractice,
+  handPractice: _handPractice,
   onPressKey,
   scale,
   onScaleChange,
@@ -96,16 +99,20 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
   const svgHeight = TOP_PAD + WHITE_KEY_H + 14;
   const scaledWidthPx = Math.round(totalWidth * clampedScale);
 
-  const showRH = handPractice !== 'left';
-  const showLH = handPractice !== 'right';
+  const matchedSet = useMemo(() => new Set(matchedMidis), [matchedMidis]);
+
+  // Always present both hands on the keyboard regardless of which hand drives next-note advancement
+  const showRH = true;
+  const showLH = true;
 
   const getKeyVisual = (midi: number) => {
     const isRH = showRH && rightHandMidi === midi;
     const isLH = showLH && lhIndexMap.has(midi);
-    const isWrong = isWrongNote && detectedMidi === midi && !isRH && !isLH;
+    const isMatched = matchedSet.has(midi);
+    const isWrong = isWrongNote && detectedMidi === midi && !isRH && !isLH && !isMatched;
     const isPressed = pressedMidi === midi;
     const lhFinger = lhIndexMap.get(midi);
-    return { isRH, isLH, isWrong, isPressed, lhFinger };
+    return { isRH, isLH, isMatched, isWrong, isPressed, lhFinger };
   };
 
   return (
@@ -271,17 +278,27 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
 
           {/* White keys */}
           {whiteKeys.map((k) => {
-            const { isRH, isLH, isWrong, isPressed, lhFinger } = getKeyVisual(k.midi);
+            const { isRH, isLH, isMatched, isWrong, isPressed, lhFinger } = getKeyVisual(k.midi);
             const isC = k.midi % 12 === 0;
             const isMiddleC = k.midi === 60;
 
             let fill = '#FFFFFF';
-            if (isRH) fill = '#DCF2E9';
+            if (isMatched && (isRH || isLH)) fill = '#BBF7D0';
+            else if (isRH) fill = '#DCF2E9';
             else if (isLH) fill = '#E0EBFF';
             else if (isWrong) fill = '#FEE2E2';
             else if (isPressed) fill = '#EFECE6';
 
-            const badgeColor = isRH ? '#0F6B4E' : isLH ? '#1D4ED8' : isWrong ? '#B91C1C' : null;
+            const badgeColor =
+              isMatched && (isRH || isLH)
+                ? '#059669'
+                : isRH
+                ? '#0F6B4E'
+                : isLH
+                ? '#1D4ED8'
+                : isWrong
+                ? '#B91C1C'
+                : null;
             const fingerNum = isRH ? rightHandFinger : isLH ? lhFinger : undefined;
 
             return (
@@ -298,7 +315,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
                   rx={4}
                   fill={fill}
                   stroke={badgeColor ?? '#C7C3BA'}
-                  strokeWidth={badgeColor ? 1.8 : 1}
+                  strokeWidth={isMatched && (isRH || isLH) ? 2.6 : badgeColor ? 1.8 : 1}
                   className={!badgeColor ? 'group-hover:fill-[#F3F1EC] transition-colors' : ''}
                 />
 
@@ -355,9 +372,10 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
 
           {/* Black keys (rendered above white keys) */}
           {blackKeys.map((k) => {
-            const { isRH, isLH, isWrong, isPressed, lhFinger } = getKeyVisual(k.midi);
+            const { isRH, isLH, isMatched, isWrong, isPressed, lhFinger } = getKeyVisual(k.midi);
             let fill = '#1C1917';
-            if (isRH) fill = '#0F6B4E';
+            if (isMatched && (isRH || isLH)) fill = '#059669';
+            else if (isRH) fill = '#0F6B4E';
             else if (isLH) fill = '#1D4ED8';
             else if (isWrong) fill = '#B91C1C';
             else if (isPressed) fill = '#44403C';

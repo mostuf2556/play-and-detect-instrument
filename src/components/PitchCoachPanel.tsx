@@ -49,6 +49,8 @@ interface PitchCoachPanelProps {
     register: string;
     summary: string;
     airTip: string;
+    referenceHz?: number;
+    writtenLabel?: string;
   };
 }
 
@@ -194,8 +196,10 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
         <span>
           {instrument === 'piano' && pianoHint
             ? pianoHint.handPractice === 'left'
-              ? `Listening — play left-hand ${pianoHint.chordSymbol} bass (${pianoHint.lhNotes}).`
-              : `Listening — press right-hand ${targetNote?.writtenNote?.replace('#', '♯') ?? 'note'} (f${pianoHint.rhFinger})${pianoHint.handPractice === 'both' ? ` with LH ${pianoHint.chordSymbol} (${pianoHint.lhNotes})` : ''}.`
+              ? `Both hands shown · Advance on LH ${pianoHint.chordSymbol} (${pianoHint.lhNotes}).`
+              : pianoHint.handPractice === 'right'
+              ? `Both hands shown · Advance on RH ${targetNote?.writtenNote?.replace('#', '♯') ?? 'note'} (f${pianoHint.rhFinger}).`
+              : `Both hands shown · Advance on RH ${targetNote?.writtenNote?.replace('#', '♯') ?? 'note'} (f${pianoHint.rhFinger}) + LH ${pianoHint.chordSymbol} (${pianoHint.lhNotes}).`
             : instrument === 'flute' && fluteHint
             ? `Listening — play ${fluteHint.label} (${fluteHint.register} register): ${fluteHint.summary}.`
             : `Listening — pluck ${targetNote?.writtenNote?.replace(/\d+$/, '') ?? 'the highlighted note'}${
@@ -259,7 +263,9 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
               <span className="font-mono text-xs text-[#1C1917]">{fluteHint.summary}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-xs tabular-nums">
-                Concert {fluteHint.label} ({midiToFrequency(fluteHint.midi).toFixed(1)} Hz)
+                {fluteHint.writtenLabel
+                  ? `Written ${fluteHint.writtenLabel} → Sounds ${fluteHint.label} (${midiToFrequency(fluteHint.midi, fluteHint.referenceHz ?? 442).toFixed(1)} Hz @ A4=${fluteHint.referenceHz ?? 442})`
+                  : `Concert ${fluteHint.label} (${midiToFrequency(fluteHint.midi, fluteHint.referenceHz ?? 440).toFixed(1)} Hz)`}
               </span>
             </div>
           )}

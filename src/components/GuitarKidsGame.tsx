@@ -1,34 +1,58 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowRightLeft,
   Award,
-  CheckCircle2,
+  Check,
   Flame,
   Heart,
   HelpCircle,
-  Lock,
+  Infinity as InfinityIcon,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
+  RotateCw,
+  SlidersHorizontal,
   Star,
   Volume2,
   XCircle,
 } from 'lucide-react';
-import {
-  GUITAR_STRINGS,
-  PitchReading,
-  getNoteColorByMidi,
-  midiToNoteLabel,
-} from '../types/music';
+import { GUITAR_STRINGS, PitchReading } from '../types/music';
 import { guitarSynth } from '../audio/guitarSynth';
+import { evaluateChordSpectrum, SpectrumFrame } from '../audio/chordDetector';
 import { MicPermissionBanner } from './MicPermissionBanner';
 
-export type GameLevelId = 1 | 2 | 3;
+export type GameLevelId = 1 | 2 | 3 | 4;
 
 type GameScreenState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'ROUND_SUMMARY' | 'GAME_OVER';
-type RunnerPhase = 'WAITING_MIC' | 'APPROACHING' | 'JUMPING' | 'BUMPED';
+type DropPhase = 'WAITING_MIC' | 'FALLING' | 'HIT_BURST' | 'MISSED';
+type DropSpeedPreset = 'very-slow' | 'gentle' | 'normal' | 'fast';
+type RoundLengthOption = 5 | 8 | 10 | 15 | 0; // 0 = Endless
+type HeartsModeOption = 'relaxed' | 3 | 5;
+type BlockModeOption = 'auto' | 'single' | 'mix' | 'chords';
+type ChordSizeOption = 2 | 3 | 'full' | 'all';
+type ActiveFallDirection = 'up-to-down' | 'right-to-left';
+type FallDirectionOption = ActiveFallDirection | 'both';
+type BoardRotationOption = 0 | 90 | 180 | 270;
+
+interface TargetNote {
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  fret: number;
+  soundingMidi: number;
+  blockColor: string;
+}
+
+interface ChordShape {
+  id: string;
+  label: string; // Structural label ONLY — zero note/chord names!
+  sizeGroup: 2 | 3 | 'full';
+  positions: Array<{ stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number }>;
+}
 
 interface StageDefinition {
   stage: number;
@@ -36,26 +60,43 @@ interface StageDefinition {
   description: string;
   strings: Array<1 | 2 | 3 | 4 | 5 | 6>;
   frets: number[];
-  /** Number of rocks to jump over to clear this stage */
   roundLength: number;
-  /** Rolling rock speed in SVG units/sec */
-  rockSpeed: number;
+  dropDurationSec: number;
+  /** Default block type when parent keeps Block Type on "Auto" */
+  defaultBlockKind: 'single' | 'chords' | 'mix';
+  /** Optional chord size filter for chord stages */
+  chordSizes?: Array<2 | 3 | 'full'>;
 }
 
-interface GameChallenge {
+interface FretTarget {
+  id: string;
+  notes: TargetNote[];
+  isChord: boolean;
+  /** Pure structural label (e.g., "3-String Shape") — NO note names! */
+  shapeLabel?: string;
+  accentColor: string;
+  fallDir?: ActiveFallDirection;
+}
+
+interface BurstParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+}
+
+interface StackedStone {
   id: string;
   stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
   fret: number;
-  soundingMidi: number;
-  noteShort: string;
-  solfege: string;
-  stringLabel: string;
-  promptTitle: string;
-  promptSubtitle: string;
+  rowFromBottom: number;
 }
 
 interface LevelProgress {
-  unlockedStage: number; // 1-based
+  unlockedStage: number;
   bestStarsByStage: Record<number, number>;
   totalClears: number;
 }
@@ -66,18 +107,29 @@ interface KidGameSaveData {
   levels: Record<GameLevelId, LevelProgress>;
 }
 
-interface RunnerRenderState {
-  phase: RunnerPhase;
-  heroY: number;
-  heroTiltDeg: number;
-  heroBackOffset: number;
-  runCycle: number;
-  rockX: number;
-  rockYOffset: number;
-  rockAngle: number;
-  groundScroll: number;
-  jumpProgress: number;
-  bumpProgress: number;
+interface KidCustomConfig {
+  strings: Array<1 | 2 | 3 | 4 | 5 | 6>;
+  frets: number[];
+  dropSpeed: DropSpeedPreset;
+  roundLength: RoundLengthOption;
+  heartsMode: HeartsModeOption;
+  blockMode: BlockModeOption;
+  chordSize: ChordSizeOption;
+  selectedChordShapeIds: string[];
+  includeSingleNotesWithChords: boolean;
+  fallDirection: FallDirectionOption;
+  boardRotation: BoardRotationOption;
+  alwaysShowGuideBeam: boolean;
+  allowTapAlways: boolean;
+}
+
+interface DropRenderState {
+  phase: DropPhase;
+  fallProgress: number;
+  hitProgress: number;
+  missProgress: number;
+  pulsePhase: number;
+  particles: BurstParticle[];
 }
 
 interface GuitarKidsGameProps {
@@ -88,18 +140,343 @@ interface GuitarKidsGameProps {
   onStartMic: () => Promise<boolean>;
   onStopMic: () => void;
   onRegisterMicHandler: (handler: ((reading: PitchReading) => void) | null) => void;
+  onRegisterSpectrumHandler: (handler: ((frame: SpectrumFrame) => void) | null) => void;
   onBackToPractice: () => void;
 }
 
 const SAVE_KEY = 'corda-note-kid-game-v1';
+const CUSTOM_CONFIG_KEY = 'corda-note-kid-game-custom-v1';
+
+const STRING_ORDER_X: Array<1 | 2 | 3 | 4 | 5 | 6> = [6, 5, 4, 3, 2, 1];
+const ALL_FRETS: number[] = [0, 1, 2, 3, 4, 5];
+const FRET_ROWS_TOP_DOWN: number[] = [5, 4, 3, 2, 1, 0];
+
+// Distinct warm-arcade colors keyed by string (never note names!)
+const STRING_BLOCK_COLORS: Record<1 | 2 | 3 | 4 | 5 | 6, string> = {
+  1: '#10B981', // emerald
+  2: '#0EA5E9', // sky
+  3: '#6366F1', // indigo
+  4: '#F59E0B', // amber
+  5: '#F97316', // orange
+  6: '#E11D48', // rose
+};
+
+const CHORD_BAR_COLOR = '#7C3AED'; // distinct violet connector for multi-note chords
+
+const DEFAULT_KID_CONFIG: KidCustomConfig = {
+  strings: [6, 5, 4, 3, 2, 1],
+  frets: [0, 1, 2, 3],
+  dropSpeed: 'gentle',
+  roundLength: 8,
+  heartsMode: 'relaxed',
+  blockMode: 'auto',
+  chordSize: 'all',
+  selectedChordShapeIds: [],
+  includeSingleNotesWithChords: true,
+  fallDirection: 'up-to-down',
+  boardRotation: 0,
+  alwaysShowGuideBeam: true,
+  allowTapAlways: false,
+};
+
+const DROP_SPEED_OPTIONS: Array<{
+  value: DropSpeedPreset;
+  label: string;
+  multiplier: number;
+}> = [
+  { value: 'very-slow', label: 'Very Slow', multiplier: 1.55 },
+  { value: 'gentle', label: 'Gentle', multiplier: 1.15 },
+  { value: 'normal', label: 'Normal', multiplier: 0.88 },
+  { value: 'fast', label: 'Fast', multiplier: 0.65 },
+];
+
+const DROP_SPEED_MULTIPLIERS: Record<DropSpeedPreset, number> = {
+  'very-slow': 1.55,
+  gentle: 1.15,
+  normal: 0.88,
+  fast: 0.65,
+};
+
+const ROUND_LENGTH_OPTIONS: Array<{ value: RoundLengthOption; label: string }> = [
+  { value: 5, label: '5' },
+  { value: 8, label: '8' },
+  { value: 10, label: '10' },
+  { value: 15, label: '15' },
+  { value: 0, label: 'Endless' },
+];
+
+const HEARTS_MODE_OPTIONS: Array<{ value: HeartsModeOption; label: string }> = [
+  { value: 'relaxed', label: 'Relaxed' },
+  { value: 3, label: '3 Hearts' },
+  { value: 5, label: '5 Hearts' },
+];
+
+const BLOCK_MODE_OPTIONS: Array<{ value: BlockModeOption; label: string }> = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'single', label: 'Notes' },
+  { value: 'mix', label: 'Mix' },
+  { value: 'chords', label: 'Chords' },
+];
+
+const CHORD_SIZE_OPTIONS: Array<{ value: ChordSizeOption; label: string }> = [
+  { value: 2, label: '2-Str' },
+  { value: 3, label: '3-Str' },
+  { value: 'full', label: '4–6' },
+  { value: 'all', label: 'Any' },
+];
+
+const FALL_DIRECTION_OPTIONS: Array<{
+  value: FallDirectionOption;
+  label: string;
+  shortLabel: string;
+  hint: string;
+}> = [
+  {
+    value: 'up-to-down',
+    label: 'Up → Down',
+    shortLabel: 'Up → Down',
+    hint: 'Strings 1 → 6',
+  },
+  {
+    value: 'right-to-left',
+    label: 'Right → Left',
+    shortLabel: 'Right → Left',
+    hint: 'Fret 5 → Open',
+  },
+  {
+    value: 'both',
+    label: 'Both',
+    shortLabel: 'Up → Down & Right → Left',
+    hint: 'Mixes both',
+  },
+];
+
+const BOARD_ROTATION_OPTIONS: Array<{ value: BoardRotationOption; label: string }> = [
+  { value: 0, label: '0°' },
+  { value: 90, label: '90°' },
+  { value: 180, label: '180°' },
+  { value: 270, label: '270°' },
+];
+
+// Built-in guitar chord shapes — strictly string/fret patterns, ZERO note names!
+const CHORD_SHAPES: ChordShape[] = [
+  // 2-String beginner shapes
+  { id: '2-open-65', label: '2-String Open Pair', sizeGroup: 2, positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 5, fret: 0 }] },
+  { id: '2-open-61', label: '2-String Outer Open', sizeGroup: 2, positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 1, fret: 0 }] },
+  { id: '2-open-21', label: '2-String Top Open', sizeGroup: 2, positions: [{ stringNumber: 2, fret: 0 }, { stringNumber: 1, fret: 0 }] },
+  { id: '2-pow-65', label: '2-String Low Grip', sizeGroup: 2, positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 5, fret: 2 }] },
+  { id: '2-pow-54', label: '2-String Mid Grip', sizeGroup: 2, positions: [{ stringNumber: 5, fret: 0 }, { stringNumber: 4, fret: 2 }] },
+  { id: '2-pow-43', label: '2-String Inner Grip', sizeGroup: 2, positions: [{ stringNumber: 4, fret: 0 }, { stringNumber: 3, fret: 2 }] },
+  { id: '2-top-21', label: '2-String Upper Grip', sizeGroup: 2, positions: [{ stringNumber: 2, fret: 1 }, { stringNumber: 1, fret: 0 }] },
+  { id: '2-mid-54', label: '2-String Step Grip', sizeGroup: 2, positions: [{ stringNumber: 5, fret: 3 }, { stringNumber: 4, fret: 2 }] },
+
+  // 3-String intermediate shapes
+  { id: '3-low-a', label: '3-String Low Grip', sizeGroup: 3, positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 5, fret: 2 }, { stringNumber: 4, fret: 2 }] },
+  { id: '3-mid-a', label: '3-String Mid Grip', sizeGroup: 3, positions: [{ stringNumber: 5, fret: 0 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 2 }] },
+  { id: '3-open-top', label: '3-String Open Top', sizeGroup: 3, positions: [{ stringNumber: 3, fret: 0 }, { stringNumber: 2, fret: 0 }, { stringNumber: 1, fret: 0 }] },
+  { id: '3-tri-top', label: '3-String Triangle', sizeGroup: 3, positions: [{ stringNumber: 3, fret: 2 }, { stringNumber: 2, fret: 3 }, { stringNumber: 1, fret: 2 }] },
+  { id: '3-step-mid', label: '3-String Stair Step', sizeGroup: 3, positions: [{ stringNumber: 5, fret: 3 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 0 }] },
+  { id: '3-bright', label: '3-String Upper Grip', sizeGroup: 3, positions: [{ stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 2 }, { stringNumber: 2, fret: 1 }] },
+  { id: '3-bass-wide', label: '3-String Bass Grip', sizeGroup: 3, positions: [{ stringNumber: 6, fret: 3 }, { stringNumber: 5, fret: 2 }, { stringNumber: 4, fret: 0 }] },
+
+  // 4–6 String full chord strums
+  { id: 'full-4-open', label: '4-String Open Strum', sizeGroup: 'full', positions: [{ stringNumber: 4, fret: 0 }, { stringNumber: 3, fret: 2 }, { stringNumber: 2, fret: 3 }, { stringNumber: 1, fret: 2 }] },
+  { id: 'full-5-a', label: '5-String Open Grip A', sizeGroup: 'full', positions: [{ stringNumber: 5, fret: 0 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 2 }, { stringNumber: 2, fret: 1 }, { stringNumber: 1, fret: 0 }] },
+  { id: 'full-5-b', label: '5-String Open Grip B', sizeGroup: 'full', positions: [{ stringNumber: 5, fret: 3 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 0 }, { stringNumber: 2, fret: 1 }, { stringNumber: 1, fret: 0 }] },
+  { id: 'full-5-c', label: '5-String Straight Bar', sizeGroup: 'full', positions: [{ stringNumber: 5, fret: 0 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 2 }, { stringNumber: 2, fret: 2 }, { stringNumber: 1, fret: 0 }] },
+  { id: 'full-6-a', label: '6-String Full Strum A', sizeGroup: 'full', positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 5, fret: 2 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 0 }, { stringNumber: 2, fret: 0 }, { stringNumber: 1, fret: 0 }] },
+  { id: 'full-6-b', label: '6-String Full Strum B', sizeGroup: 'full', positions: [{ stringNumber: 6, fret: 0 }, { stringNumber: 5, fret: 2 }, { stringNumber: 4, fret: 2 }, { stringNumber: 3, fret: 1 }, { stringNumber: 2, fret: 0 }, { stringNumber: 1, fret: 0 }] },
+  { id: 'full-6-c', label: '6-String Wide Strum', sizeGroup: 'full', positions: [{ stringNumber: 6, fret: 3 }, { stringNumber: 5, fret: 2 }, { stringNumber: 4, fret: 0 }, { stringNumber: 3, fret: 0 }, { stringNumber: 2, fret: 0 }, { stringNumber: 1, fret: 3 }] },
+];
+
+// Levels describe strings, frets & shapes ONLY — NO note names!
+const LEVEL_STAGES: Record<GameLevelId, StageDefinition[]> = {
+  1: [
+    { stage: 1, title: 'Outer Strings', description: 'Open Strings 6 & 1', strings: [6, 1], frets: [0], roundLength: 6, dropDurationSec: 5.2, defaultBlockKind: 'single' },
+    { stage: 2, title: 'Three Open Strings', description: 'Open Strings 6, 5 & 1', strings: [6, 5, 1], frets: [0], roundLength: 7, dropDurationSec: 4.8, defaultBlockKind: 'single' },
+    { stage: 3, title: 'Four Open Strings', description: 'Open Strings 6, 5, 2 & 1', strings: [6, 5, 2, 1], frets: [0], roundLength: 8, dropDurationSec: 4.5, defaultBlockKind: 'single' },
+    { stage: 4, title: 'All 6 Open Strings', description: 'Strings 6 → 1 (Open)', strings: [6, 5, 4, 3, 2, 1], frets: [0], roundLength: 10, dropDurationSec: 4.2, defaultBlockKind: 'single' },
+  ],
+  2: [
+    { stage: 1, title: '2 Leftmost Spots', description: 'String 1 · Open & Fret 1', strings: [1], frets: [0, 1], roundLength: 6, dropDurationSec: 5.2, defaultBlockKind: 'single' },
+    { stage: 2, title: '3 Leftmost Spots', description: 'String 1 · Frets 0–2', strings: [1], frets: [0, 1, 2], roundLength: 7, dropDurationSec: 4.8, defaultBlockKind: 'single' },
+    { stage: 3, title: '4 Leftmost Spots', description: 'String 1 · Frets 0–3', strings: [1], frets: [0, 1, 2, 3], roundLength: 8, dropDurationSec: 4.5, defaultBlockKind: 'single' },
+    { stage: 4, title: '5 Leftmost Spots', description: 'String 1 · Frets 0–4', strings: [1], frets: [0, 1, 2, 3, 4], roundLength: 9, dropDurationSec: 4.2, defaultBlockKind: 'single' },
+    { stage: 5, title: 'Full First Position', description: 'String 1 · Frets 0–5', strings: [1], frets: [0, 1, 2, 3, 4, 5], roundLength: 10, dropDurationSec: 3.9, defaultBlockKind: 'single' },
+  ],
+  3: [
+    { stage: 1, title: 'Bottom 2 Strings', description: 'Strings 6 & 5 · Frets 0–1', strings: [6, 5], frets: [0, 1], roundLength: 6, dropDurationSec: 5.4, defaultBlockKind: 'single' },
+    { stage: 2, title: 'Rising to String 4', description: 'Strings 6–4 · Frets 0–2', strings: [6, 5, 4], frets: [0, 1, 2], roundLength: 7, dropDurationSec: 5.0, defaultBlockKind: 'single' },
+    { stage: 3, title: 'Rising to String 3', description: 'Strings 6–3 · Frets 0–3', strings: [6, 5, 4, 3], frets: [0, 1, 2, 3], roundLength: 8, dropDurationSec: 4.7, defaultBlockKind: 'single' },
+    { stage: 4, title: 'Rising to String 2', description: 'Strings 6–2 · Frets 0–3', strings: [6, 5, 4, 3, 2], frets: [0, 1, 2, 3], roundLength: 9, dropDurationSec: 4.4, defaultBlockKind: 'single' },
+    { stage: 5, title: 'All 6 Strings · Full Neck', description: 'Strings 6 → 1 · Frets 0–3', strings: [6, 5, 4, 3, 2, 1], frets: [0, 1, 2, 3], roundLength: 10, dropDurationSec: 4.1, defaultBlockKind: 'single' },
+  ],
+  4: [
+    { stage: 1, title: '2-String Chord Shapes', description: 'Strum 2 strings together', strings: [6, 5, 4, 3, 2, 1], frets: [0, 1, 2, 3], roundLength: 6, dropDurationSec: 6.8, defaultBlockKind: 'chords', chordSizes: [2] },
+    { stage: 2, title: '3-String Chord Shapes', description: 'Strum 3 strings together', strings: [6, 5, 4, 3, 2, 1], frets: [0, 1, 2, 3], roundLength: 7, dropDurationSec: 7.4, defaultBlockKind: 'chords', chordSizes: [3] },
+    { stage: 3, title: 'Full Open Chords', description: '4–6 string strum shapes', strings: [6, 5, 4, 3, 2, 1], frets: [0, 1, 2, 3], roundLength: 7, dropDurationSec: 8.2, defaultBlockKind: 'chords', chordSizes: ['full'] },
+    { stage: 4, title: 'Notes + Chords Mix', description: 'Single notes & all shapes', strings: [6, 5, 4, 3, 2, 1], frets: [0, 1, 2, 3], roundLength: 9, dropDurationSec: 6.6, defaultBlockKind: 'mix', chordSizes: [2, 3, 'full'] },
+  ],
+};
+
+const LEVEL_META: Record<
+  GameLevelId,
+  { name: string; subtitle: string; goalSummary: string; badge: string }
+> = {
+  1: {
+    name: 'Level 1 · String Drop',
+    subtitle: 'Pluck each glowing open string on time',
+    goalSummary: 'Watch the falling blocks and pluck the matching open string before it lands.',
+    badge: 'Open Strings',
+  },
+  2: {
+    name: 'Level 2 · Fretboard Lanes',
+    subtitle: 'Hit falling targets along String 1',
+    goalSummary: 'Blocks target frets 0–5 along String 1 in your chosen falling direction.',
+    badge: 'String 1 · Frets 0–5',
+  },
+  3: {
+    name: 'Level 3 · Full Neck Drop',
+    subtitle: 'Match single notes across rising strings',
+    goalSummary: 'Starts on Strings 6 & 5 and expands upward to all 6 strings (Frets 0–3).',
+    badge: 'Strings 6–5 → All 6',
+  },
+  4: {
+    name: 'Level 4 · Chord Drop',
+    subtitle: 'Strum connected chord shapes together',
+    goalSummary: 'Connected blocks drop across multiple strings at once — strum all strings together for live detection.',
+    badge: 'Multi-Note Chords',
+  },
+};
+
+function sanitizeStrings(raw: unknown): Array<1 | 2 | 3 | 4 | 5 | 6> {
+  if (!Array.isArray(raw)) return DEFAULT_KID_CONFIG.strings;
+  const valid = Array.from(
+    new Set(
+      raw.filter(
+        (s): s is 1 | 2 | 3 | 4 | 5 | 6 =>
+          typeof s === 'number' && s >= 1 && s <= 6 && Number.isInteger(s)
+      )
+    )
+  ).sort((a, b) => b - a);
+  return valid.length > 0 ? valid : DEFAULT_KID_CONFIG.strings;
+}
+
+function sanitizeFrets(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return DEFAULT_KID_CONFIG.frets;
+  const valid = Array.from(
+    new Set(
+      raw.filter(
+        (f): f is number => typeof f === 'number' && f >= 0 && f <= 5 && Number.isInteger(f)
+      )
+    )
+  ).sort((a, b) => a - b);
+  return valid.length > 0 ? valid : DEFAULT_KID_CONFIG.frets;
+}
+
+function loadKidConfig(): KidCustomConfig {
+  try {
+    const raw = localStorage.getItem(CUSTOM_CONFIG_KEY);
+    if (!raw) return DEFAULT_KID_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<KidCustomConfig>;
+    const dropSpeed: DropSpeedPreset =
+      parsed.dropSpeed === 'very-slow' ||
+      parsed.dropSpeed === 'gentle' ||
+      parsed.dropSpeed === 'normal' ||
+      parsed.dropSpeed === 'fast'
+        ? parsed.dropSpeed
+        : DEFAULT_KID_CONFIG.dropSpeed;
+    const roundLength: RoundLengthOption =
+      parsed.roundLength === 5 ||
+      parsed.roundLength === 8 ||
+      parsed.roundLength === 10 ||
+      parsed.roundLength === 15 ||
+      parsed.roundLength === 0
+        ? parsed.roundLength
+        : DEFAULT_KID_CONFIG.roundLength;
+    const heartsMode: HeartsModeOption =
+      parsed.heartsMode === 'relaxed' || parsed.heartsMode === 3 || parsed.heartsMode === 5
+        ? parsed.heartsMode
+        : DEFAULT_KID_CONFIG.heartsMode;
+    const blockMode: BlockModeOption =
+      parsed.blockMode === 'auto' ||
+      parsed.blockMode === 'single' ||
+      parsed.blockMode === 'mix' ||
+      parsed.blockMode === 'chords'
+        ? parsed.blockMode
+        : DEFAULT_KID_CONFIG.blockMode;
+    const chordSize: ChordSizeOption =
+      parsed.chordSize === 2 ||
+      parsed.chordSize === 3 ||
+      parsed.chordSize === 'full' ||
+      parsed.chordSize === 'all'
+        ? parsed.chordSize
+        : DEFAULT_KID_CONFIG.chordSize;
+    const rawDir = (parsed as { fallDirection?: string }).fallDirection;
+    const fallDirection: FallDirectionOption =
+      rawDir === 'up-to-down' || rawDir === 'high-string-to-low-string'
+        ? 'up-to-down'
+        : rawDir === 'right-to-left' || rawDir === 'high-fret-to-open'
+        ? 'right-to-left'
+        : rawDir === 'both'
+        ? 'both'
+        : DEFAULT_KID_CONFIG.fallDirection;
+    const validShapeIds = new Set(CHORD_SHAPES.map((s) => s.id));
+    const selectedChordShapeIds = Array.isArray(parsed.selectedChordShapeIds)
+      ? Array.from(
+          new Set(
+            parsed.selectedChordShapeIds.filter(
+              (id): id is string => typeof id === 'string' && validShapeIds.has(id)
+            )
+          )
+        )
+      : DEFAULT_KID_CONFIG.selectedChordShapeIds;
+    const includeSingleNotesWithChords =
+      typeof parsed.includeSingleNotesWithChords === 'boolean'
+        ? parsed.includeSingleNotesWithChords
+        : DEFAULT_KID_CONFIG.includeSingleNotesWithChords;
+    const boardRotation: BoardRotationOption =
+      parsed.boardRotation === 0 ||
+      parsed.boardRotation === 90 ||
+      parsed.boardRotation === 180 ||
+      parsed.boardRotation === 270
+        ? parsed.boardRotation
+        : DEFAULT_KID_CONFIG.boardRotation;
+
+    return {
+      strings: sanitizeStrings(parsed.strings),
+      frets: sanitizeFrets(parsed.frets),
+      dropSpeed,
+      roundLength,
+      heartsMode,
+      blockMode,
+      chordSize,
+      selectedChordShapeIds,
+      includeSingleNotesWithChords,
+      fallDirection,
+      boardRotation,
+      alwaysShowGuideBeam:
+        typeof parsed.alwaysShowGuideBeam === 'boolean'
+          ? parsed.alwaysShowGuideBeam
+          : DEFAULT_KID_CONFIG.alwaysShowGuideBeam,
+      allowTapAlways:
+        typeof parsed.allowTapAlways === 'boolean'
+          ? parsed.allowTapAlways
+          : DEFAULT_KID_CONFIG.allowTapAlways,
+    };
+  } catch {
+    return DEFAULT_KID_CONFIG;
+  }
+}
 
 const DEFAULT_SAVE: KidGameSaveData = {
   totalStars: 0,
   bestStreak: 0,
   levels: {
-    1: { unlockedStage: 1, bestStarsByStage: {}, totalClears: 0 },
-    2: { unlockedStage: 1, bestStarsByStage: {}, totalClears: 0 },
-    3: { unlockedStage: 1, bestStarsByStage: {}, totalClears: 0 },
+    1: { unlockedStage: 4, bestStarsByStage: {}, totalClears: 0 },
+    2: { unlockedStage: 5, bestStarsByStage: {}, totalClears: 0 },
+    3: { unlockedStage: 5, bestStarsByStage: {}, totalClears: 0 },
+    4: { unlockedStage: 4, bestStarsByStage: {}, totalClears: 0 },
   },
 };
 
@@ -112,9 +489,10 @@ function loadSaveData(): KidGameSaveData {
       totalStars: typeof parsed.totalStars === 'number' ? parsed.totalStars : 0,
       bestStreak: typeof parsed.bestStreak === 'number' ? parsed.bestStreak : 0,
       levels: {
-        1: { ...DEFAULT_SAVE.levels[1], ...(parsed.levels?.[1] ?? {}) },
-        2: { ...DEFAULT_SAVE.levels[2], ...(parsed.levels?.[2] ?? {}) },
-        3: { ...DEFAULT_SAVE.levels[3], ...(parsed.levels?.[3] ?? {}) },
+        1: { ...DEFAULT_SAVE.levels[1], ...(parsed.levels?.[1] ?? {}), unlockedStage: 4 },
+        2: { ...DEFAULT_SAVE.levels[2], ...(parsed.levels?.[2] ?? {}), unlockedStage: 5 },
+        3: { ...DEFAULT_SAVE.levels[3], ...(parsed.levels?.[3] ?? {}), unlockedStage: 5 },
+        4: { ...DEFAULT_SAVE.levels[4], ...(parsed.levels?.[4] ?? {}), unlockedStage: 4 },
       },
     };
   } catch {
@@ -122,202 +500,115 @@ function loadSaveData(): KidGameSaveData {
   }
 }
 
-const SOLFEGE_BY_PC: Record<number, string> = {
-  0: 'Do',
-  1: 'Di',
-  2: 'Re',
-  3: 'Ri',
-  4: 'Mi',
-  5: 'Fa',
-  6: 'Fi',
-  7: 'Sol',
-  8: 'Si',
-  9: 'La',
-  10: 'Li',
-  11: 'Ti',
-};
-
-const LEVEL_STAGES: Record<GameLevelId, StageDefinition[]> = {
-  1: [
-    {
-      stage: 1,
-      title: 'Outer Strings',
-      description: 'Pluck String 6 (Low E) or String 1 (High e)',
-      strings: [6, 1],
-      frets: [0],
-      roundLength: 5,
-      rockSpeed: 74,
-    },
-    {
-      stage: 2,
-      title: 'Three Strings',
-      description: 'Open Strings 6 (E), 5 (A), and 1 (e)',
-      strings: [6, 5, 1],
-      frets: [0],
-      roundLength: 6,
-      rockSpeed: 80,
-    },
-    {
-      stage: 3,
-      title: 'Four Strings',
-      description: 'Open Strings 6 (E), 5 (A), 2 (B), and 1 (e)',
-      strings: [6, 5, 2, 1],
-      frets: [0],
-      roundLength: 6,
-      rockSpeed: 86,
-    },
-    {
-      stage: 4,
-      title: 'All 6 Strings',
-      description: 'Every open string from 6 (Low E) to 1 (High e)',
-      strings: [6, 5, 4, 3, 2, 1],
-      frets: [0],
-      roundLength: 8,
-      rockSpeed: 92,
-    },
-  ],
-  2: [
-    {
-      stage: 1,
-      title: '2 Leftmost Options',
-      description: 'String 1: Open (E) vs Fret 1 (F)',
-      strings: [1],
-      frets: [0, 1],
-      roundLength: 5,
-      rockSpeed: 72,
-    },
-    {
-      stage: 2,
-      title: '3 Leftmost Options',
-      description: 'String 1: Open (E) through Fret 2 (F#)',
-      strings: [1],
-      frets: [0, 1, 2],
-      roundLength: 6,
-      rockSpeed: 78,
-    },
-    {
-      stage: 3,
-      title: '4 Leftmost Options',
-      description: 'String 1: Open (E) through Fret 3 (G)',
-      strings: [1],
-      frets: [0, 1, 2, 3],
-      roundLength: 7,
-      rockSpeed: 84,
-    },
-    {
-      stage: 4,
-      title: '5 Leftmost Options',
-      description: 'String 1: Open (E) through Fret 4 (G#)',
-      strings: [1],
-      frets: [0, 1, 2, 3, 4],
-      roundLength: 8,
-      rockSpeed: 90,
-    },
-    {
-      stage: 5,
-      title: 'All First-Position Frets',
-      description: 'String 1: Open (E) through Fret 5 (A)',
-      strings: [1],
-      frets: [0, 1, 2, 3, 4, 5],
-      roundLength: 8,
-      rockSpeed: 96,
-    },
-  ],
-  3: [
-    {
-      stage: 1,
-      title: '2 Bottom Strings · First Frets',
-      description: 'Strings 6 & 5 (E, A) · Open & Fret 1',
-      strings: [6, 5],
-      frets: [0, 1],
-      roundLength: 5,
-      rockSpeed: 70,
-    },
-    {
-      stage: 2,
-      title: 'Rising to String 4',
-      description: 'Strings 6, 5 & 4 · Frets 0–2',
-      strings: [6, 5, 4],
-      frets: [0, 1, 2],
-      roundLength: 6,
-      rockSpeed: 76,
-    },
-    {
-      stage: 3,
-      title: 'Rising to String 3',
-      description: 'Strings 6, 5, 4 & 3 · Frets 0–3',
-      strings: [6, 5, 4, 3],
-      frets: [0, 1, 2, 3],
-      roundLength: 7,
-      rockSpeed: 82,
-    },
-    {
-      stage: 4,
-      title: 'Rising to String 2',
-      description: 'Strings 6, 5, 4, 3 & 2 · Frets 0–3',
-      strings: [6, 5, 4, 3, 2],
-      frets: [0, 1, 2, 3],
-      roundLength: 8,
-      rockSpeed: 88,
-    },
-    {
-      stage: 5,
-      title: 'All 6 Strings · First Frets',
-      description: 'All 6 strings (6 → 1) · Frets 0–3',
-      strings: [6, 5, 4, 3, 2, 1],
-      frets: [0, 1, 2, 3],
-      roundLength: 9,
-      rockSpeed: 94,
-    },
-  ],
-};
-
-const LEVEL_META: Record<
-  GameLevelId,
-  { name: string; subtitle: string; goalSummary: string; badge: string }
-> = {
-  1: {
-    name: 'Level 1 · String Finder',
-    subtitle: 'Pluck the right guitar string',
-    goalSummary: 'Starts with 2 open strings (6 & 1) and unlocks all 6 strings as you jump over rocks.',
-    badge: 'Open Strings',
-  },
-  2: {
-    name: 'Level 2 · First String Notes',
-    subtitle: 'Play notes on String 1 (leftmost frets)',
-    goalSummary: 'Begins with 2 leftmost frets (Open & Fret 1) and expands to Fret 5.',
-    badge: 'String 1 · 2→6 Frets',
-  },
-  3: {
-    name: 'Level 3 · Rising Neck Climb',
-    subtitle: 'First frets starting from the bottom 2 strings',
-    goalSummary: 'Starts on bottom Strings 6 & 5 and rises upward to all 6 strings (frets 0–3).',
-    badge: 'Strings 6–5 → All 6',
-  },
-};
-
-function getFriendlyStringName(stringNum: 1 | 2 | 3 | 4 | 5 | 6): string {
-  switch (stringNum) {
-    case 6:
-      return 'String 6 (Low E)';
-    case 5:
-      return 'String 5 (A)';
-    case 4:
-      return 'String 4 (D)';
-    case 3:
-      return 'String 3 (G)';
-    case 2:
-      return 'String 2 (B)';
-    case 1:
-      return 'String 1 (High e)';
+function resolveFallDirection(option: FallDirectionOption): ActiveFallDirection {
+  if (option === 'both') {
+    return Math.random() < 0.5 ? 'up-to-down' : 'right-to-left';
   }
+  return option;
 }
 
-function makeChallenge(
-  level: GameLevelId,
+function getEffectiveBoardRotation(
+  activeDir: ActiveFallDirection,
+  userRotation: BoardRotationOption
+): BoardRotationOption {
+  const base = activeDir === 'right-to-left' ? 90 : 0;
+  return (((base + userRotation) % 360) as BoardRotationOption);
+}
+
+function buildCustomStageDef(cfg: KidCustomConfig): StageDefinition {
+  const hasChords = cfg.selectedChordShapeIds.length > 0;
+  const defaultBlockKind: 'single' | 'chords' | 'mix' = !hasChords
+    ? 'single'
+    : cfg.includeSingleNotesWithChords
+    ? 'mix'
+    : 'chords';
+  const dirLabel =
+    FALL_DIRECTION_OPTIONS.find((o) => o.value === cfg.fallDirection)?.shortLabel ?? 'Up → Down';
+  const chordLabel = !hasChords
+    ? 'Single notes'
+    : cfg.includeSingleNotesWithChords
+    ? `Notes + ${cfg.selectedChordShapeIds.length} chord${
+        cfg.selectedChordShapeIds.length === 1 ? '' : 's'
+      }`
+    : `${cfg.selectedChordShapeIds.length} chord shape${
+        cfg.selectedChordShapeIds.length === 1 ? '' : 's'
+      }`;
+
+  return {
+    stage: 0,
+    title: 'Fretboard Drop',
+    description: `${dirLabel} · ${chordLabel}`,
+    strings: [6, 5, 4, 3, 2, 1],
+    frets: [0, 1, 2, 3],
+    roundLength: cfg.roundLength,
+    dropDurationSec: defaultBlockKind === 'chords' ? 7.2 : 5.6,
+    defaultBlockKind,
+    chordSizes: [2, 3, 'full'],
+  };
+}
+
+function makeTargetNote(stringNumber: 1 | 2 | 3 | 4 | 5 | 6, fret: number): TargetNote {
+  const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === stringNumber)!;
+  return {
+    stringNumber,
+    fret,
+    soundingMidi: info.openMidi + fret,
+    blockColor: STRING_BLOCK_COLORS[stringNumber],
+  };
+}
+
+function getTargetKey(target: FretTarget): string {
+  return target.notes
+    .map((n) => `${n.stringNumber}-${n.fret}`)
+    .sort()
+    .join('|');
+}
+
+function getAllowedChordShapes(_stageDef: StageDefinition, cfg: KidCustomConfig): ChordShape[] {
+  if (cfg.selectedChordShapeIds.length === 0) return [];
+  const selectedSet = new Set(cfg.selectedChordShapeIds);
+  return CHORD_SHAPES.filter((s) => selectedSet.has(s.id));
+}
+
+function makeTarget(
   stageDef: StageDefinition,
+  cfg: KidCustomConfig,
   prevKey?: string
-): GameChallenge {
+): FretTarget {
+  const fallDir = resolveFallDirection(cfg.fallDirection);
+  const selectedShapes = getAllowedChordShapes(stageDef, cfg);
+  const spawnChord =
+    selectedShapes.length > 0 &&
+    (!cfg.includeSingleNotesWithChords || Math.random() < 0.5);
+
+  if (spawnChord) {
+    const candidates =
+      selectedShapes.length > 1 && prevKey
+        ? selectedShapes.filter(
+            (sh) =>
+              sh.positions
+                .map((p) => `${p.stringNumber}-${p.fret}`)
+                .sort()
+                .join('|') !== prevKey
+          )
+        : selectedShapes;
+    const pick =
+      candidates[Math.floor(Math.random() * candidates.length)] ?? selectedShapes[0];
+    const notes = pick.positions
+      .map((p) => makeTargetNote(p.stringNumber, p.fret))
+      .sort((a, b) => b.stringNumber - a.stringNumber); // S6 → S1
+
+    return {
+      id: `chd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      notes,
+      isChord: notes.length > 1,
+      shapeLabel: pick.label,
+      accentColor: notes.length > 1 ? CHORD_BAR_COLOR : notes[0].blockColor,
+      fallDir,
+    };
+  }
+
+  // Single-note drop
   const pool: Array<{ stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number }> = [];
   for (const s of stageDef.strings) {
     for (const f of stageDef.frets) {
@@ -329,78 +620,462 @@ function makeChallenge(
       ? pool.filter((p) => `${p.stringNumber}-${p.fret}` !== prevKey)
       : pool;
   const pick = candidates[Math.floor(Math.random() * candidates.length)];
-
-  const strInfo = GUITAR_STRINGS.find((gs) => gs.stringNumber === pick.stringNumber)!;
-  const soundingMidi = strInfo.openMidi + pick.fret;
-  const noteFull = midiToNoteLabel(soundingMidi);
-  const noteShort = noteFull.replace(/\d+$/, '').replace('#', '♯');
-  const pc = ((soundingMidi % 12) + 12) % 12;
-  const solfege = SOLFEGE_BY_PC[pc] ?? '';
-  const stringLabel = getFriendlyStringName(pick.stringNumber);
-
-  let promptTitle = '';
-  let promptSubtitle = '';
-  if (level === 1) {
-    promptTitle = `Pluck ${stringLabel} to Jump!`;
-    promptSubtitle = `Open string · Note ${noteShort} (${solfege})`;
-  } else if (level === 2) {
-    promptTitle = `Play ${noteShort} (${solfege}) on String 1 to Jump!`;
-    promptSubtitle = `Press from ${stageDef.frets.length} leftmost spots on High e`;
-  } else {
-    promptTitle = `Play ${noteShort} (${solfege}) on ${stringLabel} to Jump!`;
-    promptSubtitle = `First frets (0–${Math.max(...stageDef.frets)}) · Watch the rolling rock`;
-  }
+  const note = makeTargetNote(pick.stringNumber, pick.fret);
 
   return {
-    id: `ch-${level}-${stageDef.stage}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    stringNumber: pick.stringNumber,
-    fret: pick.fret,
-    soundingMidi,
-    noteShort,
-    solfege,
-    stringLabel,
-    promptTitle,
-    promptSubtitle,
+    id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    notes: [note],
+    isChord: false,
+    accentColor: note.blockColor,
+    fallDir,
   };
 }
 
-// Runner Arena constants (SVG coordinate space)
-const ARENA_W = 860;
-const ARENA_H = 224;
-const GROUND_Y = 176;
-const HERO_X = 166;
-const ROCK_R = 27;
-const ROCK_START_X = 812;
-const ROCK_COLLISION_X = HERO_X + ROCK_R + 18;
-const JUMP_DURATION_SEC = 0.88;
-const JUMP_PEAK_HEIGHT = 112;
-const BUMP_RECOVERY_SEC = 1.05;
-const MAX_HEARTS = 3;
+function findBestPosForMidiOnStage(
+  soundingMidi: number,
+  stageDef: StageDefinition
+): { stringNumber: 1 | 2 | 3 | 4 | 5 | 6; fret: number } | null {
+  for (const sNum of stageDef.strings) {
+    const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === sNum);
+    if (!info) continue;
+    const fret = soundingMidi - info.openMidi;
+    if (stageDef.frets.includes(fret)) {
+      return { stringNumber: sNum, fret };
+    }
+  }
+  for (const info of GUITAR_STRINGS) {
+    const fret = soundingMidi - info.openMidi;
+    if (fret >= 0 && fret <= 5) {
+      return { stringNumber: info.stringNumber, fret };
+    }
+  }
+  return null;
+}
 
-// Fretboard Guide constants
-const FRET_COUNT = 5;
-const BOARD_W = 860;
-const BOARD_H = 236;
-const NUT_X = 132;
-const BOARD_END_X = 824;
-const BOARD_WIDTH = BOARD_END_X - NUT_X;
-const FRET_WIDTH = BOARD_WIDTH / FRET_COUNT;
-const TOP_STRING_Y = 38;
-const STRING_GAP = 31;
-const BOTTOM_STRING_Y = TOP_STRING_Y + STRING_GAP * 5;
+// ---------------------------------------------------------------------------
+// Vertical Fretboard Arena Geometry
+// Falling strictly from HIGHER FRETS (top) -> LOWER FRETS -> NUT -> OPEN (bottom)
+// Columns left -> right: S6 (thick low E) -> S1 (thin high e)
+// ---------------------------------------------------------------------------
+const BOARD_W = 820;
+const BOARD_H = 568;
+const BOARD_LEFT = 104;
+const BOARD_RIGHT = 776;
+const WELL_W = BOARD_RIGHT - BOARD_LEFT; // 672
+const COL_W = WELL_W / 6; // 112 per string lane
 
-const INITIAL_RUNNER: RunnerRenderState = {
+const DROP_TOP_Y = 20;
+const FRETBOARD_TOP_Y = 128; // Top edge of Fret 5
+const FRET_ROW_H = 54;
+const NUT_Y = FRETBOARD_TOP_Y + 5 * FRET_ROW_H; // 398
+const NUT_H = 10;
+const OPEN_TOP_Y = NUT_Y + NUT_H; // 408
+const OPEN_BOTTOM_Y = OPEN_TOP_Y + FRET_ROW_H; // 462
+const STRING_BADGE_Y = 470;
+const STONE_TRAY_BOTTOM_Y = 556;
+
+const HIT_BURST_SEC = 0.58;
+const MISS_SEC = 0.68;
+
+function getStringColIndex(stringNumber: 1 | 2 | 3 | 4 | 5 | 6): number {
+  // 6 -> 0 (leftmost), 1 -> 5 (rightmost)
+  return 6 - stringNumber;
+}
+
+function getStringColX(stringNumber: 1 | 2 | 3 | 4 | 5 | 6): number {
+  return BOARD_LEFT + getStringColIndex(stringNumber) * COL_W;
+}
+
+function getStringCenterX(stringNumber: 1 | 2 | 3 | 4 | 5 | 6): number {
+  return BOARD_LEFT + (getStringColIndex(stringNumber) + 0.5) * COL_W;
+}
+
+function getFretTopY(fret: number): number {
+  if (fret === 0) return OPEN_TOP_Y;
+  // Fret 5 -> row 0 (top), Fret 1 -> row 4 (just above Nut)
+  const rowIdx = 5 - Math.max(1, Math.min(5, fret));
+  return FRETBOARD_TOP_Y + rowIdx * FRET_ROW_H;
+}
+
+function getFretCenterY(fret: number): number {
+  return getFretTopY(fret) + FRET_ROW_H / 2;
+}
+
+// ---------------------------------------------------------------------------
+// Horizontal Fretboard Arena Geometry
+// Falling strictly from HIGH STRING (S1 top) -> LOW STRING (S6 bottom)
+// Columns left -> right: OPEN, FRET 1, FRET 2, FRET 3, FRET 4, FRET 5
+// ---------------------------------------------------------------------------
+const H_BOARD_W = 860;
+const H_BOARD_H = 516;
+const H_WELL_LEFT = 82;
+const H_WELL_RIGHT = 834;
+const H_WELL_W = H_WELL_RIGHT - H_WELL_LEFT; // 752
+const H_COL_W = H_WELL_W / 6; // ~125.33 per fret lane
+const H_DROP_TOP_Y = 22;
+const H_FRETBOARD_TOP_Y = 178;
+const H_STRING_GAP = 46;
+const H_FIRST_STRING_Y = 214; // S1 top -> S6 bottom (444)
+const H_FRETBOARD_BOTTOM_Y = 468;
+const H_NUT_W = 9;
+const H_STRING_ORDER_Y: Array<1 | 2 | 3 | 4 | 5 | 6> = [1, 2, 3, 4, 5, 6];
+
+function getHorizontalFretColX(fret: number): number {
+  return H_WELL_LEFT + Math.max(0, Math.min(5, fret)) * H_COL_W;
+}
+
+function getHorizontalFretCenterX(fret: number): number {
+  return getHorizontalFretColX(fret) + H_COL_W / 2;
+}
+
+function getHorizontalStringY(stringNumber: 1 | 2 | 3 | 4 | 5 | 6): number {
+  // 1 -> top (214), 6 -> bottom (444)
+  return H_FIRST_STRING_Y + (stringNumber - 1) * H_STRING_GAP;
+}
+
+function getBoardPoint(
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6,
+  fret: number,
+  direction: ActiveFallDirection
+): { cx: number; cy: number } {
+  if (direction === 'up-to-down') {
+    return {
+      cx: getHorizontalFretCenterX(fret),
+      cy: getHorizontalStringY(stringNumber),
+    };
+  }
+  return {
+    cx: getStringCenterX(stringNumber),
+    cy: getFretCenterY(fret),
+  };
+}
+
+function getShapeDropOffsetY(
+  notes: TargetNote[],
+  fallProgress: number,
+  direction: ActiveFallDirection
+): number {
+  if (notes.length === 0) return 0;
+  const lowestTargetY = Math.max(
+    ...notes.map((n) => getBoardPoint(n.stringNumber, n.fret, direction).cy)
+  );
+  return (1 - Math.min(1, fallProgress)) * (lowestTargetY - 48);
+}
+
+function makeParticles(cx: number, cy: number, color: string, count = 12): BurstParticle[] {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    const speed = 80 + Math.random() * 145;
+    return {
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      size: 6 + Math.random() * 6,
+      color: i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#FDE68A' : color,
+      life: 1,
+    };
+  });
+}
+
+const INITIAL_DROP_STATE: DropRenderState = {
   phase: 'WAITING_MIC',
-  heroY: 0,
-  heroTiltDeg: 0,
-  heroBackOffset: 0,
-  runCycle: 0,
-  rockX: ROCK_START_X,
-  rockYOffset: 0,
-  rockAngle: 0,
-  groundScroll: 0,
-  jumpProgress: 0,
-  bumpProgress: 0,
+  fallProgress: 0,
+  hitProgress: 0,
+  missProgress: 0,
+  pulsePhase: 0,
+  particles: [],
+};
+
+function getRotatedSvgViewport(
+  baseW: number,
+  baseH: number,
+  rotation: BoardRotationOption
+): {
+  viewBox: string;
+  width: number;
+  height: number;
+  transform?: string;
+  isQuarterTurn: boolean;
+} {
+  if (rotation === 90) {
+    return {
+      viewBox: `0 0 ${baseH} ${baseW}`,
+      width: baseH,
+      height: baseW,
+      transform: `translate(${baseH}, 0) rotate(90)`,
+      isQuarterTurn: true,
+    };
+  }
+  if (rotation === 180) {
+    return {
+      viewBox: `0 0 ${baseW} ${baseH}`,
+      width: baseW,
+      height: baseH,
+      transform: `translate(${baseW}, ${baseH}) rotate(180)`,
+      isQuarterTurn: false,
+    };
+  }
+  if (rotation === 270) {
+    return {
+      viewBox: `0 0 ${baseH} ${baseW}`,
+      width: baseH,
+      height: baseW,
+      transform: `translate(0, ${baseW}) rotate(270)`,
+      isQuarterTurn: true,
+    };
+  }
+  return {
+    viewBox: `0 0 ${baseW} ${baseH}`,
+    width: baseW,
+    height: baseH,
+    transform: undefined,
+    isQuarterTurn: false,
+  };
+}
+
+function getUprightTextTransform(
+  x: number,
+  y: number,
+  rotation: BoardRotationOption
+): string | undefined {
+  return rotation === 0 ? undefined : `rotate(${-rotation}, ${x}, ${y})`;
+}
+
+// Compact visual chord-shape diagram card (zero note/chord letter names!)
+const ChordShapeMiniCard: React.FC<{
+  shape: ChordShape;
+  selected: boolean;
+  onToggle: (id: string) => void;
+}> = ({ shape, selected, onToggle }) => {
+  const sx = (s: number) => 10 + (6 - s) * 9.6;
+  const fy = (f: number) => (f === 0 ? 11 : 19 + (f - 1) * 14 + 7);
+  const posSet = new Set(shape.positions.map((p) => `${p.stringNumber}-${p.fret}`));
+
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(shape.id)}
+      aria-pressed={selected}
+      className={`group relative flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors cursor-pointer ${
+        selected
+          ? 'border-[#6D28D9] bg-[#F5F2FF] shadow-sm'
+          : 'border-[#E5E2DC] bg-[#FBFAF7] hover:border-[#7C3AED]/60 hover:bg-white'
+      }`}
+    >
+      <span
+        className={`absolute top-1.5 right-1.5 flex items-center justify-center w-4 h-4 rounded-full border transition-colors ${
+          selected
+            ? 'border-[#6D28D9] bg-[#6D28D9] text-white'
+            : 'border-[#D6D3CD] bg-white text-transparent group-hover:border-[#A8A29E]'
+        }`}
+        aria-hidden="true"
+      >
+        <Check className="w-2.5 h-2.5" strokeWidth={3} />
+      </span>
+
+      <svg viewBox="0 0 68 68" className="w-14 h-14 block" aria-hidden="true">
+        {/* Fretboard body */}
+        <rect x="8" y="18" width="52" height="44" rx="2.5" fill="#2A1E17" />
+        {/* Thick ivory nut */}
+        <rect x="7" y="16" width="54" height="3.2" rx="1" fill="#EFECE6" />
+        {/* Fret wires 1..3 */}
+        {[1, 2].map((row) => (
+          <line
+            key={row}
+            x1="8"
+            y1={19 + row * 14}
+            x2="60"
+            y2={19 + row * 14}
+            stroke="#8C7E71"
+            strokeWidth="0.9"
+          />
+        ))}
+        {/* Vertical strings S6..S1 */}
+        {[6, 5, 4, 3, 2, 1].map((s) => (
+          <line
+            key={s}
+            x1={sx(s)}
+            y1="18"
+            x2={sx(s)}
+            y2="62"
+            stroke={s >= 4 ? '#C2B19B' : '#DFD9CF'}
+            strokeWidth={0.6 + (s - 1) * 0.14}
+            opacity={0.75}
+          />
+        ))}
+        {/* Muted/unused strings vs active dots */}
+        {shape.positions.map((p) => {
+          const isOpen = p.fret === 0;
+          return (
+            <circle
+              key={`${p.stringNumber}-${p.fret}`}
+              cx={sx(p.stringNumber)}
+              cy={fy(p.fret)}
+              r={isOpen ? 3.2 : 4}
+              fill={isOpen ? '#FFFFFF' : STRING_BLOCK_COLORS[p.stringNumber]}
+              stroke={isOpen ? STRING_BLOCK_COLORS[p.stringNumber] : '#FFFFFF'}
+              strokeWidth={isOpen ? 1.8 : 1.1}
+            />
+          );
+        })}
+        {[6, 5, 4, 3, 2, 1].map((s) => {
+          const used = shape.positions.some((p) => p.stringNumber === s);
+          if (used || posSet.size === 0) return null;
+          return (
+            <text
+              key={`x-${s}`}
+              x={sx(s)}
+              y={13}
+              textAnchor="middle"
+              fontSize="7"
+              fontWeight="700"
+              fill="#A8A29E"
+            >
+              ×
+            </text>
+          );
+        })}
+      </svg>
+
+      <span className="text-[11px] font-medium leading-tight text-[#1C1917] line-clamp-2">
+        {shape.label}
+      </span>
+    </button>
+  );
+};
+
+// Mini-Fretboard Preview matching active falling orientation & board rotation (ZERO note names!)
+const NextPieceMiniFretboard: React.FC<{
+  target: FretTarget | null;
+  fallDirection: ActiveFallDirection;
+  boardRotation: BoardRotationOption;
+}> = ({ target, fallDirection, boardRotation }) => {
+  const miniRot = boardRotation === 0 ? undefined : `rotate(${boardRotation}, 42, 42)`;
+
+  if (fallDirection === 'up-to-down') {
+    const miniX = (f: number) => (f === 0 ? 10 : 21 + (f - 1) * 13);
+    const miniY = (s: number) => 12 + (s - 1) * 11.5;
+
+    return (
+      <div className="rounded-xl border border-[#3E2C22] bg-[#241913] px-2.5 py-2 flex flex-col items-center gap-1 shrink-0">
+        <span className="text-[10px] font-mono font-semibold tracking-wider text-[#C8B8A3] uppercase">
+          Next
+        </span>
+        <svg viewBox="0 0 84 84" className="w-[62px] h-[62px] block" aria-hidden="true">
+          <g transform={miniRot}>
+            <rect x="16" y="7" width="64" height="69" rx="4" fill="#32231B" stroke="#5A4234" strokeWidth="1" />
+            {/* Ivory nut */}
+            <rect x="15" y="7" width="3" height="69" rx="1" fill="#EFECE6" />
+            {/* Fret wires */}
+            {[1, 2, 3, 4].map((col) => (
+              <line
+                key={col}
+                x1={16 + col * 12.8}
+                y1="7"
+                x2={16 + col * 12.8}
+                y2="76"
+                stroke="#8C7E71"
+                strokeWidth="0.9"
+              />
+            ))}
+            {/* Horizontal Strings S1..S6 */}
+            {[1, 2, 3, 4, 5, 6].map((s) => (
+              <line
+                key={s}
+                x1="4"
+                y1={miniY(s)}
+                x2="80"
+                y2={miniY(s)}
+                stroke={s >= 4 ? '#C2B19B' : '#DFD9CF'}
+                strokeWidth={0.7 + (s - 1) * 0.16}
+                opacity={0.7}
+              />
+            ))}
+            {target && target.isChord && target.notes.length > 1 && (
+              <polyline
+                fill="none"
+                stroke={CHORD_BAR_COLOR}
+                strokeWidth={2.2}
+                strokeOpacity={0.85}
+                points={target.notes
+                  .map((n) => `${miniX(n.fret)},${miniY(n.stringNumber)}`)
+                  .join(' ')}
+              />
+            )}
+            {target &&
+              target.notes.map((n) => (
+                <circle
+                  key={`${n.stringNumber}-${n.fret}`}
+                  cx={miniX(n.fret)}
+                  cy={miniY(n.stringNumber)}
+                  r={3.8}
+                  fill={n.blockColor}
+                  stroke="#FFFFFF"
+                  strokeWidth={1.1}
+                />
+              ))}
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  const miniX = (s: number) => 12 + (6 - s) * 12;
+  const miniY = (f: number) => (f === 0 ? 74 : 11 + (5 - f) * 11.5);
+
+  return (
+    <div className="rounded-xl border border-[#3E2C22] bg-[#241913] px-2.5 py-2 flex flex-col items-center gap-1 shrink-0">
+      <span className="text-[10px] font-mono font-semibold tracking-wider text-[#C8B8A3] uppercase">
+        Next
+      </span>
+      <svg viewBox="0 0 84 84" className="w-[62px] h-[62px] block" aria-hidden="true">
+        <g transform={miniRot}>
+          <rect x="5" y="5" width="74" height="60" rx="4" fill="#32231B" stroke="#5A4234" strokeWidth="1" />
+          {/* Fret wires */}
+          {[1, 2, 3, 4].map((row) => (
+            <line key={row} x1="5" y1={5 + row * 12} x2="79" y2={5 + row * 12} stroke="#8C7E71" strokeWidth="0.9" />
+          ))}
+          {/* Ivory nut */}
+          <rect x="5" y="65" width="74" height="3" rx="1" fill="#EFECE6" />
+          {/* Strings S6..S1 */}
+          {[6, 5, 4, 3, 2, 1].map((s) => (
+            <line
+              key={s}
+              x1={miniX(s)}
+              y1="5"
+              x2={miniX(s)}
+              y2="79"
+              stroke={s >= 4 ? '#C2B19B' : '#DFD9CF'}
+              strokeWidth={0.7 + (s - 1) * 0.16}
+              opacity={0.7}
+            />
+          ))}
+          {target && target.isChord && target.notes.length > 1 && (
+            <polyline
+              fill="none"
+              stroke={CHORD_BAR_COLOR}
+              strokeWidth={2.2}
+              strokeOpacity={0.85}
+              points={target.notes.map((n) => `${miniX(n.stringNumber)},${miniY(n.fret)}`).join(' ')}
+            />
+          )}
+          {target &&
+            target.notes.map((n) => (
+              <circle
+                key={`${n.stringNumber}-${n.fret}`}
+                cx={miniX(n.stringNumber)}
+                cy={miniY(n.fret)}
+                r={3.8}
+                fill={n.blockColor}
+                stroke="#FFFFFF"
+                strokeWidth={1.1}
+              />
+            ))}
+        </g>
+      </svg>
+    </div>
+  );
 };
 
 export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
@@ -411,115 +1086,129 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
   onStartMic,
   onStopMic,
   onRegisterMicHandler,
+  onRegisterSpectrumHandler,
   onBackToPractice,
 }) => {
   const [saveData, setSaveData] = useState<KidGameSaveData>(loadSaveData);
+  const [kidConfig, setKidConfig] = useState<KidCustomConfig>(loadKidConfig);
+  const [isCustomMode, setIsCustomMode] = useState<boolean>(false);
   const [screen, setScreen] = useState<GameScreenState>('TITLE_MENU');
   const [activeLevel, setActiveLevel] = useState<GameLevelId>(1);
   const [activeStageNum, setActiveStageNum] = useState<number>(1);
-  const [currentChallenge, setCurrentChallenge] = useState<GameChallenge | null>(null);
+  const [currentTarget, setCurrentTarget] = useState<FretTarget | null>(null);
+  const [nextTarget, setNextTarget] = useState<FretTarget | null>(null);
   const [clearedCount, setClearedCount] = useState<number>(0);
-  const [hearts, setHearts] = useState<number>(MAX_HEARTS);
-  const [bumpsCount, setBumpsCount] = useState<number>(0);
+  const [score, setScore] = useState<number>(0);
+  const [hearts, setHearts] = useState<number>(3);
+  const [missesCount, setMissesCount] = useState<number>(0);
   const [streak, setStreak] = useState<number>(0);
-  const [showHint, setShowHint] = useState<boolean>(false);
-  const [justUnlockedStage, setJustUnlockedStage] = useState<number | null>(null);
+  const [showGuidePulse, setShowGuidePulse] = useState<boolean>(kidConfig.alwaysShowGuideBeam);
   const [roundStars, setRoundStars] = useState<number>(0);
   const [awaitingMic, setAwaitingMic] = useState<boolean>(false);
-  const [allowTapPractice, setAllowTapPractice] = useState<boolean>(false);
-  const [speedScale, setSpeedScale] = useState<'gentle' | 'normal'>('gentle');
-  const [runner, setRunner] = useState<RunnerRenderState>(INITIAL_RUNNER);
-  const [feedbackBanner, setFeedbackBanner] = useState<{
-    kind: 'ready' | 'correct' | 'miss' | 'hearing';
-    message: string;
-    pressedPos?: { stringNumber: number; fret: number };
+  const [allowTapHit, setAllowTapHit] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const boardContainerRef = useRef<HTMLElement | null>(null);
+  const [stackedStones, setStackedStones] = useState<StackedStone[]>([]);
+  const [chordMatchedMidis, setChordMatchedMidis] = useState<number[]>([]);
+  const [chordStrengthByMidi, setChordStrengthByMidi] = useState<Record<number, number>>({});
+  const [tapLatchedKeys, setTapLatchedKeys] = useState<string[]>([]);
+  const [wrongFlash, setWrongFlash] = useState<{
+    stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+    fret: number;
+    until: number;
+  } | null>(null);
+  const [lastHitPopup, setLastHitPopup] = useState<{
+    x: number;
+    y: number;
+    label: string;
+    points: number;
+  } | null>(null);
+  const [dropState, setDropState] = useState<DropRenderState>(INITIAL_DROP_STATE);
+  const [statusLine, setStatusLine] = useState<{
+    kind: 'ready' | 'hit' | 'miss' | 'wrong';
+    text: string;
   }>({
     kind: 'ready',
-    message: 'Play the note on your real guitar before the rolling rock reaches you!',
+    text: 'Play each glowing dot or strum chords together before the blocks land!',
   });
 
-  // Simulation refs for deterministic 60fps runner loop
   const simRef = useRef<{
-    phase: RunnerPhase;
-    rockX: number;
-    rockAngle: number;
-    rockSpeed: number;
-    jumpTimer: number;
-    jumpStartRockX: number;
-    bumpTimer: number;
-    runCycle: number;
-    groundScroll: number;
+    phase: DropPhase;
+    fallProgress: number;
+    dropDurationSec: number;
+    hitTimer: number;
+    missTimer: number;
+    pulsePhase: number;
+    particles: BurstParticle[];
   }>({
     phase: 'WAITING_MIC',
-    rockX: ROCK_START_X,
-    rockAngle: 0,
-    rockSpeed: 74,
-    jumpTimer: 0,
-    jumpStartRockX: ROCK_START_X,
-    bumpTimer: 0,
-    runCycle: 0,
-    groundScroll: 0,
+    fallProgress: 0,
+    dropDurationSec: 5.2,
+    hitTimer: 0,
+    missTimer: 0,
+    pulsePhase: 0,
+    particles: [],
   });
 
   const screenRef = useRef(screen);
+  const isCustomModeRef = useRef(isCustomMode);
+  const kidConfigRef = useRef(kidConfig);
   const activeLevelRef = useRef(activeLevel);
   const activeStageNumRef = useRef(activeStageNum);
   const clearedCountRef = useRef(clearedCount);
+  const scoreRef = useRef(score);
   const heartsRef = useRef(hearts);
-  const bumpsCountRef = useRef(bumpsCount);
+  const missesCountRef = useRef(missesCount);
   const streakRef = useRef(streak);
-  const currentChallengeRef = useRef(currentChallenge);
+  const currentTargetRef = useRef(currentTarget);
+  const nextTargetRef = useRef(nextTarget);
   const awaitingMicRef = useRef(awaitingMic);
   const micActiveRef = useRef(micActive);
-  const allowTapPracticeRef = useRef(allowTapPractice);
-  const speedScaleRef = useRef(speedScale);
+  const allowTapHitRef = useRef(allowTapHit);
+  const stackedStonesRef = useRef(stackedStones);
+  const tapLatchedKeysRef = useRef<string[]>([]);
 
   const micHoldRef = useRef<{ midi: number; startedAt: number } | null>(null);
-  const wrongNoteReportAtRef = useRef<number>(0);
+  const chordNoteLastSeenRef = useRef<Record<number, number>>({});
+  const chordHoldStartedRef = useRef<number | null>(null);
+  const lastChordUiUpdateRef = useRef<number>(0);
+  const wrongFlashAtRef = useRef<number>(0);
   const micCooldownUntilRef = useRef<number>(0);
 
-  useEffect(() => {
-    screenRef.current = screen;
-  }, [screen]);
-  useEffect(() => {
-    activeLevelRef.current = activeLevel;
-  }, [activeLevel]);
-  useEffect(() => {
-    activeStageNumRef.current = activeStageNum;
-  }, [activeStageNum]);
-  useEffect(() => {
-    clearedCountRef.current = clearedCount;
-  }, [clearedCount]);
-  useEffect(() => {
-    heartsRef.current = hearts;
-  }, [hearts]);
-  useEffect(() => {
-    bumpsCountRef.current = bumpsCount;
-  }, [bumpsCount]);
-  useEffect(() => {
-    streakRef.current = streak;
-  }, [streak]);
-  useEffect(() => {
-    currentChallengeRef.current = currentChallenge;
-  }, [currentChallenge]);
-  useEffect(() => {
-    awaitingMicRef.current = awaitingMic;
-  }, [awaitingMic]);
-  useEffect(() => {
-    micActiveRef.current = micActive;
-  }, [micActive]);
-  useEffect(() => {
-    allowTapPracticeRef.current = allowTapPractice;
-  }, [allowTapPractice]);
-  useEffect(() => {
-    speedScaleRef.current = speedScale;
-  }, [speedScale]);
+  useEffect(() => { screenRef.current = screen; }, [screen]);
+  useEffect(() => { isCustomModeRef.current = isCustomMode; }, [isCustomMode]);
+  useEffect(() => { kidConfigRef.current = kidConfig; }, [kidConfig]);
+  useEffect(() => { activeLevelRef.current = activeLevel; }, [activeLevel]);
+  useEffect(() => { activeStageNumRef.current = activeStageNum; }, [activeStageNum]);
+  useEffect(() => { clearedCountRef.current = clearedCount; }, [clearedCount]);
+  useEffect(() => { scoreRef.current = score; }, [score]);
+  useEffect(() => { heartsRef.current = hearts; }, [hearts]);
+  useEffect(() => { missesCountRef.current = missesCount; }, [missesCount]);
+  useEffect(() => { streakRef.current = streak; }, [streak]);
+  useEffect(() => { currentTargetRef.current = currentTarget; }, [currentTarget]);
+  useEffect(() => { nextTargetRef.current = nextTarget; }, [nextTarget]);
+  useEffect(() => { awaitingMicRef.current = awaitingMic; }, [awaitingMic]);
+  useEffect(() => { micActiveRef.current = micActive; }, [micActive]);
+  useEffect(() => { allowTapHitRef.current = allowTapHit; }, [allowTapHit]);
+  useEffect(() => { stackedStonesRef.current = stackedStones; }, [stackedStones]);
+  useEffect(() => { tapLatchedKeysRef.current = tapLatchedKeys; }, [tapLatchedKeys]);
 
   const stageList = LEVEL_STAGES[activeLevel];
   const activeStageDef = useMemo(
-    () => stageList.find((s) => s.stage === activeStageNum) ?? stageList[0],
-    [stageList, activeStageNum]
+    () =>
+      isCustomMode
+        ? buildCustomStageDef(kidConfig)
+        : stageList.find((s) => s.stage === activeStageNum) ?? stageList[0],
+    [isCustomMode, kidConfig, stageList, activeStageNum]
   );
+
+  const getActiveDefFromRefs = useCallback((): StageDefinition => {
+    if (isCustomModeRef.current) {
+      return buildCustomStageDef(kidConfigRef.current);
+    }
+    const defs = LEVEL_STAGES[activeLevelRef.current];
+    return defs.find((d) => d.stage === activeStageNumRef.current) ?? defs[0];
+  }, []);
 
   useEffect(() => {
     try {
@@ -530,82 +1219,141 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
   }, [saveData]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_CONFIG_KEY, JSON.stringify(kidConfig));
+    } catch {
+      // ignore storage errors
+    }
+  }, [kidConfig]);
+
+  useEffect(() => {
     return () => {
       onRegisterMicHandler(null);
+      onRegisterSpectrumHandler(null);
     };
-  }, [onRegisterMicHandler]);
+  }, [onRegisterMicHandler, onRegisterSpectrumHandler]);
 
-  const spawnRockForChallenge = useCallback(
-    (level: GameLevelId, stageNum: number, prevKey?: string, waitForMic = false) => {
-      const defs = LEVEL_STAGES[level];
-      const def = defs.find((d) => d.stage === stageNum) ?? defs[0];
-      const nextChallenge = makeChallenge(level, def, prevKey);
-      const speedMul = speedScaleRef.current === 'gentle' ? 0.84 : 1.08;
-      const nextPhase: RunnerPhase = waitForMic ? 'WAITING_MIC' : 'APPROACHING';
+  const toggleCustomString = useCallback((sNum: 1 | 2 | 3 | 4 | 5 | 6) => {
+    setKidConfig((prev) => {
+      const exists = prev.strings.includes(sNum);
+      if (exists && prev.strings.length === 1) return prev;
+      const next = exists
+        ? prev.strings.filter((s) => s !== sNum)
+        : [...prev.strings, sNum].sort((a, b) => b - a);
+      return { ...prev, strings: next };
+    });
+  }, []);
+
+  const toggleCustomFret = useCallback((fret: number) => {
+    setKidConfig((prev) => {
+      const exists = prev.frets.includes(fret);
+      if (exists && prev.frets.length === 1) return prev;
+      const next = exists
+        ? prev.frets.filter((f) => f !== fret)
+        : [...prev.frets, fret].sort((a, b) => a - b);
+      return { ...prev, frets: next };
+    });
+  }, []);
+
+  const playTargetPreview = useCallback((target: FretTarget) => {
+    if (target.isChord && target.notes.length > 1) {
+      guitarSynth.playChord(
+        target.notes.map((n) => n.soundingMidi),
+        1.5,
+        0.24,
+        34
+      );
+    } else if (target.notes[0]) {
+      guitarSynth.playMidi(target.notes[0].soundingMidi, 0.9, 0.24);
+    }
+  }, []);
+
+  const spawnNextBlock = useCallback(
+    (def: StageDefinition, queued: FretTarget | null, waitForMic = false) => {
+      const chosen = queued ?? makeTarget(def, kidConfigRef.current);
+      const prevKey = getTargetKey(chosen);
+      const upcoming = makeTarget(def, kidConfigRef.current, prevKey);
+      const speedMul = DROP_SPEED_MULTIPLIERS[kidConfigRef.current.dropSpeed];
+      const baseSec = chosen.isChord
+        ? Math.max(def.dropDurationSec, 6.4 + chosen.notes.length * 0.22)
+        : def.dropDurationSec;
+      const nextPhase: DropPhase = waitForMic ? 'WAITING_MIC' : 'FALLING';
 
       simRef.current.phase = nextPhase;
-      simRef.current.rockX = ROCK_START_X;
-      simRef.current.rockAngle = 0;
-      simRef.current.rockSpeed = def.rockSpeed * speedMul;
-      simRef.current.jumpTimer = 0;
-      simRef.current.bumpTimer = 0;
+      simRef.current.fallProgress = 0;
+      simRef.current.dropDurationSec = baseSec * speedMul;
+      simRef.current.hitTimer = 0;
+      simRef.current.missTimer = 0;
+      simRef.current.particles = [];
 
-      currentChallengeRef.current = nextChallenge;
-      setCurrentChallenge(nextChallenge);
-      setShowHint(false);
-      setRunner((r) => ({
-        ...r,
+      chordNoteLastSeenRef.current = {};
+      chordHoldStartedRef.current = null;
+      tapLatchedKeysRef.current = [];
+      setChordMatchedMidis([]);
+      setChordStrengthByMidi({});
+      setTapLatchedKeys([]);
+
+      currentTargetRef.current = chosen;
+      nextTargetRef.current = upcoming;
+      setCurrentTarget(chosen);
+      setNextTarget(upcoming);
+      setShowGuidePulse(kidConfigRef.current.alwaysShowGuideBeam);
+      setDropState((prev) => ({
+        ...prev,
         phase: nextPhase,
-        heroY: 0,
-        heroTiltDeg: 0,
-        heroBackOffset: 0,
-        rockX: ROCK_START_X,
-        rockYOffset: 0,
-        rockAngle: 0,
-        jumpProgress: 0,
-        bumpProgress: 0,
+        fallProgress: 0,
+        hitProgress: 0,
+        missProgress: 0,
+        particles: [],
       }));
-      return nextChallenge;
+      return chosen;
     },
     []
   );
 
-  const startStageRound = useCallback(
-    async (level: GameLevelId, stageNum: number) => {
-      const defs = LEVEL_STAGES[level];
-      const def = defs.find((d) => d.stage === stageNum) ?? defs[0];
+  const launchRound = useCallback(
+    async (def: StageDefinition, customFlag: boolean, level: GameLevelId, stageNum: number) => {
+      const maxHearts =
+        kidConfigRef.current.heartsMode === 'relaxed' ? 3 : kidConfigRef.current.heartsMode;
 
+      setIsCustomMode(customFlag);
+      isCustomModeRef.current = customFlag;
       setActiveLevel(level);
       activeLevelRef.current = level;
-      setActiveStageNum(def.stage);
-      activeStageNumRef.current = def.stage;
+      setActiveStageNum(stageNum);
+      activeStageNumRef.current = stageNum;
       setClearedCount(0);
       clearedCountRef.current = 0;
-      setHearts(MAX_HEARTS);
-      heartsRef.current = MAX_HEARTS;
-      setBumpsCount(0);
-      bumpsCountRef.current = 0;
+      setScore(0);
+      scoreRef.current = 0;
+      setHearts(maxHearts);
+      heartsRef.current = maxHearts;
+      setMissesCount(0);
+      missesCountRef.current = 0;
       setStreak(0);
       streakRef.current = 0;
-      setJustUnlockedStage(null);
+      setStackedStones([]);
+      stackedStonesRef.current = [];
+      setWrongFlash(null);
+      setLastHitPopup(null);
       micHoldRef.current = null;
-      micCooldownUntilRef.current = performance.now() + 250;
+      micCooldownUntilRef.current = performance.now() + 260;
 
       const needsMicStart =
         !micActiveRef.current &&
         micPermission !== 'denied' &&
         micPermission !== 'unsupported';
 
-      const firstChallenge = spawnRockForChallenge(level, def.stage, undefined, needsMicStart);
+      const first = spawnNextBlock(def, null, needsMicStart);
       setScreen('PLAYING');
       screenRef.current = 'PLAYING';
 
       if (needsMicStart) {
         setAwaitingMic(true);
         awaitingMicRef.current = true;
-        setFeedbackBanner({
+        setStatusLine({
           kind: 'ready',
-          message: 'Allow microphone access so your real guitar makes the runner jump!',
+          text: 'Allow microphone access to shatter falling notes & chords with your real guitar!',
         });
         const ok = await onStartMic();
         setAwaitingMic(false);
@@ -613,67 +1361,86 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
         if (screenRef.current === 'PLAYING') {
           if (ok) {
-            simRef.current.phase = 'APPROACHING';
-            setFeedbackBanner({
+            simRef.current.phase = 'FALLING';
+            setStatusLine({
               kind: 'ready',
-              message: 'Real guitar mic active! Play the note on the rock to jump over it!',
+              text: first.isChord
+                ? `Chord dropping (${first.notes.length} strings)! Strum all glowing strings together!`
+                : 'Mic active! Play the glowing string & fret before it drops!',
             });
-            guitarSynth.playMidi(firstChallenge.soundingMidi, 0.9, 0.2);
+            playTargetPreview(first);
           } else {
-            // Mic failed/denied — hold rock until user enables mic or switches to tap fallback
             simRef.current.phase = 'WAITING_MIC';
-            setAllowTapPractice(true);
-            setFeedbackBanner({
+            setAllowTapHit(true);
+            setStatusLine({
               kind: 'miss',
-              message:
-                'Microphone blocked. Fix mic permission above to play with a real guitar, or tap the neck below to practice.',
+              text: 'Mic blocked — fix mic access above, or tap directly on the fretboard dots to shatter blocks.',
             });
           }
         }
       } else {
         if (!micActiveRef.current && (micPermission === 'denied' || micPermission === 'unsupported')) {
-          setAllowTapPractice(true);
-          simRef.current.phase = 'APPROACHING';
-          setFeedbackBanner({
+          setAllowTapHit(true);
+          simRef.current.phase = 'FALLING';
+          setStatusLine({
             kind: 'ready',
-            message: 'Mic unavailable — tap the matching spot on the neck to jump over the rock!',
+            text: first.isChord
+              ? 'Tap every glowing dot in the chord shape to shatter it!'
+              : 'Tap the glowing dot on the fretboard to shatter each block!',
           });
         } else {
-          simRef.current.phase = 'APPROACHING';
-          setFeedbackBanner({
+          simRef.current.phase = 'FALLING';
+          setStatusLine({
             kind: 'ready',
-            message: 'Real guitar mic active! Play the note on the rock to jump over it!',
+            text: first.isChord
+              ? `Chord dropping (${first.notes.length} strings)! Strum all glowing strings together!`
+              : 'Mic active! Match the falling block on your guitar!',
           });
         }
-        window.setTimeout(() => guitarSynth.playMidi(firstChallenge.soundingMidi, 0.9, 0.2), 120);
+        window.setTimeout(() => playTargetPreview(first), 110);
       }
     },
-    [micPermission, onStartMic, spawnRockForChallenge]
+    [micPermission, onStartMic, spawnNextBlock, playTargetPreview]
   );
 
-  const completeStageVictory = useCallback((finalBumps: number, finalStreak: number) => {
+  const startStageRound = useCallback(
+    async (level: GameLevelId, stageNum: number) => {
+      const defs = LEVEL_STAGES[level];
+      const def = defs.find((d) => d.stage === stageNum) ?? defs[0];
+      await launchRound(def, false, level, def.stage);
+    },
+    [launchRound]
+  );
+
+  const startCustomRound = useCallback(async () => {
+    const def = buildCustomStageDef(kidConfigRef.current);
+    await launchRound(def, true, activeLevelRef.current, 1);
+  }, [launchRound]);
+
+  const completeStageVictory = useCallback((finalMisses: number, finalStreak: number) => {
+    const customFlag = isCustomModeRef.current;
     const lvl = activeLevelRef.current;
     const stg = activeStageNumRef.current;
-    const stars = finalBumps === 0 ? 3 : finalBumps === 1 ? 2 : 1;
+    const stars = finalMisses === 0 ? 3 : finalMisses === 1 ? 2 : 1;
     setRoundStars(stars);
 
-    let unlockedNext: number | null = null;
     setSaveData((prev) => {
+      if (customFlag) {
+        return {
+          ...prev,
+          bestStreak: Math.max(prev.bestStreak, finalStreak),
+        };
+      }
       const curLevel = prev.levels[lvl];
       const prevBest = curLevel.bestStarsByStage[stg] ?? 0;
       const starDelta = Math.max(0, stars - prevBest);
-      const maxStage = LEVEL_STAGES[lvl].length;
-      const nextUnlocked = Math.min(maxStage, Math.max(curLevel.unlockedStage, stg + 1));
-      if (nextUnlocked > curLevel.unlockedStage) {
-        unlockedNext = nextUnlocked;
-      }
       return {
         totalStars: prev.totalStars + starDelta,
         bestStreak: Math.max(prev.bestStreak, finalStreak),
         levels: {
           ...prev.levels,
           [lvl]: {
-            unlockedStage: nextUnlocked,
+            ...curLevel,
             bestStarsByStage: {
               ...curLevel.bestStarsByStage,
               [stg]: Math.max(prevBest, stars),
@@ -684,22 +1451,38 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       };
     });
 
-    setJustUnlockedStage(unlockedNext);
     guitarSynth.playCelebrationChime();
     setScreen('ROUND_SUMMARY');
     screenRef.current = 'ROUND_SUMMARY';
   }, []);
 
-  const triggerJump = useCallback((pressedPos?: { stringNumber: number; fret: number }) => {
-    const ch = currentChallengeRef.current;
-    if (!ch || screenRef.current !== 'PLAYING' || simRef.current.phase !== 'APPROACHING') return;
+  const triggerHit = useCallback(() => {
+    const tgt = currentTargetRef.current;
+    if (!tgt || screenRef.current !== 'PLAYING' || simRef.current.phase !== 'FALLING') return;
 
-    micCooldownUntilRef.current = performance.now() + 650;
+    micCooldownUntilRef.current = performance.now() + 620;
     micHoldRef.current = null;
+    chordNoteLastSeenRef.current = {};
+    chordHoldStartedRef.current = null;
+    tapLatchedKeysRef.current = [];
+    setTapLatchedKeys([]);
+    setChordMatchedMidis(tgt.notes.map((n) => n.soundingMidi));
 
-    simRef.current.phase = 'JUMPING';
-    simRef.current.jumpTimer = 0;
-    simRef.current.jumpStartRockX = simRef.current.rockX;
+    const dir: ActiveFallDirection =
+      tgt.fallDir ?? resolveFallDirection(kidConfigRef.current.fallDirection);
+    const offsetUp = getShapeDropOffsetY(tgt.notes, simRef.current.fallProgress, dir);
+
+    // Burst particles from EVERY note in the single block or chord!
+    const allParticles: BurstParticle[] = [];
+    const perNoteCount = tgt.isChord ? 8 : 14;
+    for (const n of tgt.notes) {
+      const pt = getBoardPoint(n.stringNumber, n.fret, dir);
+      allParticles.push(...makeParticles(pt.cx, pt.cy - offsetUp, n.blockColor, perNoteCount));
+    }
+
+    simRef.current.phase = 'HIT_BURST';
+    simRef.current.hitTimer = 0;
+    simRef.current.particles = allParticles;
 
     guitarSynth.playMatchedChime();
     guitarSynth.playJumpWhoosh();
@@ -707,24 +1490,86 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
     const nextStreak = streakRef.current + 1;
     streakRef.current = nextStreak;
     setStreak(nextStreak);
+
+    const speedBonus = Math.round((1 - simRef.current.fallProgress) * 60);
+    const chordBonus = tgt.isChord ? tgt.notes.length * 35 : 0;
+    const pts = 100 + chordBonus + speedBonus + Math.min(100, (nextStreak - 1) * 20);
+    const nextScore = scoreRef.current + pts;
+    scoreRef.current = nextScore;
+    setScore(nextScore);
+
+    // Clear one stacked stone from each hit lane (string in vertical mode, fret in horizontal mode)
+    const hitStrings = new Set(tgt.notes.map((n) => n.stringNumber));
+    const hitFrets = new Set(tgt.notes.map((n) => n.fret));
+    if (
+      stackedStonesRef.current.some((st) =>
+        dir === 'up-to-down'
+          ? hitFrets.has(st.fret)
+          : hitStrings.has(st.stringNumber)
+      )
+    ) {
+      setStackedStones((prev) => {
+        const remaining = [...prev];
+        if (dir === 'up-to-down') {
+          hitFrets.forEach((f) => {
+            const idx = remaining.findIndex((st) => st.fret === f);
+            if (idx !== -1) remaining.splice(idx, 1);
+          });
+        } else {
+          hitStrings.forEach((sNum) => {
+            const idx = remaining.findIndex((st) => st.stringNumber === sNum);
+            if (idx !== -1) remaining.splice(idx, 1);
+          });
+        }
+        return remaining;
+      });
+    }
+
+    const avgX =
+      tgt.notes.reduce(
+        (sum, n) => sum + getBoardPoint(n.stringNumber, n.fret, dir).cx,
+        0
+      ) / tgt.notes.length;
+    const avgY =
+      tgt.notes.reduce(
+        (sum, n) => sum + (getBoardPoint(n.stringNumber, n.fret, dir).cy - offsetUp),
+        0
+      ) / tgt.notes.length;
+
+    setLastHitPopup({
+      x: avgX,
+      y: Math.max(54, avgY - 16),
+      label: tgt.isChord
+        ? nextStreak >= 3
+          ? `CHORD ×${nextStreak}`
+          : 'CHORD HIT!'
+        : nextStreak >= 3
+        ? `COMBO ×${nextStreak}`
+        : 'HIT!',
+      points: pts,
+    });
+
     setSaveData((prev) => ({
       ...prev,
       bestStreak: Math.max(prev.bestStreak, nextStreak),
     }));
 
-    setFeedbackBanner({
-      kind: 'correct',
-      message: `Nice! Played ${ch.noteShort} (${ch.solfege}) — Jumping over the rock!`,
-      pressedPos: pressedPos ?? { stringNumber: ch.stringNumber, fret: ch.fret },
+    setStatusLine({
+      kind: 'hit',
+      text: tgt.isChord
+        ? `Chord shattered! All ${tgt.notes.length} strings hit together! +${pts}`
+        : `Direct hit on String ${tgt.notes[0].stringNumber}${
+            tgt.notes[0].fret === 0 ? ' (Open)' : ` · Fret ${tgt.notes[0].fret}`
+          }! +${pts}`,
     });
   }, []);
 
-  const handleHearChallenge = useCallback(() => {
-    if (!currentChallenge) return;
-    guitarSynth.playMidi(currentChallenge.soundingMidi, 1.2, 0.28);
-  }, [currentChallenge]);
+  const handleHearTarget = useCallback(() => {
+    if (!currentTarget) return;
+    playTargetPreview(currentTarget);
+  }, [currentTarget, playTargetPreview]);
 
-  // 60fps Runner Animation & Collision Loop
+  // 60fps Vertical Fretboard Drop Loop
   useEffect(() => {
     if (screen !== 'PLAYING') return;
 
@@ -736,164 +1581,162 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       lastTs = now;
 
       const sim = simRef.current;
-      const lvl = activeLevelRef.current;
-      const stg = activeStageNumRef.current;
-      const stageDef = LEVEL_STAGES[lvl].find((d) => d.stage === stg) ?? LEVEL_STAGES[lvl][0];
+      sim.pulsePhase += dt * 5.2;
 
-      // Auto-unpause if mic starts while waiting
-      if (sim.phase === 'WAITING_MIC' && (micActiveRef.current || allowTapPracticeRef.current) && !awaitingMicRef.current) {
-        sim.phase = 'APPROACHING';
+      const stageDef = getActiveDefFromRefs();
+      const isRelaxed = kidConfigRef.current.heartsMode === 'relaxed';
+
+      if (
+        sim.phase === 'WAITING_MIC' &&
+        (micActiveRef.current || allowTapHitRef.current || kidConfigRef.current.allowTapAlways) &&
+        !awaitingMicRef.current
+      ) {
+        sim.phase = 'FALLING';
       }
 
       if (sim.phase === 'WAITING_MIC') {
-        // Gentle idle bounce at start gate while mic connects
-        sim.runCycle += dt * 4;
-        setRunner({
+        setDropState({
           phase: 'WAITING_MIC',
-          heroY: Math.abs(Math.sin(sim.runCycle)) * 3,
-          heroTiltDeg: 0,
-          heroBackOffset: 0,
-          runCycle: sim.runCycle,
-          rockX: sim.rockX,
-          rockYOffset: 0,
-          rockAngle: sim.rockAngle,
-          groundScroll: sim.groundScroll,
-          jumpProgress: 0,
-          bumpProgress: 0,
+          fallProgress: 0,
+          hitProgress: 0,
+          missProgress: 0,
+          pulsePhase: sim.pulsePhase,
+          particles: [],
         });
-      } else if (sim.phase === 'APPROACHING') {
-        const dx = sim.rockSpeed * dt;
-        sim.rockX -= dx;
-        sim.rockAngle -= (dx / ROCK_R) * (180 / Math.PI);
-        sim.runCycle += dt * 11;
-        sim.groundScroll = (sim.groundScroll + sim.rockSpeed * dt * 1.1) % 120;
+      } else if (sim.phase === 'FALLING') {
+        sim.fallProgress += dt / Math.max(1.2, sim.dropDurationSec);
 
-        // Check collision with hero figure
-        if (sim.rockX <= ROCK_COLLISION_X) {
-          sim.phase = 'BUMPED';
-          sim.bumpTimer = 0;
+        if (sim.fallProgress >= 1) {
+          sim.fallProgress = 1;
+          sim.phase = 'MISSED';
+          sim.missTimer = 0;
           guitarSynth.playRockBump();
 
-          const nextHearts = Math.max(0, heartsRef.current - 1);
-          heartsRef.current = nextHearts;
-          setHearts(nextHearts);
+          const tgt = currentTargetRef.current;
+          if (tgt) {
+            const dropCol = tgt.notes[0].stringNumber;
+            const dropFret = tgt.notes[0].fret;
+            const activeDir: ActiveFallDirection =
+              tgt.fallDir ?? resolveFallDirection(kidConfigRef.current.fallDirection);
+            const isHorizontal = activeDir === 'up-to-down';
+            setStackedStones((prev) => {
+              const colMatch = (st: StackedStone) =>
+                isHorizontal ? st.fret === dropFret : st.stringNumber === dropCol;
+              const colStones = prev.filter(colMatch);
+              const cap = isRelaxed ? 2 : 3;
+              const base =
+                colStones.length >= cap
+                  ? prev
+                      .filter((st) => st.id !== colStones[0].id)
+                      .map((st) =>
+                        colMatch(st)
+                          ? { ...st, rowFromBottom: Math.max(0, st.rowFromBottom - 1) }
+                          : st
+                      )
+                  : prev;
+              const nextColCount = base.filter(colMatch).length;
+              return [
+                ...base,
+                {
+                  id: `stone-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                  stringNumber: dropCol,
+                  fret: dropFret,
+                  rowFromBottom: Math.min(2, nextColCount),
+                },
+              ];
+            });
+            setStatusLine({
+              kind: 'miss',
+              text: isRelaxed
+                ? tgt.isChord
+                  ? `No worries! Strum all ${tgt.notes.length} glowing strings together on the next chord.`
+                  : `No worries! That block was on String ${tgt.notes[0].stringNumber}${
+                      tgt.notes[0].fret === 0 ? ' (Open)' : ` · Fret ${tgt.notes[0].fret}`
+                    }. Try the next one!`
+                : tgt.isChord
+                ? `Missed that ${tgt.notes.length}-string chord shape!`
+                : `Missed! That block landed on String ${tgt.notes[0].stringNumber}${
+                    tgt.notes[0].fret === 0 ? ' (Open)' : ` · Fret ${tgt.notes[0].fret}`
+                  }.`,
+            });
+          }
 
-          const nextBumps = bumpsCountRef.current + 1;
-          bumpsCountRef.current = nextBumps;
-          setBumpsCount(nextBumps);
+          if (!isRelaxed) {
+            const nextHearts = Math.max(0, heartsRef.current - 1);
+            heartsRef.current = nextHearts;
+            setHearts(nextHearts);
+          }
+
+          const nextMisses = missesCountRef.current + 1;
+          missesCountRef.current = nextMisses;
+          setMissesCount(nextMisses);
 
           streakRef.current = 0;
           setStreak(0);
-
-          const ch = currentChallengeRef.current;
-          setFeedbackBanner({
-            kind: 'miss',
-            message: ch
-              ? `Bumped the rock! Target was ${ch.noteShort} (${ch.stringLabel}${ch.fret === 0 ? ', Open' : `, Fret ${ch.fret}`}).`
-              : 'Bumped the rock! Get ready for the next one!',
-          });
         }
 
-        setRunner({
+        setDropState({
           phase: sim.phase,
-          heroY: Math.abs(Math.sin(sim.runCycle)) * 4,
-          heroTiltDeg: Math.sin(sim.runCycle) * 3,
-          heroBackOffset: 0,
-          runCycle: sim.runCycle,
-          rockX: sim.rockX,
-          rockYOffset: 0,
-          rockAngle: sim.rockAngle,
-          groundScroll: sim.groundScroll,
-          jumpProgress: 0,
-          bumpProgress: 0,
+          fallProgress: sim.fallProgress,
+          hitProgress: 0,
+          missProgress: 0,
+          pulsePhase: sim.pulsePhase,
+          particles: [],
         });
-      } else if (sim.phase === 'JUMPING') {
-        sim.jumpTimer += dt;
-        const t = Math.min(1, sim.jumpTimer / JUMP_DURATION_SEC);
-        // Parabolic jump arc cleanly above the rock
-        const heroY = JUMP_PEAK_HEIGHT * 4 * t * (1 - t);
-        const heroTiltDeg = -14 * Math.sin(t * Math.PI);
+      } else if (sim.phase === 'HIT_BURST') {
+        sim.hitTimer += dt;
+        const t = Math.min(1, sim.hitTimer / HIT_BURST_SEC);
 
-        // Smoothly sweep the rock directly underneath the hero at apex (t = 0.5)
-        // so whether the player answered early or right before impact, the hero clears right over it!
-        const targetExitX = Math.min(HERO_X - 135, sim.jumpStartRockX - 360);
-        const prevRockX = sim.rockX;
-        const easedT = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-        sim.rockX = sim.jumpStartRockX + (targetExitX - sim.jumpStartRockX) * easedT;
-        const dx = prevRockX - sim.rockX;
-        sim.rockAngle -= (dx / ROCK_R) * (180 / Math.PI);
-        sim.groundScroll = (sim.groundScroll + Math.max(90, dx / dt) * dt) % 120;
+        sim.particles = sim.particles.map((p) => ({
+          ...p,
+          x: p.x + p.vx * dt,
+          y: p.y + p.vy * dt,
+          vy: p.vy + 290 * dt,
+          life: Math.max(0, 1 - t),
+        }));
 
-        setRunner({
-          phase: 'JUMPING',
-          heroY,
-          heroTiltDeg,
-          heroBackOffset: 0,
-          runCycle: sim.runCycle,
-          rockX: sim.rockX,
-          rockYOffset: 0,
-          rockAngle: sim.rockAngle,
-          groundScroll: sim.groundScroll,
-          jumpProgress: t,
-          bumpProgress: 0,
+        setDropState({
+          phase: 'HIT_BURST',
+          fallProgress: sim.fallProgress,
+          hitProgress: t,
+          missProgress: 0,
+          pulsePhase: sim.pulsePhase,
+          particles: sim.particles,
         });
 
         if (t >= 1) {
+          setLastHitPopup(null);
           const nextCleared = clearedCountRef.current + 1;
           clearedCountRef.current = nextCleared;
           setClearedCount(nextCleared);
 
-          if (nextCleared >= stageDef.roundLength) {
-            completeStageVictory(bumpsCountRef.current, streakRef.current);
+          if (stageDef.roundLength > 0 && nextCleared >= stageDef.roundLength) {
+            completeStageVictory(missesCountRef.current, streakRef.current);
             return;
           }
 
-          const prevCh = currentChallengeRef.current;
-          const prevKey = prevCh ? `${prevCh.stringNumber}-${prevCh.fret}` : undefined;
-          const nextCh = spawnRockForChallenge(lvl, stg, prevKey, false);
-          setFeedbackBanner({
-            kind: 'ready',
-            message: `Cleared! Next rock: play ${nextCh.noteShort} (${nextCh.solfege}) on ${nextCh.stringLabel}!`,
-          });
+          spawnNextBlock(stageDef, nextTargetRef.current, false);
         }
-      } else if (sim.phase === 'BUMPED') {
-        sim.bumpTimer += dt;
-        const t = Math.min(1, sim.bumpTimer / BUMP_RECOVERY_SEC);
-        // Hero stumbles backward slightly and rock bounces past
-        const heroBackOffset = -22 * Math.sin(t * Math.PI);
-        const heroY = 18 * Math.sin(t * Math.PI);
-        const heroTiltDeg = -22 * Math.sin(t * Math.PI);
-        sim.rockX -= 130 * dt;
-        sim.rockAngle -= ((130 * dt) / ROCK_R) * (180 / Math.PI);
-        const rockYOffset = Math.abs(Math.sin(t * Math.PI * 2.2)) * 20 * (1 - t);
+      } else if (sim.phase === 'MISSED') {
+        sim.missTimer += dt;
+        const t = Math.min(1, sim.missTimer / MISS_SEC);
 
-        setRunner({
-          phase: 'BUMPED',
-          heroY,
-          heroTiltDeg,
-          heroBackOffset,
-          runCycle: sim.runCycle,
-          rockX: sim.rockX,
-          rockYOffset,
-          rockAngle: sim.rockAngle,
-          groundScroll: sim.groundScroll,
-          jumpProgress: 0,
-          bumpProgress: t,
+        setDropState({
+          phase: 'MISSED',
+          fallProgress: 1,
+          hitProgress: 0,
+          missProgress: t,
+          pulsePhase: sim.pulsePhase,
+          particles: [],
         });
 
         if (t >= 1) {
-          if (heartsRef.current <= 0) {
+          if (!isRelaxed && heartsRef.current <= 0) {
             setScreen('GAME_OVER');
             screenRef.current = 'GAME_OVER';
             return;
           }
-          const prevCh = currentChallengeRef.current;
-          const prevKey = prevCh ? `${prevCh.stringNumber}-${prevCh.fret}` : undefined;
-          const nextCh = spawnRockForChallenge(lvl, stg, prevKey, false);
-          setFeedbackBanner({
-            kind: 'ready',
-            message: `Watch out! Play ${nextCh.noteShort} (${nextCh.solfege}) before this rock reaches you!`,
-          });
+          spawnNextBlock(stageDef, nextTargetRef.current, false);
         }
       }
 
@@ -902,101 +1745,194 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [screen, completeStageVictory, spawnRockForChallenge]);
+  }, [screen, completeStageVictory, spawnNextBlock, getActiveDefFromRefs]);
 
-  // Handle note attempt (real guitar mic or optional tap fallback)
-  const handlePlayerAttempt = useCallback(
+  // Handle single-note mic OR direct fretboard tap input
+  const handleFretInput = useCallback(
     (
       soundingMidi: number,
       stringNumber: 1 | 2 | 3 | 4 | 5 | 6,
       fret: number,
       fromMic = false
     ) => {
-      const ch = currentChallengeRef.current;
-      if (screenRef.current !== 'PLAYING' || !ch) return;
+      const tgt = currentTargetRef.current;
+      if (screenRef.current !== 'PLAYING' || !tgt) return;
 
-      // Always allow auditioning how a string/fret sounds when tapped on the guide neck
+      const tapAllowed = allowTapHitRef.current || kidConfigRef.current.allowTapAlways;
       if (!fromMic) {
-        guitarSynth.playMidi(soundingMidi, 1.05, 0.25);
-        // When real guitar mic is running (and tap fallback isn't forced), tapping the diagram
-        // acts as a helpful audio preview rather than cheating the real-guitar jump!
-        if (micActiveRef.current && !allowTapPracticeRef.current) {
-          setFeedbackBanner({
-            kind: 'hearing',
-            message: `Previewed ${midiToNoteLabel(soundingMidi).replace(/\d+$/, '').replace('#', '♯')} — now pluck it on your real guitar to jump!`,
-            pressedPos: { stringNumber, fret },
+        guitarSynth.playMidi(soundingMidi, 0.85, 0.24);
+        if (micActiveRef.current && !tapAllowed) {
+          setStatusLine({
+            kind: 'ready',
+            text: `Previewed String ${stringNumber}${
+              fret === 0 ? ' Open' : ` · Fret ${fret}`
+            } — play on your real guitar (or enable tap-to-hit)!`,
           });
           return;
         }
       }
 
-      if (simRef.current.phase !== 'APPROACHING') return;
+      if (simRef.current.phase !== 'FALLING') return;
 
+      // CHORD MODE: taps latch each dot; real mic chords are evaluated by the polyphonic FFT stream!
+      if (tgt.isChord) {
+        if (fromMic) return; // handled by spectrum chord detector
+
+        const matchNote = tgt.notes.find(
+          (n) => n.stringNumber === stringNumber && n.fret === fret
+        );
+        if (matchNote) {
+          const key = `${stringNumber}-${fret}`;
+          const prevLatched = tapLatchedKeysRef.current;
+          const nextLatched = prevLatched.includes(key) ? prevLatched : [...prevLatched, key];
+          tapLatchedKeysRef.current = nextLatched;
+          setTapLatchedKeys(nextLatched);
+
+          if (nextLatched.length >= tgt.notes.length) {
+            triggerHit();
+          } else {
+            setStatusLine({
+              kind: 'ready',
+              text: `${nextLatched.length} of ${tgt.notes.length} chord dots tapped — tap the rest!`,
+            });
+          }
+          return;
+        }
+
+        const now = performance.now();
+        guitarSynth.playGentleMiss();
+        setWrongFlash({ stringNumber, fret, until: now + 560 });
+        setStatusLine({
+          kind: 'wrong',
+          text: 'That spot is not in the falling chord shape — aim for the glowing dots!',
+        });
+        return;
+      }
+
+      // SINGLE-NOTE MODE
+      const note = tgt.notes[0];
+      const def = getActiveDefFromRefs();
       let isMatch = false;
       if (fromMic) {
-        // Exact sounding MIDI match (plus optional 2nd-harmonic E3 grace for Low E2 on Level 1 open strings)
-        const isLevel1LowEHarmonic =
-          activeLevelRef.current === 1 && ch.stringNumber === 6 && soundingMidi === 52;
-        isMatch = soundingMidi === ch.soundingMidi || isLevel1LowEHarmonic;
-      } else if (activeLevelRef.current === 1) {
-        isMatch = stringNumber === ch.stringNumber;
+        const lowEHarmonic = note.fret === 0 && note.stringNumber === 6 && soundingMidi === 52;
+        isMatch = soundingMidi === note.soundingMidi || lowEHarmonic;
+      } else if (def.frets.length === 1 && def.frets[0] === 0) {
+        isMatch = stringNumber === note.stringNumber;
       } else {
-        isMatch = stringNumber === ch.stringNumber && fret === ch.fret;
+        isMatch = stringNumber === note.stringNumber && fret === note.fret;
       }
 
       if (isMatch) {
-        triggerJump({ stringNumber, fret });
+        triggerHit();
       } else {
         const now = performance.now();
-        if (!fromMic || now - wrongNoteReportAtRef.current > 700) {
-          wrongNoteReportAtRef.current = now;
-          if (!fromMic) {
-            guitarSynth.playGentleMiss();
+        if (!fromMic || now - wrongFlashAtRef.current > 480) {
+          wrongFlashAtRef.current = now;
+          if (!fromMic) guitarSynth.playGentleMiss();
+
+          const wrongPos = fromMic
+            ? findBestPosForMidiOnStage(soundingMidi, def)
+            : { stringNumber, fret };
+
+          if (wrongPos) {
+            setWrongFlash({
+              stringNumber: wrongPos.stringNumber,
+              fret: wrongPos.fret,
+              until: now + 620,
+            });
+            setStatusLine({
+              kind: 'wrong',
+              text: `Wrong spot (String ${wrongPos.stringNumber}${
+                wrongPos.fret === 0 ? ' Open' : ` · Fret ${wrongPos.fret}`
+              }) — aim for the glowing target!`,
+            });
+          } else {
+            setStatusLine({
+              kind: 'wrong',
+              text: 'Not that pitch — aim for the glowing string and fret!',
+            });
           }
-          const playedNote = midiToNoteLabel(soundingMidi).replace(/\d+$/, '').replace('#', '♯');
-          setFeedbackBanner({
-            kind: 'hearing',
-            message: fromMic
-              ? `Heard ${playedNote} — keep trying! Play ${ch.noteShort} on ${ch.stringLabel} before the rock hits!`
-              : `That spot is ${playedNote}. Find ${ch.noteShort} on ${ch.stringLabel}!`,
-            pressedPos: fromMic ? undefined : { stringNumber, fret },
-          });
         }
       }
     },
-    [triggerJump]
+    [triggerHit, getActiveDefFromRefs]
   );
 
-  // Subscribe to real guitar microphone readings during PLAYING
+  // Subscribe to real guitar mic pitch (single notes) & FFT spectrum (chords) while PLAYING
   useEffect(() => {
     if (screen !== 'PLAYING') {
       onRegisterMicHandler(null);
+      onRegisterSpectrumHandler(null);
       return;
     }
 
     onRegisterMicHandler((reading: PitchReading) => {
-      const ch = currentChallengeRef.current;
-      if (!ch || simRef.current.phase !== 'APPROACHING') return;
+      const tgt = currentTargetRef.current;
+      if (!tgt || tgt.isChord || simRef.current.phase !== 'FALLING') return;
       const now = performance.now();
       if (now < micCooldownUntilRef.current) return;
 
-      // Require brief steady pitch (~75ms) to filter out string-pick transients
       if (!micHoldRef.current || micHoldRef.current.midi !== reading.midi) {
         micHoldRef.current = { midi: reading.midi, startedAt: now };
         return;
       }
-      if (now - micHoldRef.current.startedAt < 75) return;
+      if (now - micHoldRef.current.startedAt < 70) return;
 
-      handlePlayerAttempt(reading.midi, ch.stringNumber, ch.fret, true);
+      handleFretInput(reading.midi, tgt.notes[0].stringNumber, tgt.notes[0].fret, true);
     });
 
-    return () => onRegisterMicHandler(null);
-  }, [screen, onRegisterMicHandler, handlePlayerAttempt]);
+    onRegisterSpectrumHandler((frame: SpectrumFrame) => {
+      const tgt = currentTargetRef.current;
+      if (!tgt || !tgt.isChord || simRef.current.phase !== 'FALLING') return;
+      const now = frame.timestamp;
+      if (now < micCooldownUntilRef.current) return;
 
-  const fretCenterX = (fret: number) => {
-    if (fret === 0) return NUT_X - 38;
-    return NUT_X + (fret - 0.5) * FRET_WIDTH;
-  };
+      const targetMidis = Array.from(new Set(tgt.notes.map((n) => n.soundingMidi)));
+      const res = evaluateChordSpectrum(frame, targetMidis, 0.015);
+
+      // Update per-note recency window (260ms grace so rolled acoustic strums register together!)
+      const graceMs = 260;
+      const seen = chordNoteLastSeenRef.current;
+      if (res.isLoudEnough) {
+        for (const m of res.matchedMidis) {
+          seen[m] = now;
+        }
+      }
+
+      const activeMatched = targetMidis.filter(
+        (m) => seen[m] !== undefined && now - seen[m] <= graceMs
+      );
+
+      // Throttle visual meter updates (~18fps)
+      if (now - lastChordUiUpdateRef.current > 55) {
+        lastChordUiUpdateRef.current = now;
+        setChordMatchedMidis(activeMatched);
+        setChordStrengthByMidi(res.strengthByMidi);
+      }
+
+      if (activeMatched.length === targetMidis.length) {
+        if (chordHoldStartedRef.current === null) {
+          chordHoldStartedRef.current = now;
+        } else if (now - chordHoldStartedRef.current >= 85) {
+          triggerHit();
+        }
+      } else {
+        chordHoldStartedRef.current = null;
+      }
+    });
+
+    return () => {
+      onRegisterMicHandler(null);
+      onRegisterSpectrumHandler(null);
+    };
+  }, [screen, onRegisterMicHandler, onRegisterSpectrumHandler, handleFretInput, triggerHit]);
+
+  useEffect(() => {
+    if (!wrongFlash) return;
+    const ms = Math.max(0, wrongFlash.until - performance.now());
+    const id = window.setTimeout(() => setWrongFlash(null), ms);
+    return () => window.clearTimeout(id);
+  }, [wrongFlash]);
 
   const handleToggleMicInGame = useCallback(async () => {
     if (micActive) {
@@ -1006,45 +1942,127 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       const ok = await onStartMic();
       setAwaitingMic(false);
       if (ok && simRef.current.phase === 'WAITING_MIC') {
-        simRef.current.phase = 'APPROACHING';
-        setAllowTapPractice(false);
+        simRef.current.phase = 'FALLING';
+        setAllowTapHit(false);
       }
     }
   }, [micActive, onStartMic, onStopMic]);
 
+  const exitFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isFullscreen) {
+      exitFullscreen();
+    } else {
+      setIsFullscreen(true);
+      const el = boardContainerRef.current;
+      if (el && typeof el.requestFullscreen === 'function') {
+        el.requestFullscreen().catch(() => {
+          // Iframe/WebView may block native fullscreen; fixed viewport overlay stays active.
+        });
+      }
+    }
+  }, [isFullscreen, exitFullscreen]);
+
+  useEffect(() => {
+    let wasNativeFullscreen = Boolean(document.fullscreenElement);
+    const onFullscreenChange = () => {
+      const nowNative = Boolean(document.fullscreenElement);
+      if (wasNativeFullscreen && !nowNative) {
+        setIsFullscreen(false);
+      }
+      wasNativeFullscreen = nowNative;
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isFullscreen && screen !== 'PLAYING' && screen !== 'PAUSED') {
+      exitFullscreen();
+    }
+  }, [isFullscreen, screen, exitFullscreen]);
+
   // ---------------------------------------------------------------------------
-  // SCREEN 1: TITLE_MENU (Level & Stage Picker)
+  // SCREEN 1: TITLE_MENU (Focused Setup: Fall Direction + Optional Chord Shapes)
   // ---------------------------------------------------------------------------
   if (screen === 'TITLE_MENU') {
-    const maxPossibleStars =
-      (LEVEL_STAGES[1].length + LEVEL_STAGES[2].length + LEVEL_STAGES[3].length) * 3;
+    const selectedCount = kidConfig.selectedChordShapeIds.length;
+    const selectedSet = new Set(kidConfig.selectedChordShapeIds);
+
+    const toggleChordShape = (shapeId: string) => {
+      setKidConfig((prev) => {
+        const exists = prev.selectedChordShapeIds.includes(shapeId);
+        const nextIds = exists
+          ? prev.selectedChordShapeIds.filter((id) => id !== shapeId)
+          : [...prev.selectedChordShapeIds, shapeId];
+        return { ...prev, selectedChordShapeIds: nextIds };
+      });
+    };
+
+    const setChordGroupSelection = (mode: 'none' | 'all' | 2 | 3 | 'full') => {
+      if (mode === 'none') {
+        setKidConfig((p) => ({ ...p, selectedChordShapeIds: [] }));
+        return;
+      }
+      if (mode === 'all') {
+        setKidConfig((p) => ({ ...p, selectedChordShapeIds: CHORD_SHAPES.map((s) => s.id) }));
+        return;
+      }
+      const groupIds = CHORD_SHAPES.filter((s) => s.sizeGroup === mode).map((s) => s.id);
+      setKidConfig((p) => {
+        const allInGroupSelected = groupIds.every((id) => p.selectedChordShapeIds.includes(id));
+        const nextIds = allInGroupSelected
+          ? p.selectedChordShapeIds.filter((id) => !groupIds.includes(id))
+          : Array.from(new Set([...p.selectedChordShapeIds, ...groupIds]));
+        return { ...p, selectedChordShapeIds: nextIds };
+      });
+    };
+
+    const chordGroups: Array<{ title: string; sizeGroup: 2 | 3 | 'full' }> = [
+      { title: '2-String Shapes', sizeGroup: 2 },
+      { title: '3-String Shapes', sizeGroup: 3 },
+      { title: '4–6 String Shapes', sizeGroup: 'full' },
+    ];
+
+    const directionLabel =
+      FALL_DIRECTION_OPTIONS.find((o) => o.value === kidConfig.fallDirection)?.shortLabel ??
+      'Up → Down';
 
     return (
-      <section className="space-y-6" aria-label="Guitar Jump Adventure">
-        {/* Hero / Intro */}
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 sm:p-7 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-2 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                <span className="font-semibold text-[#0F6B4E]">Real Guitar Runner</span>
-                <span aria-hidden="true">·</span>
-                <span>Microphone Pitch Adventure</span>
-              </div>
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] [text-wrap:balance]">
-                Guitar Rock Jumper
+      <section className="space-y-5" aria-label="Fretboard Drop Game">
+        {/* Compact Header */}
+        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-xl">
+              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917]">
+                Fretboard Drop
               </h1>
-              <p className="text-sm sm:text-base text-[#57534E] leading-relaxed">
-                Grab your real guitar! A rock rolls toward your guitarist—play the note shown on the rock before it reaches you so your character leaps right over it!
+              <p className="text-sm text-[#57534E]">
+                Pick a falling direction and which chord shapes to include (if any), then play with your guitar mic.
               </p>
             </div>
 
-            {/* Clean tabular score summary */}
-            <div className="flex flex-wrap items-center gap-6 pt-2 md:pt-0 text-sm">
+            <div className="flex flex-wrap items-center gap-5 text-sm shrink-0">
               <div>
-                <div className="text-xs text-[#78716C]">Stars earned</div>
+                <div className="text-xs text-[#78716C]">Stars</div>
                 <div className="font-serif text-2xl font-semibold text-[#1C1917] tabular-nums flex items-center gap-1.5">
                   <Star className="w-5 h-5 fill-[#D97706] text-[#D97706]" />
-                  {saveData.totalStars} / {maxPossibleStars}
+                  {saveData.totalStars}
                 </div>
               </div>
               <div>
@@ -1054,155 +2072,175 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                   {saveData.bestStreak}
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div className="mt-5 pt-4 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-              <Mic className="w-4 h-4 text-[#0F6B4E]" />
-              <span>
-                Your browser will turn on the microphone automatically when you press Play so you can use a real acoustic or classical guitar.
-              </span>
-            </div>
-            <div className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0">
               <button
                 type="button"
-                onClick={() => setSpeedScale('gentle')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  speedScale === 'gentle'
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
-                }`}
+                onClick={startCustomRound}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Gentle Rock Speed
-              </button>
-              <button
-                type="button"
-                onClick={() => setSpeedScale('normal')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  speedScale === 'normal'
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
-                }`}
-              >
-                Fast Rock Speed
+                <Play className="w-4 h-4 fill-current" />
+                Play
               </button>
             </div>
           </div>
         </div>
 
-        {/* 3 Progressive Levels Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-          {([1, 2, 3] as GameLevelId[]).map((lvlId) => {
-            const meta = LEVEL_META[lvlId];
-            const stages = LEVEL_STAGES[lvlId];
-            const prog = saveData.levels[lvlId];
-            const earnedInLevel = Object.values(prog.bestStarsByStage).reduce(
-              (a, b) => a + b,
-              0
-            );
+        {/* Focused Setup Card: Fall Direction + Chord Shapes */}
+        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-6">
+          {/* 1. Fall direction */}
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-2 text-[#1C1917]">
+              <ArrowRightLeft className="w-4 h-4 text-[#0F6B4E]" />
+              <h2 className="font-serif text-lg font-semibold">Falling direction</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {FALL_DIRECTION_OPTIONS.map((opt) => {
+                const active = kidConfig.fallDirection === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setKidConfig((p) => ({ ...p, fallDirection: opt.value }))}
+                    aria-pressed={active}
+                    className={`flex flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[#0F6B4E] bg-[#F3FAF7] text-[#1C1917]'
+                        : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#57534E] hover:border-[#0F6B4E]/60 hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <span className="text-sm font-semibold">{opt.label}</span>
+                    <span className="text-[11px] text-[#78716C]">{opt.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            return (
-              <div
-                key={lvlId}
-                className="bg-white border border-[#E5E2DC] rounded-2xl p-5 flex flex-col justify-between gap-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)]"
-              >
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-[#57534E]">
-                      <span className="font-medium text-[#0F6B4E]">{meta.badge}</span>
-                      <span className="font-mono tabular-nums">
-                        {earnedInLevel}/{stages.length * 3} ★
-                      </span>
-                    </div>
-                    <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
-                      {meta.name}
-                    </h2>
-                    <p className="text-sm font-medium text-[#44403C]">{meta.subtitle}</p>
-                    <p className="text-xs text-[#78716C] leading-relaxed">{meta.goalSummary}</p>
-                  </div>
+          {/* 2. Chord shapes picker */}
+          <div className="pt-5 border-t border-[#EFECE6] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
+                  Chord shapes
+                </h2>
+                <p className="text-xs text-[#57534E]">
+                  {selectedCount === 0
+                    ? 'None selected — game plays single notes only.'
+                    : `${selectedCount} chord shape${selectedCount === 1 ? '' : 's'} included in the game.`}
+                </p>
+              </div>
 
-                  {/* Stage progression list */}
-                  <div className="space-y-1.5 pt-2 border-t border-[#EFECE6]">
-                    <div className="text-xs font-medium text-[#78716C] mb-2">
-                      Choose a stage
-                    </div>
-                    {stages.map((st) => {
-                      const unlocked = st.stage <= prog.unlockedStage;
-                      const stars = prog.bestStarsByStage[st.stage] ?? 0;
-                      return (
-                        <button
-                          key={st.stage}
-                          type="button"
-                          disabled={!unlocked}
-                          onClick={() => startStageRound(lvlId, st.stage)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors min-h-[44px] ${
-                            unlocked
-                              ? 'border-[#E5E2DC] bg-[#FBFAF7] hover:border-[#0F6B4E] hover:bg-[#F3FAF7] cursor-pointer'
-                              : 'border-[#EFECE6] bg-[#F8F7F4] opacity-55 cursor-not-allowed'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
-                              {!unlocked && <Lock className="w-3 h-3 text-[#78716C] shrink-0" />}
-                              <span>
-                                Stage {st.stage}: {st.title}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[#78716C] truncate">
-                              {st.description}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {[1, 2, 3].map((n) => (
-                              <Star
-                                key={n}
-                                className={`w-3.5 h-3.5 ${
-                                  n <= stars
-                                    ? 'fill-[#D97706] text-[#D97706]'
-                                    : 'text-[#D6D3CD]'
-                                }`}
-                              />
-                            ))}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: 'None', action: 'none' as const },
+                  { label: '2-Str', action: 2 as const },
+                  { label: '3-Str', action: 3 as const },
+                  { label: '4–6', action: 'full' as const },
+                  { label: 'All', action: 'all' as const },
+                ].map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    onClick={() => setChordGroupSelection(btn.action)}
+                    className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#E5E2DC] bg-[#F8F7F4] text-[#44403C] hover:border-[#6D28D9] hover:text-[#6D28D9] transition-colors cursor-pointer"
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
+            {selectedCount > 0 && (
+              <div className="inline-flex p-0.5 rounded-lg bg-[#ECEAE4] gap-0.5">
                 <button
                   type="button"
-                  onClick={() => startStageRound(lvlId, prog.unlockedStage)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() =>
+                    setKidConfig((p) => ({ ...p, includeSingleNotesWithChords: true }))
+                  }
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    kidConfig.includeSingleNotesWithChords
+                      ? 'bg-white text-[#1C1917] shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
                 >
-                  <Play className="w-4 h-4 fill-current" />
-                  Play Stage {prog.unlockedStage}
+                  Mix with single notes
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKidConfig((p) => ({ ...p, includeSingleNotesWithChords: false }))
+                  }
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    !kidConfig.includeSingleNotesWithChords
+                      ? 'bg-white text-[#1C1917] shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  Chords only
                 </button>
               </div>
-            );
-          })}
-        </div>
+            )}
 
-        <div className="flex justify-start">
-          <button
-            type="button"
-            onClick={onBackToPractice}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Practice
-          </button>
+            <div className="space-y-4">
+              {chordGroups.map((group) => {
+                const shapes = CHORD_SHAPES.filter((s) => s.sizeGroup === group.sizeGroup);
+                return (
+                  <div key={group.sizeGroup} className="space-y-2">
+                    <div className="text-xs font-semibold text-[#57534E]">{group.title}</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
+                      {shapes.map((shape) => (
+                        <ChordShapeMiniCard
+                          key={shape.id}
+                          shape={shape}
+                          selected={selectedSet.has(shape.id)}
+                          onToggle={toggleChordShape}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Start Action */}
+          <div className="pt-4 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[#57534E]">
+              <span className="font-semibold text-[#1C1917]">{directionLabel}</span> ·{' '}
+              {selectedCount === 0
+                ? 'Single notes only'
+                : kidConfig.includeSingleNotesWithChords
+                ? `Notes + ${selectedCount} chord shape${selectedCount === 1 ? '' : 's'}`
+                : `${selectedCount} chord shape${selectedCount === 1 ? '' : 's'} only`}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onBackToPractice}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Practice
+              </button>
+              <button
+                type="button"
+                onClick={startCustomRound}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                Start Game
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // SCREEN 2: ROUND_SUMMARY (Victory / Next Stage)
+  // SCREEN 2: ROUND_SUMMARY
   // ---------------------------------------------------------------------------
   if (screen === 'ROUND_SUMMARY') {
-    const hasNextStage = activeStageNum < stageList.length;
+    const hasNextStage = !isCustomMode && activeStageNum < stageList.length;
 
     return (
       <section className="max-w-xl mx-auto py-4" aria-label="Round Summary">
@@ -1212,10 +2250,12 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               <Award className="w-8 h-8" />
             </div>
             <p className="text-xs font-semibold text-[#0F6B4E]">
-              {LEVEL_META[activeLevel].name} · Stage {activeStageNum} Complete
+              {isCustomMode
+                ? `Custom Board · ${activeStageDef.description}`
+                : `${LEVEL_META[activeLevel].name} · Stage ${activeStageNum} Complete`}
             </p>
             <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">
-              Awesome Jumping!
+              Fretboard Cleared!
             </h2>
           </div>
 
@@ -1232,24 +2272,23 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             ))}
           </div>
 
-          {justUnlockedStage && (
-            <div className="rounded-xl border border-[#B7DFCF] bg-[#F3FAF7] px-4 py-3 text-sm text-[#0F6B4E] font-medium">
-              Stage {justUnlockedStage} unlocked: {stageList[justUnlockedStage - 1]?.title} (
-              {stageList[justUnlockedStage - 1]?.description})!
-            </div>
-          )}
-
-          <div className="grid grid-cols-3 gap-4 py-3 border-y border-[#EFECE6] text-center">
+          <div className="grid grid-cols-4 gap-3 py-3 border-y border-[#EFECE6] text-center">
             <div>
-              <div className="text-xs text-[#78716C]">Rocks jumped</div>
+              <div className="text-xs text-[#78716C]">Score</div>
+              <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
+                {score}
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-[#78716C]">Hits</div>
               <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
                 {clearedCount}/{activeStageDef.roundLength}
               </div>
             </div>
             <div>
-              <div className="text-xs text-[#78716C]">Rock bumps</div>
+              <div className="text-xs text-[#78716C]">Misses</div>
               <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
-                {bumpsCount}
+                {missesCount}
               </div>
             </div>
             <div>
@@ -1273,8 +2312,14 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             )}
             <button
               type="button"
-              onClick={() => startStageRound(activeLevel, activeStageNum)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3CD] bg-white text-sm font-semibold text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() =>
+                isCustomMode ? startCustomRound() : startStageRound(activeLevel, activeStageNum)
+              }
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isCustomMode
+                  ? 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+                  : 'border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+              }`}
             >
               <RotateCcw className="w-4 h-4" />
               Play Again
@@ -1284,7 +2329,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               onClick={() => setScreen('TITLE_MENU')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3CD] bg-white text-sm font-medium text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              All Levels
+              Back to Setup
             </button>
           </div>
         </div>
@@ -1293,9 +2338,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
   }
 
   // ---------------------------------------------------------------------------
-  // SCREEN 3: GAME_OVER (Bumped 3 Rocks)
+  // SCREEN 3: GAME_OVER
   // ---------------------------------------------------------------------------
   if (screen === 'GAME_OVER') {
+    const isEndless = activeStageDef.roundLength === 0;
     return (
       <section className="max-w-xl mx-auto py-4" aria-label="Game Over">
         <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
@@ -1304,31 +2350,37 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               <XCircle className="w-8 h-8" />
             </div>
             <p className="text-xs font-semibold text-[#B91C1C]">
-              {LEVEL_META[activeLevel].name} · Stage {activeStageNum}
+              {isCustomMode
+                ? `Custom Board · ${activeStageDef.description}`
+                : `${LEVEL_META[activeLevel].name} · Stage ${activeStageNum}`}
             </p>
             <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">
-              Watch Out for Those Rocks!
+              Blocks Stacked Up!
             </h2>
             <p className="text-sm text-[#57534E]">
-              You jumped over {clearedCount} of {activeStageDef.roundLength} rocks. Take a breath and try again!
+              {isEndless
+                ? `You shattered ${clearedCount} blocks · Score ${score}.`
+                : `You shattered ${clearedCount} of ${activeStageDef.roundLength} blocks · Score ${score}.`}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               type="button"
-              onClick={() => startStageRound(activeLevel, activeStageNum)}
+              onClick={() =>
+                isCustomMode ? startCustomRound() : startStageRound(activeLevel, activeStageNum)
+              }
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
-              Try Stage Again
+              Try Again
             </button>
             <button
               type="button"
               onClick={() => setScreen('TITLE_MENU')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3CD] bg-white text-sm font-medium text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              All Levels
+              Back to Setup
             </button>
           </div>
         </div>
@@ -1337,61 +2389,159 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
   }
 
   // ---------------------------------------------------------------------------
-  // SCREEN 4: PLAYING / PAUSED (Rolling Rock Runner + Guitar Guide Neck)
+  // SCREEN 4: PLAYING / PAUSED — DUAL ORIENTATION FRETBOARD
   // ---------------------------------------------------------------------------
-  const targetColor = currentChallenge ? getNoteColorByMidi(currentChallenge.soundingMidi) : '#0F6B4E';
-  const heroDrawX = HERO_X + runner.heroBackOffset;
-  const heroDrawY = GROUND_Y - runner.heroY;
-  const rockDrawX = runner.rockX;
-  const rockDrawY = GROUND_Y - ROCK_R - runner.rockYOffset;
-  const legSwing = runner.phase === 'JUMPING' ? 14 : Math.sin(runner.runCycle) * 11;
-  const dangerRatio = Math.max(
-    0,
-    Math.min(1, 1 - (rockDrawX - ROCK_COLLISION_X) / (ROCK_START_X - ROCK_COLLISION_X))
-  );
+  const isEndlessRound = activeStageDef.roundLength === 0;
+  const maxHeartsDisplay = kidConfig.heartsMode === 'relaxed' ? 0 : kidConfig.heartsMode;
+  const isRelaxedMode = kidConfig.heartsMode === 'relaxed';
+  const progressPct = isEndlessRound
+    ? 100
+    : Math.min(100, Math.round((clearedCount / activeStageDef.roundLength) * 100));
+
+  const fallDirection: ActiveFallDirection =
+    currentTarget?.fallDir ?? resolveFallDirection(kidConfig.fallDirection);
+  const isHorizontalBoard = fallDirection === 'up-to-down';
+  const nextFallDirection: ActiveFallDirection =
+    nextTarget?.fallDir ?? fallDirection;
+
+  const pulse = 0.5 + 0.5 * Math.sin(dropState.pulsePhase);
+  const ringRadius = Math.max(15, 40 - dropState.fallProgress * 25);
+  const dangerLevel = Math.max(0, Math.min(1, (dropState.fallProgress - 0.68) / 0.32));
+
+  const activeNotes = currentTarget?.notes ?? [];
+  const targetStringSet = new Set(activeNotes.map((n) => n.stringNumber));
+  const targetFretSet = new Set(activeNotes.map((n) => n.fret));
+  const shapeDropOffsetY = getShapeDropOffsetY(activeNotes, dropState.fallProgress, fallDirection);
+
+  const fallingBlockW = isHorizontalBoard
+    ? Math.min(88, H_COL_W - 28)
+    : Math.min(82, COL_W - 28);
+  const fallingBlockH = 30;
+
+  // Determine which notes are actively glowing green/detected on mic or tap
+  const detectedChordCount = currentTarget?.isChord
+    ? Math.max(
+        chordMatchedMidis.filter((m) =>
+          activeNotes.some((n) => n.soundingMidi === m)
+        ).length,
+        tapLatchedKeys.length
+      )
+    : 0;
 
   return (
-    <section className="space-y-4" aria-label="Guitar Rock Jumper Active Play">
-      {/* Compact Game HUD */}
-      <div className="bg-white border border-[#E5E2DC] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+    <section
+      ref={boardContainerRef}
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-[#140E0A] text-[#F5EFE6] flex flex-col gap-2 p-2.5 sm:p-3.5 overflow-hidden'
+          : 'space-y-3.5'
+      }
+      aria-label="Fretboard Drop Active Board"
+    >
+      {/* Compact Arcade HUD */}
+      <div
+        className={
+          isFullscreen
+            ? 'bg-[#1E1611] border border-[#3B2B20] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0'
+            : 'bg-white border border-[#E5E2DC] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)]'
+        }
+      >
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => setScreen('TITLE_MENU')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() => {
+              if (isFullscreen) exitFullscreen();
+              setScreen('TITLE_MENU');
+            }}
+            className={
+              isFullscreen
+                ? 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+            }
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             All Levels
           </button>
-          <div className="text-xs sm:text-sm text-[#1C1917] flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{LEVEL_META[activeLevel].name}</span>
-            <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-            <span className="text-[#57534E]">
-              Stage {activeStageDef.stage}/{stageList.length}: {activeStageDef.title}
+          <div
+            className={`text-xs sm:text-sm flex flex-wrap items-center gap-2 ${
+              isFullscreen ? 'text-[#F5EFE6]' : 'text-[#1C1917]'
+            }`}
+          >
+            <span className="font-semibold">
+              {isCustomMode ? 'Custom Board' : LEVEL_META[activeLevel].name}
+            </span>
+            <span aria-hidden="true" className={isFullscreen ? 'text-[#7A685A]' : 'text-[#A8A29E]'}>·</span>
+            <span className={isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'}>
+              {isCustomMode
+                ? activeStageDef.description
+                : `Stage ${activeStageDef.stage}/${stageList.length}`}
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs sm:text-sm">
-          {/* Hearts */}
-          <div className="flex items-center gap-1" aria-label={`${hearts} of ${MAX_HEARTS} hearts`}>
-            {Array.from({ length: MAX_HEARTS }, (_, idx) => (
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 text-xs sm:text-sm">
+          {isRelaxedMode ? (
+            <span
+              className={`text-xs font-semibold inline-flex items-center gap-1 ${
+                isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'
+              }`}
+            >
               <Heart
-                key={idx}
-                className={`w-4 h-4 ${
-                  idx < hearts
-                    ? 'fill-[#B91C1C] text-[#B91C1C]'
-                    : 'text-[#D6D3CD]'
+                className={`w-3.5 h-3.5 ${
+                  isFullscreen
+                    ? 'fill-[#34D399] text-[#34D399]'
+                    : 'fill-[#0F6B4E] text-[#0F6B4E]'
                 }`}
               />
-            ))}
-          </div>
+              Relaxed
+            </span>
+          ) : (
+            <div
+              className="flex items-center gap-1"
+              aria-label={`${hearts} of ${maxHeartsDisplay} hearts`}
+            >
+              {Array.from({ length: maxHeartsDisplay }, (_, idx) => (
+                <Heart
+                  key={idx}
+                  className={`w-4 h-4 ${
+                    idx < hearts
+                      ? 'fill-[#EF4444] text-[#EF4444]'
+                      : isFullscreen
+                      ? 'text-[#4A382B]'
+                      : 'text-[#D6D3CD]'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
 
-          <span className="font-mono tabular-nums text-[#57534E]">
-            Rocks {clearedCount}/{activeStageDef.roundLength}
+          <span
+            className={`font-mono tabular-nums font-semibold ${
+              isFullscreen ? 'text-[#FDE68A]' : 'text-[#1C1917]'
+            }`}
+          >
+            {score} pts
           </span>
 
-          <span className="font-mono tabular-nums font-semibold text-[#C2410C] flex items-center gap-1">
+          <span
+            className={`font-mono tabular-nums inline-flex items-center gap-1 ${
+              isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
+            }`}
+          >
+            {isEndlessRound ? (
+              <>
+                {clearedCount} / <InfinityIcon className="w-3.5 h-3.5" aria-label="Endless" />
+              </>
+            ) : (
+              `${clearedCount}/${activeStageDef.roundLength}`
+            )}
+          </span>
+
+          <span
+            className={`font-mono tabular-nums font-semibold flex items-center gap-1 ${
+              isFullscreen ? 'text-[#FB923C]' : 'text-[#C2410C]'
+            }`}
+          >
             <Flame className="w-4 h-4" />
             {streak}
           </span>
@@ -1399,7 +2549,11 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           <button
             type="button"
             onClick={() => setScreen((s) => (s === 'PAUSED' ? 'PLAYING' : 'PAUSED'))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={
+              isFullscreen
+                ? 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+            }
           >
             {screen === 'PAUSED' ? (
               <>
@@ -1418,414 +2572,1517 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             type="button"
             onClick={handleToggleMicInGame}
             disabled={!micActive && (micPermission === 'denied' || micPermission === 'unsupported')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               micActive
-                ? 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E] hover:bg-[#E3F5ED]'
+                ? isFullscreen
+                  ? 'border-[#10B981]/60 bg-[#064E3B]/60 text-[#6EE7B7] hover:bg-[#065F46]/70'
+                  : 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E] hover:bg-[#E3F5ED]'
+                : isFullscreen
+                ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
                 : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
             }`}
           >
             {micActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
-            {micActive ? 'Real Guitar Mic On' : awaitingMic ? 'Connecting Mic…' : 'Turn On Mic'}
+            {micActive ? 'Mic On' : awaitingMic ? 'Connecting…' : 'Mic'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={isFullscreen ? 'Exit full screen (Esc)' : 'Enter full screen'}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isFullscreen
+                ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE] hover:bg-[#1E3A8A]/65'
+                : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+            }`}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                Exit Full
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                Full Screen
+              </>
+            )}
           </button>
         </div>
       </div>
 
-      {/* Round Progress Bar */}
-      <div className="h-2 w-full rounded-full bg-[#ECEAE4] overflow-hidden">
+      {/* Progress Strip */}
+      <div
+        className={`h-1.5 sm:h-2 w-full rounded-full overflow-hidden shrink-0 ${
+          isFullscreen ? 'bg-[#2B1F18]' : 'bg-[#ECEAE4]'
+        }`}
+      >
         <div
-          className="h-full bg-[#0F6B4E] transition-[width] duration-200"
-          style={{
-            width: `${Math.round((clearedCount / activeStageDef.roundLength) * 100)}%`,
-          }}
+          className={`h-full transition-[width] duration-200 ${
+            isEndlessRound
+              ? isFullscreen
+                ? 'bg-[#10B981]/60'
+                : 'bg-[#0F6B4E]/55'
+              : isFullscreen
+              ? 'bg-[#10B981]'
+              : 'bg-[#0F6B4E]'
+          }`}
+          style={{ width: `${progressPct}%` }}
         />
       </div>
 
-      {/* Mic Error Banner if denied or blocked */}
       {!micActive && (micError || micPermission === 'denied' || micPermission === 'unsupported') && (
-        <MicPermissionBanner
-          micError={micError}
-          micPermission={micPermission}
-          onRetryMic={handleToggleMicInGame}
-          compact
-        />
+        <div className="shrink-0">
+          <MicPermissionBanner
+            micError={micError}
+            micPermission={micPermission}
+            onRetryMic={handleToggleMicInGame}
+            compact
+          />
+        </div>
       )}
 
-      {/* 2D Rolling Rock Runner Stage */}
-      <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-4">
-        {/* Top prompt + controls strip */}
-        {currentChallenge && (
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
+      {/* MAIN FRETBOARD CARD */}
+      <div
+        className={
+          isFullscreen
+            ? 'flex-1 min-h-0 flex flex-col gap-2'
+            : 'bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-3'
+        }
+      >
+        {/* Top prompt strip + Mini next preview */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <NextPieceMiniFretboard
+              target={nextTarget}
+              fallDirection={nextFallDirection}
+              boardRotation={getEffectiveBoardRotation(nextFallDirection, kidConfig.boardRotation)}
+            />
+            <div className="space-y-0.5 min-w-0">
               <div
-                className="w-14 h-14 rounded-2xl flex flex-col items-center justify-center text-white shrink-0 shadow-sm"
-                style={{ backgroundColor: targetColor }}
-              >
-                <span className="font-serif text-xl font-bold leading-none">
-                  {activeLevel === 1
-                    ? `S${currentChallenge.stringNumber}`
-                    : currentChallenge.noteShort}
-                </span>
-                <span className="text-[11px] font-medium opacity-90 mt-1">
-                  {activeLevel === 1 ? currentChallenge.noteShort : currentChallenge.solfege}
-                </span>
-              </div>
-
-              <div className="space-y-0.5">
-                <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] [text-wrap:balance]">
-                  {currentChallenge.promptTitle}
-                </h2>
-                <p className="text-xs sm:text-sm text-[#57534E]">
-                  {currentChallenge.promptSubtitle}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleHearChallenge}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1C1917] text-white text-xs font-semibold hover:bg-[#292524] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Volume2 className="w-4 h-4" />
-                Hear Note
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHint((h) => !h)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  showHint
-                    ? 'border-[#1D4ED8] bg-[#F4F8FF] text-[#1E40AF]'
-                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                className={`text-sm font-semibold flex flex-wrap items-center gap-2 ${
+                  isFullscreen ? 'text-[#F5EFE6]' : 'text-[#1C1917]'
                 }`}
               >
-                <HelpCircle className="w-4 h-4" />
-                {showHint ? 'Hide Hint' : 'Show Hint'}
-              </button>
+                {currentTarget?.isChord ? (
+                  <>
+                    <span className={isFullscreen ? 'text-[#C4B5FD]' : 'text-[#6D28D9]'}>
+                      {currentTarget.shapeLabel}
+                    </span>
+                    <span
+                      className={`text-xs font-mono px-2 py-0.5 rounded-md tabular-nums border ${
+                        isFullscreen
+                          ? 'text-[#6EE7B7] bg-[#064E3B]/55 border-[#10B981]/50'
+                          : 'text-[#0F6B4E] bg-[#F3FAF7] border-[#B7DFCF]'
+                      }`}
+                    >
+                      {detectedChordCount}/{activeNotes.length} ringing
+                    </span>
+                  </>
+                ) : activeStageDef.frets.length === 1 && activeStageDef.frets[0] === 0 ? (
+                  'Pluck the glowing open string'
+                ) : (
+                  'Play the falling block dot on your guitar'
+                )}
+              </div>
+              <div
+                className={`text-xs truncate ${
+                  isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
+                }`}
+              >
+                {statusLine.text}
+              </div>
+              {!isFullscreen && (
+                <div className="text-[11px] text-[#78716C] inline-flex items-center gap-1">
+                  <ArrowDown className="w-3 h-3" />
+                  <span>
+                    {kidConfig.fallDirection === 'both'
+                      ? isHorizontalBoard
+                        ? 'Both mode · This block: Up → Down'
+                        : 'Both mode · This block: Right → Left'
+                      : isHorizontalBoard
+                      ? 'Up → Down (Strings 1 → 6)'
+                      : 'Right → Left (Fret 5 → Open)'}
+                    {kidConfig.boardRotation !== 0 ? ` · Rotated ${kidConfig.boardRotation}°` : ''}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
-        )}
 
-        {/* Animated Runner Canvas (SVG) */}
-        <div className="relative rounded-xl overflow-hidden border border-[#E5E2DC] bg-[#F4EFE6]">
-          <svg
-            viewBox={`0 0 ${ARENA_W} ${ARENA_H}`}
-            className="w-full h-auto block select-none"
-            role="img"
-            aria-label="Guitarist jumping over rolling rock arena"
-          >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setKidConfig((p) => {
+                  const nextDir: FallDirectionOption =
+                    p.fallDirection === 'up-to-down'
+                      ? 'right-to-left'
+                      : p.fallDirection === 'right-to-left'
+                      ? 'both'
+                      : 'up-to-down';
+                  return { ...p, fallDirection: nextDir };
+                })
+              }
+              title="Switch falling block direction"
+              className={
+                isFullscreen
+                  ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] text-xs font-semibold hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] text-xs font-semibold hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+              }
+            >
+              <ArrowDown className={`w-3.5 h-3.5 ${isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'}`} />
+              {kidConfig.fallDirection === 'up-to-down'
+                ? 'Fall: Up → Down'
+                : kidConfig.fallDirection === 'right-to-left'
+                ? 'Fall: Right → Left'
+                : 'Fall: Both'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setKidConfig((p) => ({
+                  ...p,
+                  boardRotation: (((p.boardRotation + 90) % 360) as BoardRotationOption),
+                }))
+              }
+              title="Rotate the board 90° clockwise"
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                kidConfig.boardRotation !== 0
+                  ? isFullscreen
+                    ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE]'
+                    : 'border-[#1D4ED8] bg-[#F4F8FF] text-[#1E40AF]'
+                  : isFullscreen
+                  ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
+                  : 'border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC]'
+              }`}
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              {kidConfig.boardRotation === 0 ? 'Rotate' : `Rotate ${kidConfig.boardRotation}°`}
+            </button>
+            <button
+              type="button"
+              onClick={handleHearTarget}
+              className={
+                isFullscreen
+                  ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F5EFE6] text-[#1C1917] text-xs font-semibold hover:bg-white transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1917] text-white text-xs font-semibold hover:bg-[#292524] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+              }
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              {currentTarget?.isChord ? 'Hear Chord' : 'Hear Sound'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGuidePulse((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                showGuidePulse
+                  ? isFullscreen
+                    ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE]'
+                    : 'border-[#1D4ED8] bg-[#F4F8FF] text-[#1E40AF]'
+                  : isFullscreen
+                  ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
+                  : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              {showGuidePulse ? 'Hide Beam' : 'Guide Beam'}
+            </button>
+            {!micActive && (
+              <button
+                type="button"
+                onClick={() => setAllowTapHit((v) => !v)}
+                className={`text-xs font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0 ${
+                  isFullscreen ? 'text-[#93C5FD]' : 'text-[#1D4ED8]'
+                }`}
+              >
+                {allowTapHit ? 'Tap-to-hit ON' : 'Enable tap-to-hit'}
+              </button>
+            )}
+            {micActive && (
+              <button
+                type="button"
+                onClick={() =>
+                  setKidConfig((p) => ({ ...p, allowTapAlways: !p.allowTapAlways }))
+                }
+                className={`text-xs font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0 ${
+                  isFullscreen ? 'text-[#93C5FD]' : 'text-[#1D4ED8]'
+                }`}
+              >
+                {kidConfig.allowTapAlways ? 'Tap + Mic ON' : 'Allow tap'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* THE FRETBOARD GAME BOARD (Supports both High Fret → Open & High String → Low String + 90° Rotation + Fullscreen) */}
+        <div
+          className={
+            isFullscreen
+              ? 'relative flex-1 min-h-0 flex items-center justify-center rounded-2xl overflow-hidden border border-[#3B2B20] bg-[#1D1510]'
+              : 'relative flex items-center justify-center rounded-2xl overflow-hidden border border-[#2C2018] bg-[#1D1510]'
+          }
+        >
+          {(() => {
+            const boardRotation = getEffectiveBoardRotation(
+              fallDirection,
+              kidConfig.boardRotation
+            );
+            const hSvgRot = getRotatedSvgViewport(H_BOARD_W, H_BOARD_H, boardRotation);
+            const vSvgRot = getRotatedSvgViewport(BOARD_W, BOARD_H, boardRotation);
+            return isHorizontalBoard ? (
+            <svg
+              width={hSvgRot.width}
+              height={hSvgRot.height}
+              viewBox={hSvgRot.viewBox}
+              className={
+                isFullscreen
+                  ? 'w-full h-full max-w-full max-h-full block select-none'
+                  : hSvgRot.isQuarterTurn
+                  ? 'w-full max-w-[min(100%,calc(85vh*0.6))] h-auto mx-auto block select-none'
+                  : 'w-full h-auto block select-none'
+              }
+              role="img"
+              aria-label={`Horizontal Fretboard Drop game board falling from high strings to low strings rotated ${boardRotation} degrees`}
+            >
+              <defs>
+                <linearGradient id="hWellBg" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#19120D" />
+                  <stop offset="100%" stopColor="#2A1D16" />
+                </linearGradient>
+                <linearGradient id="hRosewoodSlab" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#2A1D16" />
+                  <stop offset="35%" stopColor="#3B291F" />
+                  <stop offset="100%" stopColor="#241811" />
+                </linearGradient>
+                <clipPath id="hBoardClip">
+                  <rect x={H_WELL_LEFT - 10} y={0} width={H_WELL_W + 20} height={H_BOARD_H} />
+                </clipPath>
+              </defs>
+              <g transform={hSvgRot.transform}>
+
+              <rect x={0} y={0} width={H_BOARD_W} height={H_BOARD_H} fill="url(#hWellBg)" />
+
+              {/* Left rail gravity indicator (S1 -> S6) */}
+              <g transform={getUprightTextTransform(41, 61, boardRotation)}>
+                <text
+                  x={41}
+                  y={58}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="IBM Plex Mono, monospace"
+                  fill="#A89886"
+                >
+                  HIGH
+                </text>
+                <text
+                  x={41}
+                  y={72}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="700"
+                  fontFamily="IBM Plex Mono, monospace"
+                  fill="#A89886"
+                >
+                  STR
+                </text>
+              </g>
+              <path
+                d="M 41 82 L 41 114 M 35 108 L 41 116 L 47 108"
+                stroke="#C8B8A3"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+
+              {/* Upper drop chute lanes (one column per fret: OPEN, FRET 1..5) */}
+              {ALL_FRETS.map((fret) => {
+                const colX = getHorizontalFretColX(fret);
+                const isTargetFretCol = targetFretSet.has(fret);
+                const unlocked = activeStageDef.frets.includes(fret) || isTargetFretCol;
+                const fx = getHorizontalFretCenterX(fret);
+                return (
+                  <g key={`hchute-${fret}`}>
+                    <rect
+                      x={colX}
+                      y={H_DROP_TOP_Y - 10}
+                      width={H_COL_W}
+                      height={H_FRETBOARD_TOP_Y - H_DROP_TOP_Y + 10}
+                      fill={isTargetFretCol ? '#FDE68A' : '#231812'}
+                      fillOpacity={isTargetFretCol ? 0.08 : unlocked ? 0.78 : 0.35}
+                    />
+                    <text
+                      x={fx}
+                      y={16}
+                      transform={getUprightTextTransform(fx, 13, boardRotation)}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="600"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fill={isTargetFretCol ? '#FDE68A' : '#6D5C4E'}
+                    >
+                      {fret === 0 ? 'OPEN' : `F${fret}`}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Open string bay (left of ivory nut) */}
+              <rect
+                x={H_WELL_LEFT}
+                y={H_FRETBOARD_TOP_Y}
+                width={H_COL_W}
+                height={H_FRETBOARD_BOTTOM_Y - H_FRETBOARD_TOP_Y}
+                rx={4}
+                fill="#1C140F"
+              />
+
+              {/* Rosewood Fretboard (Frets 1..5) */}
+              <rect
+                x={H_WELL_LEFT + H_COL_W}
+                y={H_FRETBOARD_TOP_Y}
+                width={H_COL_W * 5}
+                height={H_FRETBOARD_BOTTOM_Y - H_FRETBOARD_TOP_Y}
+                rx={4}
+                fill="url(#hRosewoodSlab)"
+              />
+
+              {/* Pearloid inlays on Frets 3 and 5 */}
+              {[3, 5].map((fret) => (
+                <circle
+                  key={`hinlay-${fret}`}
+                  cx={getHorizontalFretCenterX(fret)}
+                  cy={(H_FRETBOARD_TOP_Y + H_FRETBOARD_BOTTOM_Y) / 2}
+                  r={10}
+                  fill="#EDE6D8"
+                  opacity={0.18}
+                />
+              ))}
+
+              {/* Dim inactive fret columns */}
+              {ALL_FRETS.map((fret) => {
+                const colUsed = activeNotes.some((n) => n.fret === fret);
+                const unlocked = activeStageDef.frets.includes(fret) || colUsed;
+                if (unlocked) return null;
+                return (
+                  <rect
+                    key={`hdim-fret-${fret}`}
+                    x={getHorizontalFretColX(fret)}
+                    y={H_FRETBOARD_TOP_Y}
+                    width={H_COL_W}
+                    height={H_FRETBOARD_BOTTOM_Y - H_FRETBOARD_TOP_Y}
+                    fill="#0D0907"
+                    fillOpacity={0.5}
+                  />
+                );
+              })}
+
+              {/* Active falling guide beams (down to each target note!) */}
+              {currentTarget &&
+                dropState.phase === 'FALLING' &&
+                activeNotes.map((n) => (
+                  <rect
+                    key={`hbeam-${n.stringNumber}-${n.fret}`}
+                    x={getHorizontalFretColX(n.fret) + 8}
+                    y={H_DROP_TOP_Y - 6}
+                    width={H_COL_W - 16}
+                    height={getHorizontalStringY(n.stringNumber) - H_DROP_TOP_Y + 6}
+                    rx={6}
+                    fill={n.blockColor}
+                    fillOpacity={
+                      showGuidePulse ? 0.14 + pulse * 0.08 : 0.06 + pulse * 0.03
+                    }
+                  />
+                ))}
+
+              {/* Vertical Metallic Fret Wires */}
+              {[2, 3, 4, 5].map((fret) => (
+                <line
+                  key={`hfw-${fret}`}
+                  x1={getHorizontalFretColX(fret)}
+                  y1={H_FRETBOARD_TOP_Y}
+                  x2={getHorizontalFretColX(fret)}
+                  y2={H_FRETBOARD_BOTTOM_Y}
+                  stroke="#B9B0A4"
+                  strokeWidth={3}
+                />
+              ))}
+
+              {/* Ivory Nut Bar between OPEN and FRET 1 */}
+              <rect
+                x={getHorizontalFretColX(1) - H_NUT_W / 2}
+                y={H_FRETBOARD_TOP_Y - 3}
+                width={H_NUT_W}
+                height={H_FRETBOARD_BOTTOM_Y - H_FRETBOARD_TOP_Y + 6}
+                rx={2}
+                fill="#F3EDE0"
+                stroke="#B5AA99"
+                strokeWidth={1.2}
+              />
+
+              {/* Stacked Missed Stones inside bottom of each fret column */}
+              {stackedStones.map((stone) => {
+                const sx = getHorizontalFretColX(stone.fret) + 20;
+                const sw = H_COL_W - 40;
+                const sh = 10;
+                const sy = H_FRETBOARD_BOTTOM_Y - 12 - stone.rowFromBottom * (sh + 3);
+                return (
+                  <rect
+                    key={stone.id}
+                    x={sx}
+                    y={sy}
+                    width={sw}
+                    height={sh}
+                    rx={3}
+                    fill="#57534E"
+                    stroke="#292524"
+                    strokeWidth={1.2}
+                    opacity={0.85}
+                  />
+                );
+              })}
+
+              {/* 6 Horizontal Guitar Strings (S1 top thinnest -> S6 bottom thickest) */}
+              {H_STRING_ORDER_Y.map((sNum) => {
+                const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === sNum)!;
+                const cy = getHorizontalStringY(sNum);
+                const isTargetRow = targetStringSet.has(sNum);
+                const stringUnlocked = activeStageDef.strings.includes(sNum) || isTargetRow;
+                const waveY =
+                  isTargetRow && dropState.phase === 'HIT_BURST'
+                    ? Math.sin(dropState.hitProgress * Math.PI * 10) *
+                      8 *
+                      (1 - dropState.hitProgress)
+                    : 0;
+
+                return (
+                  <g key={`hstr-${sNum}`} opacity={stringUnlocked ? 1 : 0.28}>
+                    <path
+                      d={`M ${H_WELL_LEFT} ${cy} Q ${(H_WELL_LEFT + H_WELL_RIGHT) / 2} ${cy + waveY} ${H_WELL_RIGHT} ${cy}`}
+                      fill="none"
+                      stroke={
+                        isTargetRow
+                          ? dropState.phase === 'HIT_BURST'
+                            ? '#FDE68A'
+                            : STRING_BLOCK_COLORS[sNum]
+                          : info.isWound
+                          ? '#D1BFA7'
+                          : '#EFEAE1'
+                      }
+                      strokeWidth={isTargetRow ? info.thickness + 2.2 : info.thickness + 0.5}
+                      opacity={isTargetRow ? 0.96 : 0.72}
+                    />
+                    {/* Left rail S1..S6 badge */}
+                    <rect
+                      x={16}
+                      y={cy - 14}
+                      width={52}
+                      height={28}
+                      rx={7}
+                      fill={isTargetRow ? STRING_BLOCK_COLORS[sNum] : '#2B1F18'}
+                      stroke={isTargetRow ? '#FFFFFF' : '#5B4538'}
+                      strokeWidth={isTargetRow ? 1.8 : 1}
+                    />
+                    <text
+                      x={42}
+                      y={cy + 4.5}
+                      transform={getUprightTextTransform(42, cy, boardRotation)}
+                      textAnchor="middle"
+                      fontSize="13"
+                      fontWeight="800"
+                      fontFamily="IBM Plex Mono, monospace"
+                      fill={isTargetRow ? '#FFFFFF' : '#E7DCD0'}
+                    >
+                      S{sNum}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Bottom Fret Column Labels */}
+              {ALL_FRETS.map((fret) => {
+                const isTargetCol = targetFretSet.has(fret);
+                const unlocked = activeStageDef.frets.includes(fret) || isTargetCol;
+                const fx = getHorizontalFretCenterX(fret);
+                return (
+                  <text
+                    key={`hflbl-${fret}`}
+                    x={fx}
+                    y={494}
+                    transform={getUprightTextTransform(fx, 490, boardRotation)}
+                    textAnchor="middle"
+                    fontSize="13"
+                    fontWeight={isTargetCol ? '800' : '600'}
+                    fontFamily="IBM Plex Mono, monospace"
+                    fill={isTargetCol ? '#FDE68A' : unlocked ? '#D6C7B2' : '#655549'}
+                  >
+                    {fret === 0 ? 'OPEN' : `FRET ${fret}`}
+                  </text>
+                );
+              })}
+              <text
+                x={getHorizontalFretColX(1)}
+                y={494}
+                transform={getUprightTextTransform(getHorizontalFretColX(1), 491, boardRotation)}
+                textAnchor="middle"
+                fontSize="8.5"
+                fontWeight="700"
+                fontFamily="IBM Plex Mono, monospace"
+                fill="#E7DEC9"
+                opacity={0.75}
+              >
+                NUT
+              </text>
+
+              {/* Interactive Tap Sockets */}
+              {H_STRING_ORDER_Y.map((sNum) => {
+                const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === sNum)!;
+                const cy = getHorizontalStringY(sNum);
+                return ALL_FRETS.map((fret) => {
+                  const isTargetNote = activeNotes.some(
+                    (n) => n.stringNumber === sNum && n.fret === fret
+                  );
+                  const cellActive =
+                    (activeStageDef.strings.includes(sNum) &&
+                      activeStageDef.frets.includes(fret)) ||
+                    isTargetNote;
+                  if (!cellActive) return null;
+
+                  const cx = getHorizontalFretCenterX(fret);
+                  const soundingMidi = info.openMidi + fret;
+                  const isWrongSpot =
+                    wrongFlash?.stringNumber === sNum && wrongFlash?.fret === fret;
+
+                  return (
+                    <g
+                      key={`hcell-${sNum}-${fret}`}
+                      onClick={() => handleFretInput(soundingMidi, sNum, fret, false)}
+                      className="cursor-pointer"
+                    >
+                      <rect
+                        x={getHorizontalFretColX(fret)}
+                        y={cy - H_STRING_GAP / 2}
+                        width={H_COL_W}
+                        height={H_STRING_GAP}
+                        fill="transparent"
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={6}
+                        fill="#1D1510"
+                        fillOpacity={0.5}
+                        stroke="#8E7B6A"
+                        strokeWidth={1.1}
+                      />
+                      {isWrongSpot && (
+                        <g>
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={22}
+                            fill="#DC2626"
+                            fillOpacity={0.3}
+                            stroke="#EF4444"
+                            strokeWidth={3}
+                          />
+                          <path
+                            d={`M ${cx - 7} ${cy - 7} L ${cx + 7} ${cy + 7} M ${cx + 7} ${cy - 7} L ${cx - 7} ${cy + 7}`}
+                            stroke="#FEE2E2"
+                            strokeWidth={2.4}
+                            strokeLinecap="round"
+                          />
+                        </g>
+                      )}
+                    </g>
+                  );
+                });
+              })}
+
+              {/* PULSING TARGET SOCKETS (Horizontal) */}
+              {currentTarget && dropState.phase === 'FALLING' && (
+                <g pointerEvents="none">
+                  {currentTarget.isChord && activeNotes.length > 1 && (
+                    <polyline
+                      fill="none"
+                      stroke={CHORD_BAR_COLOR}
+                      strokeWidth={4}
+                      strokeOpacity={0.55}
+                      strokeDasharray="6 4"
+                      points={activeNotes
+                        .map((n) => `${getHorizontalFretCenterX(n.fret)},${getHorizontalStringY(n.stringNumber)}`)
+                        .join(' ')}
+                    />
+                  )}
+                  {activeNotes.map((n) => {
+                    const tx = getHorizontalFretCenterX(n.fret);
+                    const ty = getHorizontalStringY(n.stringNumber);
+                    const isRinging =
+                      chordMatchedMidis.includes(n.soundingMidi) ||
+                      tapLatchedKeys.includes(`${n.stringNumber}-${n.fret}`);
+                    const strength = chordStrengthByMidi[n.soundingMidi] ?? 0;
+
+                    return (
+                      <g key={`hsock-${n.stringNumber}-${n.fret}`}>
+                        <line
+                          x1={tx}
+                          y1={Math.max(0, ty - shapeDropOffsetY + fallingBlockH / 2)}
+                          x2={tx}
+                          y2={ty}
+                          stroke={isRinging ? '#10B981' : n.blockColor}
+                          strokeWidth={showGuidePulse ? 3 : 1.8}
+                          strokeDasharray="5 5"
+                          opacity={showGuidePulse ? 0.92 : 0.55}
+                        />
+                        <circle
+                          cx={tx}
+                          cy={ty}
+                          r={ringRadius}
+                          fill="none"
+                          stroke={
+                            isRinging
+                              ? '#10B981'
+                              : dangerLevel > 0.25
+                              ? '#EF4444'
+                              : n.blockColor
+                          }
+                          strokeWidth={isRinging ? 3.2 : 2.3}
+                          opacity={isRinging ? 0.95 : 0.78}
+                        />
+                        {currentTarget.isChord && strength > 0.2 && (
+                          <circle
+                            cx={tx}
+                            cy={ty}
+                            r={18 + strength * 8}
+                            fill="#10B981"
+                            fillOpacity={0.18 + strength * 0.22}
+                          />
+                        )}
+                        <circle
+                          cx={tx}
+                          cy={ty}
+                          r={14 + pulse * 2}
+                          fill={isRinging ? '#10B981' : n.blockColor}
+                          fillOpacity={isRinging ? 0.7 : 0.28}
+                          stroke="#FFFFFF"
+                          strokeWidth={2.4}
+                        />
+                        <circle cx={tx} cy={ty} r={6} fill="#FFFFFF" opacity={0.95} />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+
+              {/* FALLING BLOCKS / CHORD SHAPE (Descending S1 → S6!) */}
+              {currentTarget && dropState.phase === 'FALLING' && (
+                <g pointerEvents="none" clipPath="url(#hBoardClip)">
+                  {currentTarget.isChord && activeNotes.length > 1 && (
+                    <polyline
+                      fill="none"
+                      stroke={CHORD_BAR_COLOR}
+                      strokeWidth={8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={0.85}
+                      points={activeNotes
+                        .map(
+                          (n) =>
+                            `${getHorizontalFretCenterX(n.fret)},${
+                              getHorizontalStringY(n.stringNumber) - shapeDropOffsetY
+                            }`
+                        )
+                        .join(' ')}
+                    />
+                  )}
+                  {activeNotes.map((n) => {
+                    const bx = getHorizontalFretCenterX(n.fret);
+                    const by = getHorizontalStringY(n.stringNumber) - shapeDropOffsetY;
+                    const isRinging =
+                      chordMatchedMidis.includes(n.soundingMidi) ||
+                      tapLatchedKeys.includes(`${n.stringNumber}-${n.fret}`);
+                    const fillCol = isRinging
+                      ? '#10B981'
+                      : dangerLevel > 0.4
+                      ? '#EF4444'
+                      : n.blockColor;
+
+                    return (
+                      <g
+                        key={`hfblk-${n.stringNumber}-${n.fret}`}
+                        transform={`translate(${bx}, ${by})`}
+                      >
+                        <rect
+                          x={-fallingBlockW / 2 - 4}
+                          y={-fallingBlockH / 2 - 4}
+                          width={fallingBlockW + 8}
+                          height={fallingBlockH + 8}
+                          rx={11}
+                          fill={fillCol}
+                          opacity={0.22 + pulse * 0.14}
+                        />
+                        <rect
+                          x={-fallingBlockW / 2}
+                          y={-fallingBlockH / 2}
+                          width={fallingBlockW}
+                          height={fallingBlockH}
+                          rx={8}
+                          fill={fillCol}
+                          stroke="#FFFFFF"
+                          strokeWidth={2.4}
+                        />
+                        {[0, 1, 2].map((seg) => {
+                          const segW = fallingBlockW / 3;
+                          const sx = -fallingBlockW / 2 + seg * segW;
+                          return (
+                            <g key={seg}>
+                              {seg > 0 && (
+                                <line
+                                  x1={sx}
+                                  y1={-fallingBlockH / 2 + 2}
+                                  x2={sx}
+                                  y2={fallingBlockH / 2 - 2}
+                                  stroke="rgba(255,255,255,0.42)"
+                                  strokeWidth={1.3}
+                                />
+                              )}
+                              <rect
+                                x={sx + 4}
+                                y={-fallingBlockH / 2 + 4}
+                                width={segW - 8}
+                                height={7}
+                                rx={3}
+                                fill="rgba(255,255,255,0.34)"
+                              />
+                            </g>
+                          );
+                        })}
+                        <circle cx={0} cy={3} r={4.8} fill="#FFFFFF" opacity={0.95} />
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+
+              {/* HIT LASER BEAMS & PARTICLES (Horizontal strings) */}
+              {currentTarget && dropState.phase === 'HIT_BURST' && (
+                <g pointerEvents="none">
+                  {activeNotes.map((n) => (
+                    <line
+                      key={`hlaser-${n.stringNumber}-${n.fret}`}
+                      x1={H_WELL_LEFT}
+                      y1={getHorizontalStringY(n.stringNumber)}
+                      x2={H_WELL_RIGHT}
+                      y2={getHorizontalStringY(n.stringNumber)}
+                      stroke="#FDE68A"
+                      strokeWidth={10 * (1 - dropState.hitProgress)}
+                      opacity={1 - dropState.hitProgress}
+                    />
+                  ))}
+                  {dropState.particles.map((p, i) => (
+                    <rect
+                      key={i}
+                      x={p.x - p.size / 2}
+                      y={p.y - p.size / 2}
+                      width={p.size}
+                      height={p.size}
+                      rx={2}
+                      fill={p.color}
+                      opacity={p.life}
+                      transform={`rotate(${p.life * 180}, ${p.x}, ${p.y})`}
+                    />
+                  ))}
+                </g>
+              )}
+
+              {/* MISS FLASH (Horizontal) */}
+              {currentTarget && dropState.phase === 'MISSED' && (
+                <g pointerEvents="none">
+                  {activeNotes.map((n) => (
+                    <rect
+                      key={`hmiss-${n.stringNumber}-${n.fret}`}
+                      x={getHorizontalFretColX(n.fret)}
+                      y={H_FRETBOARD_TOP_Y}
+                      width={H_COL_W}
+                      height={H_FRETBOARD_BOTTOM_Y - H_FRETBOARD_TOP_Y}
+                      fill="#DC2626"
+                      fillOpacity={0.3 * (1 - dropState.missProgress)}
+                    />
+                  ))}
+                </g>
+              )}
+
+              {/* Floating Score Popup */}
+              {lastHitPopup && (
+                <g
+                  pointerEvents="none"
+                  transform={`translate(${lastHitPopup.x}, ${
+                    lastHitPopup.y - dropState.hitProgress * 32
+                  })`}
+                  opacity={Math.max(0, 1 - dropState.hitProgress)}
+                >
+                  <text
+                    x={0}
+                    y={0}
+                    transform={getUprightTextTransform(0, 0, boardRotation)}
+                    textAnchor="middle"
+                    fontSize="20"
+                    fontWeight="900"
+                    fontFamily="Plus Jakarta Sans, sans-serif"
+                    fill="#FDE68A"
+                    stroke="#1C1917"
+                    strokeWidth={4}
+                    paintOrder="stroke"
+                  >
+                    {lastHitPopup.label} +{lastHitPopup.points}
+                  </text>
+                </g>
+              )}
+              </g>
+            </svg>
+          ) : (
+            <svg
+              width={vSvgRot.width}
+              height={vSvgRot.height}
+              viewBox={vSvgRot.viewBox}
+              className={
+                isFullscreen
+                  ? 'w-full h-full max-w-full max-h-full block select-none'
+                  : vSvgRot.isQuarterTurn
+                  ? 'w-full max-w-[min(100%,calc(85vh*0.6927))] h-auto mx-auto block select-none'
+                  : 'w-full h-auto block select-none'
+              }
+              role="img"
+              aria-label={`Vertical Fretboard Drop game board falling from higher frets to lower frets rotated ${boardRotation} degrees`}
+            >
             <defs>
-              <linearGradient id="kidSkyGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#EFF6F2" />
-                <stop offset="100%" stopColor="#FAF6EE" />
+              <linearGradient id="vWellBg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#19120D" />
+                <stop offset="100%" stopColor="#2A1D16" />
               </linearGradient>
-              <linearGradient id="kidTrailGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#C8D9C5" />
-                <stop offset="32%" stopColor="#D7C8B2" />
-                <stop offset="100%" stopColor="#BFA98B" />
+              <linearGradient id="vRosewoodSlab" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#3B291F" />
+                <stop offset="55%" stopColor="#302018" />
+                <stop offset="100%" stopColor="#241811" />
               </linearGradient>
+              <clipPath id="boardClip">
+                <rect x={BOARD_LEFT - 10} y={0} width={WELL_W + 20} height={BOARD_H} />
+              </clipPath>
             </defs>
+            <g transform={vSvgRot.transform}>
 
-            {/* Sky */}
-            <rect x={0} y={0} width={ARENA_W} height={GROUND_Y} fill="url(#kidSkyGrad)" />
+            {/* Full backdrop */}
+            <rect x={0} y={0} width={BOARD_W} height={BOARD_H} fill="url(#vWellBg)" />
 
-            {/* Soft sun & clouds */}
-            <circle cx={756} cy={46} r={22} fill="#FDE68A" opacity={0.85} />
-            <g opacity={0.7} fill="#FFFFFF">
-              <ellipse cx={220} cy={44} rx={36} ry={14} />
-              <ellipse cx={246} cy={40} rx={22} ry={12} />
-              <ellipse cx={540} cy={58} rx={42} ry={14} />
-              <ellipse cx={568} cy={52} rx={24} ry={12} />
+            {/* Left rail gravity indicator (High Frets -> Low Frets) */}
+            <g transform={getUprightTextTransform(52, 57, boardRotation)}>
+              <text
+                x={52}
+                y={54}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fontFamily="IBM Plex Mono, monospace"
+                fill="#A89886"
+              >
+                HIGHER
+              </text>
+              <text
+                x={52}
+                y={68}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fontFamily="IBM Plex Mono, monospace"
+                fill="#A89886"
+              >
+                FRETS
+              </text>
             </g>
-
-            {/* Distant rolling meadow hills */}
             <path
-              d={`M 0 ${GROUND_Y} Q 150 112 310 ${GROUND_Y} T 620 ${GROUND_Y} T ${ARENA_W} ${GROUND_Y} Z`}
-              fill="#DCE9DD"
-            />
-            <path
-              d={`M 120 ${GROUND_Y} Q 340 128 560 ${GROUND_Y} T ${ARENA_W + 60} ${GROUND_Y} Z`}
-              fill="#CDE0CE"
-            />
-
-            {/* Ground & Dirt Trail */}
-            <rect
-              x={0}
-              y={GROUND_Y}
-              width={ARENA_W}
-              height={ARENA_H - GROUND_Y}
-              fill="url(#kidTrailGrad)"
-            />
-            <line
-              x1={0}
-              y1={GROUND_Y}
-              x2={ARENA_W}
-              y2={GROUND_Y}
-              stroke="#84A98C"
-              strokeWidth={3}
+              d="M 52 78 L 52 108 M 46 102 L 52 110 L 58 102"
+              stroke="#C8B8A3"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
             />
 
-            {/* Scrolling ground pebbles to sell running speed */}
-            {Array.from({ length: 9 }, (_, i) => {
-              const px = ((i * 120 - runner.groundScroll + ARENA_W + 120) % (ARENA_W + 120)) - 60;
+            {/* Upper drop chute lanes (one vertical lane per string S6..S1) */}
+            {STRING_ORDER_X.map((sNum) => {
+              const colX = getStringColX(sNum);
+              const isTargetCol = targetStringSet.has(sNum);
+              const colActive =
+                activeStageDef.strings.includes(sNum) || isTargetCol;
+              const sx = getStringCenterX(sNum);
               return (
-                <g key={`pebble-${i}`} opacity={0.5}>
-                  <ellipse cx={px} cy={GROUND_Y + 18} rx={8} ry={3} fill="#9C8971" />
-                  <ellipse cx={px + 54} cy={GROUND_Y + 30} rx={5} ry={2.2} fill="#8B7760" />
+                <g key={`chute-${sNum}`}>
+                  <rect
+                    x={colX}
+                    y={DROP_TOP_Y - 10}
+                    width={COL_W}
+                    height={FRETBOARD_TOP_Y - DROP_TOP_Y + 10}
+                    fill={isTargetCol ? STRING_BLOCK_COLORS[sNum] : '#231812'}
+                    fillOpacity={isTargetCol ? 0.14 : colActive ? 0.78 : 0.35}
+                  />
+                  {/* Subtle top lane label */}
+                  <text
+                    x={sx}
+                    y={16}
+                    transform={getUprightTextTransform(sx, 13, boardRotation)}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="600"
+                    fontFamily="IBM Plex Mono, monospace"
+                    fill={isTargetCol ? STRING_BLOCK_COLORS[sNum] : '#6D5C4E'}
+                  >
+                    S{sNum}
+                  </text>
                 </g>
               );
             })}
 
-            {/* Subtle warning zone highlight right in front of the hero when rock gets close */}
-            {runner.phase === 'APPROACHING' && dangerRatio > 0.55 && (
-              <ellipse
-                cx={HERO_X + 26}
-                cy={GROUND_Y + 4}
-                rx={42}
-                ry={6}
-                fill="#DC2626"
-                opacity={0.14 + (dangerRatio - 0.55) * 0.3}
-              />
-            )}
-
-            {/* Hero shadow (shrinks gracefully as hero jumps higher!) */}
-            <ellipse
-              cx={heroDrawX}
-              cy={GROUND_Y + 5}
-              rx={Math.max(10, 24 - runner.heroY * 0.12)}
-              ry={Math.max(2.5, 5.5 - runner.heroY * 0.025)}
-              fill="#574C3F"
-              opacity={Math.max(0.12, 0.35 - runner.heroY * 0.002)}
+            {/* Rosewood Fretboard (Frets 5 -> 1) */}
+            <rect
+              x={BOARD_LEFT}
+              y={FRETBOARD_TOP_Y}
+              width={WELL_W}
+              height={NUT_Y - FRETBOARD_TOP_Y}
+              rx={4}
+              fill="url(#vRosewoodSlab)"
             />
 
-            {/* Rock shadow */}
-            <ellipse
-              cx={rockDrawX}
-              cy={GROUND_Y + 5}
-              rx={Math.max(12, ROCK_R - runner.rockYOffset * 0.25)}
-              ry={5}
-              fill="#574C3F"
-              opacity={0.32}
+            {/* Open String Row Bay (below Ivory Nut) */}
+            <rect
+              x={BOARD_LEFT}
+              y={OPEN_TOP_Y}
+              width={WELL_W}
+              height={FRET_ROW_H}
+              rx={4}
+              fill="#1C140F"
             />
 
-            {/* HERO CHARACTER: Kid Guitarist */}
-            <g transform={`translate(${heroDrawX}, ${heroDrawY}) rotate(${runner.heroTiltDeg})`}>
-              {/* Back leg */}
-              <line
-                x1={-4}
-                y1={-22}
-                x2={-4 - legSwing * 0.85}
-                y2={-2}
-                stroke="#1E3A8A"
-                strokeWidth={7}
-                strokeLinecap="round"
-              />
-              {/* Front leg */}
-              <line
-                x1={4}
-                y1={-22}
-                x2={4 + legSwing * 0.85}
-                y2={-2}
-                stroke="#2563EB"
-                strokeWidth={7}
-                strokeLinecap="round"
-              />
-              {/* Shoes */}
-              <ellipse
-                cx={-4 - legSwing * 0.85 + 3}
-                cy={-2}
-                rx={6}
-                ry={3.5}
-                fill="#1C1917"
-              />
-              <ellipse
-                cx={4 + legSwing * 0.85 + 4}
-                cy={-2}
-                rx={6}
-                ry={3.5}
-                fill="#1C1917"
-              />
-
-              {/* Torso sweater */}
-              <rect
-                x={-13}
-                y={-52}
-                width={26}
-                height={32}
-                rx={10}
-                fill="#C2410C"
-                stroke="#7C2D12"
-                strokeWidth={1.5}
-              />
-
-              {/* Miniature acoustic guitar strapped across body */}
-              <g transform="translate(4, -36) rotate(-22)">
-                <line x1={0} y1={-4} x2={26} y2={-4} stroke="#78350F" strokeWidth={3.5} strokeLinecap="round" />
-                <rect x={22} y={-7} width={7} height={6} rx={1.5} fill="#451A03" />
-                <ellipse cx={-4} cy={-3} rx={11} ry={8.5} fill="#D97706" stroke="#78350F" strokeWidth={1.5} />
-                <circle cx={-1} cy={-3} r={3.2} fill="#451A03" />
-              </g>
-
-              {/* Head */}
+            {/* Pearloid Fretboard Inlays on Fret 3 and Fret 5 */}
+            {[3, 5].map((fret) => (
               <circle
-                cx={1}
-                cy={-66}
-                r={15}
-                fill="#FDE2C4"
-                stroke="#B45309"
-                strokeWidth={1.3}
+                key={`inlay-${fret}`}
+                cx={(BOARD_LEFT + BOARD_RIGHT) / 2}
+                cy={getFretCenterY(fret)}
+                r={10}
+                fill="#EDE6D8"
+                opacity={0.18}
               />
-              {/* Cap */}
-              <path
-                d="M -14 -69 C -14 -83, 15 -83, 16 -69 Z"
-                fill="#0F6B4E"
-              />
-              <path
-                d="M 4 -69 L 22 -67 C 22 -64, 10 -65, 2 -66 Z"
-                fill="#0B543D"
-              />
+            ))}
 
-              {/* Expressive face */}
-              {runner.phase === 'BUMPED' ? (
-                <>
-                  <path d="M 3 -68 L 9 -63 M 9 -68 L 3 -63" stroke="#1C1917" strokeWidth={1.8} strokeLinecap="round" />
-                  <circle cx={8} cy={-58} r={2.3} fill="#991B1B" />
-                </>
-              ) : runner.phase === 'JUMPING' ? (
-                <>
-                  <path d="M 4 -66 Q 7 -70 10 -66" fill="none" stroke="#1C1917" strokeWidth={2} strokeLinecap="round" />
-                  <path d="M 4 -59 Q 8 -55 12 -59" fill="none" stroke="#1C1917" strokeWidth={1.8} strokeLinecap="round" />
-                </>
-              ) : (
-                <>
-                  <circle cx={8} cy={-65} r={2.1} fill="#1C1917" />
-                  <path d="M 5 -58 Q 8.5 -56 12 -59" fill="none" stroke="#1C1917" strokeWidth={1.6} strokeLinecap="round" />
-                </>
-              )}
-            </g>
+            {/* Dim inactive fret rows */}
+            {FRET_ROWS_TOP_DOWN.map((fret) => {
+              const rowUsedByTarget = activeNotes.some((n) => n.fret === fret);
+              const unlocked = activeStageDef.frets.includes(fret) || rowUsedByTarget;
+              if (unlocked) return null;
+              return (
+                <rect
+                  key={`dim-fret-${fret}`}
+                  x={BOARD_LEFT}
+                  y={getFretTopY(fret)}
+                  width={WELL_W}
+                  height={FRET_ROW_H}
+                  fill="#0D0907"
+                  fillOpacity={0.5}
+                />
+              );
+            })}
 
-            {/* Jump Celebration Callout */}
-            {runner.phase === 'JUMPING' && runner.jumpProgress < 0.85 && (
-              <g transform={`translate(${heroDrawX}, ${heroDrawY - 96})`}>
-                <rect x={-38} y={-15} width={76} height={24} rx={12} fill="#0F6B4E" />
+            {/* Active falling column guide beams (down to each target note!) */}
+            {currentTarget && dropState.phase === 'FALLING' &&
+              activeNotes.map((n) => (
+                <rect
+                  key={`beam-${n.stringNumber}-${n.fret}`}
+                  x={getStringColX(n.stringNumber) + 6}
+                  y={DROP_TOP_Y - 6}
+                  width={COL_W - 12}
+                  height={getFretCenterY(n.fret) - DROP_TOP_Y + 6}
+                  rx={6}
+                  fill={n.blockColor}
+                  fillOpacity={
+                    showGuidePulse ? 0.14 + pulse * 0.08 : 0.06 + pulse * 0.03
+                  }
+                />
+              ))}
+
+            {/* Horizontal Metallic Fret Wires */}
+            {[5, 4, 3, 2, 1].map((fret) => (
+              <line
+                key={`fw-${fret}`}
+                x1={BOARD_LEFT}
+                y1={getFretTopY(fret)}
+                x2={BOARD_RIGHT}
+                y2={getFretTopY(fret)}
+                stroke={fret === 5 ? '#7D6E60' : '#B9B0A4'}
+                strokeWidth={fret === 5 ? 2 : 3}
+              />
+            ))}
+
+            {/* Ivory Nut Bar between Fret 1 and OPEN */}
+            <rect
+              x={BOARD_LEFT - 3}
+              y={NUT_Y}
+              width={WELL_W + 6}
+              height={NUT_H}
+              rx={2}
+              fill="#F3EDE0"
+              stroke="#B5AA99"
+              strokeWidth={1.2}
+            />
+
+            {/* Left Rail Fret Labels (FRET 5 -> FRET 1 -> NUT -> OPEN) */}
+            {FRET_ROWS_TOP_DOWN.map((fret) => {
+              const isTargetRow = activeNotes.some((n) => n.fret === fret);
+              const unlocked = activeStageDef.frets.includes(fret) || isTargetRow;
+              const fy = getFretCenterY(fret);
+              return (
                 <text
-                  x={0}
-                  y={1}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fontFamily="Plus Jakarta Sans, sans-serif"
-                  fill="#FFFFFF"
+                  key={`flbl-${fret}`}
+                  x={BOARD_LEFT - 14}
+                  y={fy + 4.5}
+                  transform={getUprightTextTransform(BOARD_LEFT - 36, fy, boardRotation)}
+                  textAnchor="end"
+                  fontSize="12.5"
+                  fontWeight={isTargetRow ? '800' : '600'}
+                  fontFamily="IBM Plex Mono, monospace"
+                  fill={isTargetRow ? '#FDE68A' : unlocked ? '#D6C7B2' : '#655549'}
                 >
-                  JUMP!
+                  {fret === 0 ? 'OPEN' : `FRET ${fret}`}
                 </text>
+              );
+            })}
+            <text
+              x={BOARD_LEFT - 14}
+              y={NUT_Y + 8.5}
+              transform={getUprightTextTransform(BOARD_LEFT - 26, NUT_Y + 5, boardRotation)}
+              textAnchor="end"
+              fontSize="9"
+              fontWeight="700"
+              fontFamily="IBM Plex Mono, monospace"
+              fill="#E7DEC9"
+              opacity={0.75}
+            >
+              NUT
+            </text>
+
+            {/* 6 Vertical Guitar Strings (S6 left thickest -> S1 right thinnest) */}
+            {STRING_ORDER_X.map((sNum) => {
+              const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === sNum)!;
+              const cx = getStringCenterX(sNum);
+              const isTargetCol = targetStringSet.has(sNum);
+              const stringUnlocked = activeStageDef.strings.includes(sNum) || isTargetCol;
+              const waveX =
+                isTargetCol && dropState.phase === 'HIT_BURST'
+                  ? Math.sin(dropState.hitProgress * Math.PI * 10) *
+                    8 *
+                    (1 - dropState.hitProgress)
+                  : 0;
+
+              return (
+                <g key={`str-${sNum}`} opacity={stringUnlocked ? 1 : 0.28}>
+                  <path
+                    d={`M ${cx} ${FRETBOARD_TOP_Y} Q ${cx + waveX} ${(FRETBOARD_TOP_Y + OPEN_BOTTOM_Y) / 2} ${cx} ${OPEN_BOTTOM_Y}`}
+                    fill="none"
+                    stroke={
+                      isTargetCol
+                        ? dropState.phase === 'HIT_BURST'
+                          ? '#FDE68A'
+                          : STRING_BLOCK_COLORS[sNum]
+                        : info.isWound
+                        ? '#D1BFA7'
+                        : '#EFEAE1'
+                    }
+                    strokeWidth={isTargetCol ? info.thickness + 2.2 : info.thickness + 0.5}
+                    opacity={isTargetCol ? 0.96 : 0.72}
+                  />
+
+                  {/* Bottom S6..S1 badge rail */}
+                  <rect
+                    x={cx - 28}
+                    y={STRING_BADGE_Y}
+                    width={56}
+                    height={28}
+                    rx={7}
+                    fill={isTargetCol ? STRING_BLOCK_COLORS[sNum] : '#2B1F18'}
+                    stroke={isTargetCol ? '#FFFFFF' : '#5B4538'}
+                    strokeWidth={isTargetCol ? 1.8 : 1}
+                  />
+                  <text
+                    x={cx}
+                    y={STRING_BADGE_Y + 18.5}
+                    transform={getUprightTextTransform(cx, STRING_BADGE_Y + 14, boardRotation)}
+                    textAnchor="middle"
+                    fontSize="13"
+                    fontWeight="800"
+                    fontFamily="IBM Plex Mono, monospace"
+                    fill={isTargetCol ? '#FFFFFF' : '#E7DCD0'}
+                  >
+                    S{sNum}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Interactive Tap Sockets on every active cell */}
+            {STRING_ORDER_X.map((sNum) => {
+              const info = GUITAR_STRINGS.find((gs) => gs.stringNumber === sNum)!;
+              const cx = getStringCenterX(sNum);
+              return FRET_ROWS_TOP_DOWN.map((fret) => {
+                const isTargetNote = activeNotes.some(
+                  (n) => n.stringNumber === sNum && n.fret === fret
+                );
+                const cellActive =
+                  (activeStageDef.strings.includes(sNum) &&
+                    activeStageDef.frets.includes(fret)) ||
+                  isTargetNote;
+                if (!cellActive) return null;
+
+                const cy = getFretCenterY(fret);
+                const soundingMidi = info.openMidi + fret;
+                const isWrongSpot =
+                  wrongFlash?.stringNumber === sNum && wrongFlash?.fret === fret;
+
+                return (
+                  <g
+                    key={`cell-${sNum}-${fret}`}
+                    onClick={() => handleFretInput(soundingMidi, sNum, fret, false)}
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={getStringColX(sNum)}
+                      y={getFretTopY(fret)}
+                      width={COL_W}
+                      height={FRET_ROW_H}
+                      fill="transparent"
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={6}
+                      fill="#1D1510"
+                      fillOpacity={0.5}
+                      stroke="#8E7B6A"
+                      strokeWidth={1.1}
+                    />
+                    {isWrongSpot && (
+                      <g>
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={22}
+                          fill="#DC2626"
+                          fillOpacity={0.3}
+                          stroke="#EF4444"
+                          strokeWidth={3}
+                        />
+                        <path
+                          d={`M ${cx - 7} ${cy - 7} L ${cx + 7} ${cy + 7} M ${cx + 7} ${cy - 7} L ${cx - 7} ${cy + 7}`}
+                          stroke="#FEE2E2"
+                          strokeWidth={2.4}
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    )}
+                  </g>
+                );
+              });
+            })}
+
+            {/* Stacked Missed Stone Tray below S6..S1 badges */}
+            <rect
+              x={BOARD_LEFT}
+              y={506}
+              width={WELL_W}
+              height={52}
+              rx={8}
+              fill="#150F0B"
+              stroke="#35261D"
+              strokeWidth={1}
+            />
+            {stackedStones.map((stone) => {
+              const sx = getStringColX(stone.stringNumber) + 18;
+              const sw = COL_W - 36;
+              const sh = 12;
+              const sy = STONE_TRAY_BOTTOM_Y - 16 - stone.rowFromBottom * (sh + 3);
+              return (
+                <rect
+                  key={stone.id}
+                  x={sx}
+                  y={sy}
+                  width={sw}
+                  height={sh}
+                  rx={3}
+                  fill="#57534E"
+                  stroke="#292524"
+                  strokeWidth={1.2}
+                />
+              );
+            })}
+
+            {/* PULSING TARGET SOCKETS (Single dot OR entire Chord Shape!) */}
+            {currentTarget && dropState.phase === 'FALLING' && (
+              <g pointerEvents="none">
+                {/* Connecting chord shape outline at target sockets */}
+                {currentTarget.isChord && activeNotes.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke={CHORD_BAR_COLOR}
+                    strokeWidth={4}
+                    strokeOpacity={0.55}
+                    strokeDasharray="6 4"
+                    points={activeNotes
+                      .map((n) => `${getStringCenterX(n.stringNumber)},${getFretCenterY(n.fret)}`)
+                      .join(' ')}
+                  />
+                )}
+                {activeNotes.map((n) => {
+                  const tx = getStringCenterX(n.stringNumber);
+                  const ty = getFretCenterY(n.fret);
+                  const isRinging =
+                    chordMatchedMidis.includes(n.soundingMidi) ||
+                    tapLatchedKeys.includes(`${n.stringNumber}-${n.fret}`);
+                  const strength = chordStrengthByMidi[n.soundingMidi] ?? 0;
+
+                  return (
+                    <g key={`sock-${n.stringNumber}-${n.fret}`}>
+                      {/* Vertical drop guide line straight from falling block to socket */}
+                      <line
+                        x1={tx}
+                        y1={Math.max(0, ty - shapeDropOffsetY + fallingBlockH / 2)}
+                        x2={tx}
+                        y2={ty}
+                        stroke={isRinging ? '#10B981' : n.blockColor}
+                        strokeWidth={showGuidePulse ? 3 : 1.8}
+                        strokeDasharray="5 5"
+                        opacity={showGuidePulse ? 0.92 : 0.55}
+                      />
+                      {/* Shrinking timing ring */}
+                      <circle
+                        cx={tx}
+                        cy={ty}
+                        r={ringRadius}
+                        fill="none"
+                        stroke={
+                          isRinging
+                            ? '#10B981'
+                            : dangerLevel > 0.25
+                            ? '#EF4444'
+                            : n.blockColor
+                        }
+                        strokeWidth={isRinging ? 3.2 : 2.3}
+                        opacity={isRinging ? 0.95 : 0.78}
+                      />
+                      {/* Live mic energy halo on chord notes */}
+                      {currentTarget.isChord && strength > 0.2 && (
+                        <circle
+                          cx={tx}
+                          cy={ty}
+                          r={18 + strength * 8}
+                          fill="#10B981"
+                          fillOpacity={0.18 + strength * 0.22}
+                        />
+                      )}
+                      {/* Target socket dot */}
+                      <circle
+                        cx={tx}
+                        cy={ty}
+                        r={14 + pulse * 2}
+                        fill={isRinging ? '#10B981' : n.blockColor}
+                        fillOpacity={isRinging ? 0.7 : 0.28}
+                        stroke="#FFFFFF"
+                        strokeWidth={2.4}
+                      />
+                      <circle cx={tx} cy={ty} r={6} fill="#FFFFFF" opacity={0.95} />
+                    </g>
+                  );
+                })}
               </g>
             )}
 
-            {/* Bumped Comic Impact Stars */}
-            {runner.phase === 'BUMPED' && (
-              <g transform={`translate(${heroDrawX + 18}, ${heroDrawY - 62})`}>
+            {/* FALLING BLOCKS / CHORD SHAPE (Descending strictly high fret → low fret!) */}
+            {currentTarget && dropState.phase === 'FALLING' && (
+              <g pointerEvents="none" clipPath="url(#boardClip)">
+                {/* Rigid chord bar connecting all falling notes together */}
+                {currentTarget.isChord && activeNotes.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke={CHORD_BAR_COLOR}
+                    strokeWidth={8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity={0.85}
+                    points={activeNotes
+                      .map(
+                        (n) =>
+                          `${getStringCenterX(n.stringNumber)},${
+                            getFretCenterY(n.fret) - shapeDropOffsetY
+                          }`
+                      )
+                      .join(' ')}
+                  />
+                )}
+                {activeNotes.map((n) => {
+                  const bx = getStringCenterX(n.stringNumber);
+                  const by = getFretCenterY(n.fret) - shapeDropOffsetY;
+                  const isRinging =
+                    chordMatchedMidis.includes(n.soundingMidi) ||
+                    tapLatchedKeys.includes(`${n.stringNumber}-${n.fret}`);
+                  const fillCol = isRinging
+                    ? '#10B981'
+                    : dangerLevel > 0.4
+                    ? '#EF4444'
+                    : n.blockColor;
+
+                  return (
+                    <g
+                      key={`fblk-${n.stringNumber}-${n.fret}`}
+                      transform={`translate(${bx}, ${by})`}
+                    >
+                      <rect
+                        x={-fallingBlockW / 2 - 4}
+                        y={-fallingBlockH / 2 - 4}
+                        width={fallingBlockW + 8}
+                        height={fallingBlockH + 8}
+                        rx={11}
+                        fill={fillCol}
+                        opacity={0.22 + pulse * 0.14}
+                      />
+                      <rect
+                        x={-fallingBlockW / 2}
+                        y={-fallingBlockH / 2}
+                        width={fallingBlockW}
+                        height={fallingBlockH}
+                        rx={8}
+                        fill={fillCol}
+                        stroke="#FFFFFF"
+                        strokeWidth={2.4}
+                      />
+                      {/* Tetris bevel highlights (NO note letters!) */}
+                      {[0, 1, 2].map((seg) => {
+                        const segW = fallingBlockW / 3;
+                        const sx = -fallingBlockW / 2 + seg * segW;
+                        return (
+                          <g key={seg}>
+                            {seg > 0 && (
+                              <line
+                                x1={sx}
+                                y1={-fallingBlockH / 2 + 2}
+                                x2={sx}
+                                y2={fallingBlockH / 2 - 2}
+                                stroke="rgba(255,255,255,0.42)"
+                                strokeWidth={1.3}
+                              />
+                            )}
+                            <rect
+                              x={sx + 4}
+                              y={-fallingBlockH / 2 + 4}
+                              width={segW - 8}
+                              height={7}
+                              rx={3}
+                              fill="rgba(255,255,255,0.34)"
+                            />
+                          </g>
+                        );
+                      })}
+                      <circle cx={0} cy={3} r={4.8} fill="#FFFFFF" opacity={0.95} />
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* HIT LASER BEAMS & MULTI-NOTE PARTICLE BURSTS */}
+            {currentTarget && dropState.phase === 'HIT_BURST' && (
+              <g pointerEvents="none">
+                {activeNotes.map((n) => (
+                  <line
+                    key={`laser-${n.stringNumber}`}
+                    x1={getStringCenterX(n.stringNumber)}
+                    y1={FRETBOARD_TOP_Y}
+                    x2={getStringCenterX(n.stringNumber)}
+                    y2={OPEN_BOTTOM_Y}
+                    stroke="#FDE68A"
+                    strokeWidth={10 * (1 - dropState.hitProgress)}
+                    opacity={1 - dropState.hitProgress}
+                  />
+                ))}
+                {dropState.particles.map((p, i) => (
+                  <rect
+                    key={i}
+                    x={p.x - p.size / 2}
+                    y={p.y - p.size / 2}
+                    width={p.size}
+                    height={p.size}
+                    rx={2}
+                    fill={p.color}
+                    opacity={p.life}
+                    transform={`rotate(${p.life * 180}, ${p.x}, ${p.y})`}
+                  />
+                ))}
+              </g>
+            )}
+
+            {/* MISS FLASH */}
+            {currentTarget && dropState.phase === 'MISSED' && (
+              <g pointerEvents="none">
+                {activeNotes.map((n) => (
+                  <rect
+                    key={`miss-${n.stringNumber}-${n.fret}`}
+                    x={getStringColX(n.stringNumber)}
+                    y={FRETBOARD_TOP_Y}
+                    width={COL_W}
+                    height={OPEN_BOTTOM_Y - FRETBOARD_TOP_Y}
+                    fill="#DC2626"
+                    fillOpacity={0.3 * (1 - dropState.missProgress)}
+                  />
+                ))}
+              </g>
+            )}
+
+            {/* Floating Score Popup */}
+            {lastHitPopup && (
+              <g
+                pointerEvents="none"
+                transform={`translate(${lastHitPopup.x}, ${
+                  lastHitPopup.y - dropState.hitProgress * 32
+                })`}
+                opacity={Math.max(0, 1 - dropState.hitProgress)}
+              >
                 <text
                   x={0}
                   y={0}
+                  transform={getUprightTextTransform(0, 0, boardRotation)}
                   textAnchor="middle"
-                  fontSize="14"
-                  fontWeight="800"
+                  fontSize="20"
+                  fontWeight="900"
                   fontFamily="Plus Jakarta Sans, sans-serif"
-                  fill="#B91C1C"
+                  fill="#FDE68A"
+                  stroke="#1C1917"
+                  strokeWidth={4}
+                  paintOrder="stroke"
                 >
-                  BONK!
+                  {lastHitPopup.label} +{lastHitPopup.points}
                 </text>
               </g>
             )}
-
-            {/* ROLLING ROCK + TARGET NOTE SIGN */}
-            {currentChallenge && rockDrawX > -60 && (
-              <g>
-                {/* Floating Target Note Trail Sign moving right above the rolling rock */}
-                {runner.phase !== 'JUMPING' && runner.phase !== 'BUMPED' && (
-                  <g transform={`translate(${rockDrawX}, ${rockDrawY - 46})`}>
-                    <rect
-                      x={-44}
-                      y={-22}
-                      width={88}
-                      height={34}
-                      rx={10}
-                      fill="#FFFFFF"
-                      stroke={targetColor}
-                      strokeWidth={2.5}
-                    />
-                    <text
-                      x={0}
-                      y={-5}
-                      textAnchor="middle"
-                      fontSize="13.5"
-                      fontWeight="800"
-                      fontFamily="IBM Plex Mono, monospace"
-                      fill="#1C1917"
-                    >
-                      {activeLevel === 1
-                        ? `S${currentChallenge.stringNumber} · ${currentChallenge.noteShort}`
-                        : `${currentChallenge.noteShort} (${currentChallenge.solfege})`}
-                    </text>
-                    <text
-                      x={0}
-                      y={8}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight="600"
-                      fontFamily="Plus Jakarta Sans, sans-serif"
-                      fill="#57534E"
-                    >
-                      {activeLevel === 1
-                        ? 'Open'
-                        : `S${currentChallenge.stringNumber} · ${
-                            currentChallenge.fret === 0 ? 'Open' : `Fret ${currentChallenge.fret}`
-                          }`}
-                    </text>
-                  </g>
-                )}
-
-                {/* Rotating Faceted Boulder */}
-                <g transform={`translate(${rockDrawX}, ${rockDrawY}) rotate(${runner.rockAngle})`}>
-                  <polygon
-                    points="-26,-6 -18,-23 4,-27 23,-17 27,4 18,23 -6,26 -24,16"
-                    fill="#78716C"
-                    stroke="#44403C"
-                    strokeWidth={2.2}
-                    strokeLinejoin="round"
-                  />
-                  {/* Highlight stone facet */}
-                  <polygon
-                    points="-16,-19 3,-23 17,-14 6,-4 -12,-7"
-                    fill="#A8A29E"
-                    opacity={0.75}
-                  />
-                  {/* Dark underside facet */}
-                  <polygon
-                    points="-18,13 -4,22 15,19 22,4 5,9"
-                    fill="#57534E"
-                    opacity={0.85}
-                  />
-                  {/* Surface crack */}
-                  <path
-                    d="M -8 -4 L 2 4 L -3 14"
-                    fill="none"
-                    stroke="#44403C"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                  />
-                </g>
-              </g>
-            )}
+            </g>
           </svg>
+          );
+          })()}
 
           {/* Paused Overlay */}
           {screen === 'PAUSED' && (
-            <div className="absolute inset-0 bg-[#1C1917]/45 backdrop-blur-[1px] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-[#1C1917]/55 backdrop-blur-[1px] flex items-center justify-center p-4">
               <div className="bg-white border border-[#E5E2DC] rounded-2xl px-6 py-5 text-center space-y-3 shadow-lg max-w-xs w-full">
-                <h3 className="font-serif text-xl font-semibold text-[#1C1917]">Game Paused</h3>
+                <h3 className="font-serif text-xl font-semibold text-[#1C1917]">Paused</h3>
                 <p className="text-xs text-[#57534E]">
-                  Get your fingers ready on your guitar, then press Resume!
+                  Position your fingers over the fretboard and press Resume!
                 </p>
                 <button
                   type="button"
@@ -1833,358 +4090,40 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  Resume Game
+                  Resume
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Dual-coded Mic & Attempt Feedback Strip */}
+        {/* Minimal Status Footer (NO note names!) */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${
-            feedbackBanner.kind === 'correct'
-              ? 'bg-[#F3FAF7] border-[#B7DFCF] text-[#0F6B4E]'
-              : feedbackBanner.kind === 'miss'
-              ? 'bg-[#FEF6F6] border-[#F2C6C6] text-[#991B1B]'
-              : feedbackBanner.kind === 'hearing'
-              ? 'bg-[#F4F8FF] border-[#C7DAFA] text-[#1E40AF]'
-              : 'bg-[#FBFAF7] border-[#EFECE6] text-[#44403C]'
+          className={`flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
+            isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
           }`}
         >
-          <span className="flex items-center gap-2">
-            {feedbackBanner.kind === 'correct' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : feedbackBanner.kind === 'miss' ? (
-              <XCircle className="w-4 h-4 shrink-0" />
-            ) : (
-              <Mic className="w-4 h-4 shrink-0" />
-            )}
-            <span>{feedbackBanner.message}</span>
+          <span>
+            {isHorizontalBoard
+              ? 'Top = S1 (thin high string) · Bottom = S6 (thick low string) · Ivory bar = Nut (Open on left)'
+              : 'Left = S6 (thick low string) · Right = S1 (thin high string) · Ivory bar = Nut (Open below)'}
+            {isFullscreen ? ' · Press Esc to exit full screen' : ''}
           </span>
           {micActive && (
-            <span className="font-mono text-xs tabular-nums text-[#57534E]">
-              {latestPitch
-                ? `Mic heard: ${latestPitch.label.replace('#', '♯')} (${latestPitch.frequency.toFixed(0)}Hz)`
-                : 'Listening to your guitar…'}
+            <span
+              className={`font-mono tabular-nums ${
+                isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'
+              }`}
+            >
+              Mic live ·{' '}
+              {currentTarget?.isChord
+                ? `Chord mode (${detectedChordCount}/${activeNotes.length})`
+                : latestPitch
+                ? 'Detecting vibration…'
+                : 'Listening for guitar'}
             </span>
           )}
         </div>
-
-        {/* Interactive Guitar Neck Guide (Visual guide + audio preview + optional no-mic tap fallback) */}
-        {currentChallenge && (
-          <div className="space-y-2 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
-              <span className="font-medium text-[#1C1917]">
-                Where to play on your guitar
-                {micActive && !allowTapPractice
-                  ? ' (tap any dot to hear its sound)'
-                  : ' (tap a dot to hear or test jump)'}
-              </span>
-              {!micActive && (
-                <button
-                  type="button"
-                  onClick={() => setAllowTapPractice((v) => !v)}
-                  className="text-xs font-medium text-[#1D4ED8] hover:underline cursor-pointer"
-                >
-                  {allowTapPractice ? 'Tap-to-jump enabled' : 'No guitar nearby? Enable tap-to-jump'}
-                </button>
-              )}
-            </div>
-
-            <div className="w-full overflow-x-auto pb-1">
-              <svg
-                viewBox={`0 0 ${BOARD_W} ${BOARD_H}`}
-                className="w-full min-w-[540px] h-auto block select-none"
-                role="img"
-                aria-label="Guitar neck finger guide"
-              >
-                {/* Rosewood fingerboard slab */}
-                <rect
-                  x={NUT_X}
-                  y={TOP_STRING_Y - 18}
-                  width={BOARD_WIDTH}
-                  height={BOTTOM_STRING_Y - TOP_STRING_Y + 36}
-                  rx={8}
-                  fill="#32231B"
-                />
-
-                {/* Position inlays on frets 3 & 5 */}
-                {[3, 5].map((fret) => (
-                  <circle
-                    key={`inlay-${fret}`}
-                    cx={NUT_X + (fret - 0.5) * FRET_WIDTH}
-                    cy={(TOP_STRING_Y + BOTTOM_STRING_Y) / 2}
-                    r={7}
-                    fill="#E5E0D5"
-                    opacity={0.22}
-                  />
-                ))}
-
-                {/* Ivory nut */}
-                <rect
-                  x={NUT_X - 8}
-                  y={TOP_STRING_Y - 19}
-                  width={9}
-                  height={BOTTOM_STRING_Y - TOP_STRING_Y + 38}
-                  rx={2}
-                  fill="#F4EFE6"
-                  stroke="#C7BEB0"
-                  strokeWidth={1}
-                />
-
-                {/* Open label */}
-                <text
-                  x={fretCenterX(0)}
-                  y={BOTTOM_STRING_Y + 36}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight={activeStageDef.frets.includes(0) ? '700' : '400'}
-                  fontFamily="IBM Plex Mono, monospace"
-                  fill={activeStageDef.frets.includes(0) ? '#1C1917' : '#A8A29E'}
-                >
-                  Open (0)
-                </text>
-
-                {/* Fret wires & Fret Labels */}
-                {Array.from({ length: FRET_COUNT }, (_, i) => {
-                  const fretNum = i + 1;
-                  const x = NUT_X + fretNum * FRET_WIDTH;
-                  const fretUnlocked = activeStageDef.frets.includes(fretNum);
-                  return (
-                    <g key={`fret-${fretNum}`}>
-                      {!fretUnlocked && (
-                        <rect
-                          x={NUT_X + (fretNum - 1) * FRET_WIDTH + 2}
-                          y={TOP_STRING_Y - 17}
-                          width={FRET_WIDTH - 4}
-                          height={BOTTOM_STRING_Y - TOP_STRING_Y + 34}
-                          fill="#1C1917"
-                          fillOpacity={0.42}
-                        />
-                      )}
-                      <line
-                        x1={x}
-                        y1={TOP_STRING_Y - 18}
-                        x2={x}
-                        y2={BOTTOM_STRING_Y + 18}
-                        stroke="#B8B2A7"
-                        strokeWidth={2.5}
-                      />
-                      <text
-                        x={NUT_X + (fretNum - 0.5) * FRET_WIDTH}
-                        y={BOTTOM_STRING_Y + 36}
-                        textAnchor="middle"
-                        fontSize="12"
-                        fontWeight={fretUnlocked ? '700' : '400'}
-                        fontFamily="IBM Plex Mono, monospace"
-                        fill={fretUnlocked ? '#1C1917' : '#A8A29E'}
-                      >
-                        Fret {fretNum}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* 6 Strings */}
-                {GUITAR_STRINGS.map((str, rowIdx) => {
-                  const y = TOP_STRING_Y + rowIdx * STRING_GAP;
-                  const stringUnlocked = activeStageDef.strings.includes(str.stringNumber);
-                  const isTargetString =
-                    (showHint || (activeLevel === 1 && activeStageNum === 1)) &&
-                    str.stringNumber === currentChallenge.stringNumber;
-
-                  return (
-                    <g key={str.stringNumber} opacity={stringUnlocked ? 1 : 0.28}>
-                      <text
-                        x={22}
-                        y={y + 4.5}
-                        fontSize="12.5"
-                        fontFamily="IBM Plex Mono, monospace"
-                        fontWeight="700"
-                        fill={isTargetString ? '#0F6B4E' : stringUnlocked ? '#1C1917' : '#78716C'}
-                      >
-                        S{str.stringNumber}
-                      </text>
-                      <text
-                        x={54}
-                        y={y + 4.5}
-                        fontSize="13.5"
-                        fontFamily="Fraunces, Georgia, serif"
-                        fontWeight="700"
-                        fill={isTargetString ? '#0F6B4E' : '#1C1917'}
-                      >
-                        {str.name}
-                      </text>
-
-                      {/* String wire */}
-                      <line
-                        x1={NUT_X - 48}
-                        y1={y}
-                        x2={BOARD_END_X}
-                        y2={y}
-                        stroke={isTargetString ? '#34D399' : str.isWound ? '#D6C7B2' : '#ECE7DE'}
-                        strokeWidth={isTargetString ? str.thickness + 1.5 : str.thickness}
-                      />
-
-                      {/* Level 1: Open String row */}
-                      {activeLevel === 1 && stringUnlocked && (
-                        <g
-                          onClick={() => handlePlayerAttempt(str.openMidi, str.stringNumber, 0, false)}
-                          className="cursor-pointer group"
-                        >
-                          <rect
-                            x={NUT_X - 58}
-                            y={y - STRING_GAP / 2}
-                            width={BOARD_END_X - (NUT_X - 58)}
-                            height={STRING_GAP}
-                            fill="transparent"
-                          />
-                          <circle
-                            cx={fretCenterX(0)}
-                            cy={y}
-                            r={12.5}
-                            fill={
-                              feedbackBanner.kind === 'correct' &&
-                              feedbackBanner.pressedPos?.stringNumber === str.stringNumber
-                                ? '#0F6B4E'
-                                : showHint && str.stringNumber === currentChallenge.stringNumber
-                                ? '#1D4ED8'
-                                : '#FFFFFF'
-                            }
-                            stroke={
-                              showHint && str.stringNumber === currentChallenge.stringNumber
-                                ? '#FFFFFF'
-                                : '#0F6B4E'
-                            }
-                            strokeWidth={2}
-                          />
-                          <text
-                            x={fretCenterX(0)}
-                            y={y + 4}
-                            textAnchor="middle"
-                            fontSize="11"
-                            fontWeight="700"
-                            fontFamily="IBM Plex Mono, monospace"
-                            fill={
-                              (feedbackBanner.kind === 'correct' &&
-                                feedbackBanner.pressedPos?.stringNumber === str.stringNumber) ||
-                              (showHint && str.stringNumber === currentChallenge.stringNumber)
-                                ? '#FFFFFF'
-                                : '#1C1917'
-                            }
-                          >
-                            {str.name}
-                          </text>
-                        </g>
-                      )}
-
-                      {/* Level 2 & Level 3: Individual unlocked fret cells */}
-                      {activeLevel !== 1 &&
-                        stringUnlocked &&
-                        activeStageDef.frets.map((fret) => {
-                          const cx = fretCenterX(fret);
-                          const soundingMidi = str.openMidi + fret;
-                          const noteLabel = midiToNoteLabel(soundingMidi)
-                            .replace(/\d+$/, '')
-                            .replace('#', '♯');
-                          const cellW = fret === 0 ? 52 : FRET_WIDTH;
-                          const cellX =
-                            fret === 0 ? NUT_X - 58 : NUT_X + (fret - 1) * FRET_WIDTH;
-
-                          const isPressed =
-                            feedbackBanner.pressedPos?.stringNumber === str.stringNumber &&
-                            feedbackBanner.pressedPos?.fret === fret;
-                          const isTargetHint =
-                            showHint &&
-                            currentChallenge.stringNumber === str.stringNumber &&
-                            currentChallenge.fret === fret;
-                          const isCorrectHere = feedbackBanner.kind === 'correct' && isPressed;
-
-                          const showNoteText =
-                            (activeLevel === 2 && activeStageNum <= 2) ||
-                            (activeLevel === 3 && activeStageNum === 1) ||
-                            isTargetHint ||
-                            isCorrectHere;
-
-                          return (
-                            <g
-                              key={`cell-${str.stringNumber}-${fret}`}
-                              onClick={() =>
-                                handlePlayerAttempt(soundingMidi, str.stringNumber, fret, false)
-                              }
-                              className="cursor-pointer group"
-                            >
-                              <rect
-                                x={cellX}
-                                y={y - STRING_GAP / 2}
-                                width={cellW}
-                                height={STRING_GAP}
-                                fill="transparent"
-                              />
-                              <circle
-                                cx={cx}
-                                cy={y}
-                                r={12.5}
-                                fill={
-                                  isCorrectHere
-                                    ? '#0F6B4E'
-                                    : isTargetHint
-                                    ? '#1D4ED8'
-                                    : fret === 0
-                                    ? '#F8F7F4'
-                                    : '#574033'
-                                }
-                                stroke={
-                                  isCorrectHere || isTargetHint
-                                    ? '#FFFFFF'
-                                    : fret === 0
-                                    ? '#0F6B4E'
-                                    : '#D6C7B2'
-                                }
-                                strokeWidth={isTargetHint || isCorrectHere ? 2.4 : 1.5}
-                              />
-                              {showNoteText ? (
-                                <text
-                                  x={cx}
-                                  y={y + 4}
-                                  textAnchor="middle"
-                                  fontSize="10.5"
-                                  fontWeight="700"
-                                  fontFamily="IBM Plex Mono, monospace"
-                                  fill={
-                                    isCorrectHere || isTargetHint
-                                      ? '#FFFFFF'
-                                      : fret === 0
-                                      ? '#1C1917'
-                                      : '#F8F7F4'
-                                  }
-                                >
-                                  {noteLabel}
-                                </text>
-                              ) : (
-                                <text
-                                  x={cx}
-                                  y={y + 3.5}
-                                  textAnchor="middle"
-                                  fontSize="10"
-                                  fontWeight="600"
-                                  fontFamily="IBM Plex Mono, monospace"
-                                  fill={fret === 0 ? '#57534E' : '#E5E0D5'}
-                                >
-                                  {fret === 0 ? 'O' : fret}
-                                </text>
-                              )}
-                            </g>
-                          );
-                        })}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
-        )}
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { NOTE_NAMES, PitchReading } from '../types/music';
+import type { SpectrumFrame } from './chordDetector';
 
 /**
  * YIN fundamental frequency estimator tuned for classical nylon-string guitar
@@ -8,7 +9,8 @@ export function detectPitchYIN(
   buffer: Float32Array,
   sampleRate: number,
   rmsThreshold: number,
-  yinThreshold = 0.16
+  yinThreshold = 0.16,
+  referencePitchHz = 440
 ): { rms: number; reading: PitchReading | null } {
   const size = buffer.length;
 
@@ -24,8 +26,8 @@ export function detectPitchYIN(
     return { rms, reading: null };
   }
 
-  // 2. Define lag search range for guitar, piano & concert flute fundamentals (70 Hz - 2200 Hz)
-  const minTau = Math.max(2, Math.floor(sampleRate / 2200));
+  // 2. Define lag search range for guitar, piano, concert flute & soprano recorder (70 Hz - 2600 Hz)
+  const minTau = Math.max(2, Math.floor(sampleRate / 2600));
   const maxTau = Math.min(Math.floor(size / 2), Math.floor(sampleRate / 70));
   const halfLen = Math.floor(size / 2);
 
@@ -98,12 +100,13 @@ export function detectPitchYIN(
   }
 
   const frequency = sampleRate / refinedTau;
-  if (!Number.isFinite(frequency) || frequency < 70 || frequency > 2200) {
+  if (!Number.isFinite(frequency) || frequency < 70 || frequency > 2600) {
     return { rms, reading: null };
   }
 
+  const refHz = Number.isFinite(referencePitchHz) && referencePitchHz > 300 ? referencePitchHz : 440;
   const clarity = Math.max(0, Math.min(1, 1 - cmndf[bestTau]));
-  const exactMidi = 69 + 12 * Math.log2(frequency / 440);
+  const exactMidi = 69 + 12 * Math.log2(frequency / refHz);
   const midi = Math.round(exactMidi);
   const cents = Math.round((exactMidi - midi) * 100);
   const noteName = NOTE_NAMES[((midi % 12) + 12) % 12];
@@ -128,15 +131,18 @@ export function detectPitchYIN(
 export class MicrophonePitchEngine {
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private chordAnalyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private stream: MediaStream | null = null;
   private buffer: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
+  private freqBuffer: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(4096 * 4));
   private rafId: number | null = null;
   private running = false;
 
   async start(
     onFrame: (rms: number, reading: PitchReading | null) => void,
-    getParams: () => { rmsThreshold: number; yinThreshold: number }
+    getParams: () => { rmsThreshold: number; yinThreshold: number; referencePitchHz?: number },
+    onSpectrumFrame?: (frame: SpectrumFrame) => void
   ): Promise<void> {
     if (this.running) return;
 
@@ -162,27 +168,48 @@ export class MicrophonePitchEngine {
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0;
 
+    // Dedicated high-resolution FFT analyser for polyphonic chord detection (zero impact on YIN)
+    const chordAnalyser = audioContext.createAnalyser();
+    chordAnalyser.fftSize = 8192;
+    chordAnalyser.smoothingTimeConstant = 0.25;
+
     const source = audioContext.createMediaStreamSource(stream);
     source.connect(analyser);
+    source.connect(chordAnalyser);
 
     this.stream = stream;
     this.audioContext = audioContext;
     this.analyser = analyser;
+    this.chordAnalyser = chordAnalyser;
     this.source = source;
     this.buffer = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+    this.freqBuffer = new Float32Array(new ArrayBuffer(chordAnalyser.frequencyBinCount * 4));
     this.running = true;
 
     const loop = () => {
       if (!this.running || !this.analyser || !this.audioContext) return;
       this.analyser.getFloatTimeDomainData(this.buffer);
-      const { rmsThreshold, yinThreshold } = getParams();
+      const { rmsThreshold, yinThreshold, referencePitchHz } = getParams();
       const { rms, reading } = detectPitchYIN(
         this.buffer,
         this.audioContext.sampleRate,
         rmsThreshold,
-        yinThreshold
+        yinThreshold,
+        referencePitchHz ?? 440
       );
       onFrame(rms, reading);
+
+      if (onSpectrumFrame && this.chordAnalyser) {
+        this.chordAnalyser.getFloatFrequencyData(this.freqBuffer);
+        onSpectrumFrame({
+          magnitudesDb: this.freqBuffer,
+          sampleRate: this.audioContext.sampleRate,
+          fftSize: this.chordAnalyser.fftSize,
+          rms,
+          timestamp: performance.now(),
+        });
+      }
+
       this.rafId = requestAnimationFrame(loop);
     };
 
@@ -212,6 +239,7 @@ export class MicrophonePitchEngine {
       this.audioContext = null;
     }
     this.analyser = null;
+    this.chordAnalyser = null;
   }
 
   isRunning(): boolean {

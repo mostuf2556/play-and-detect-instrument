@@ -34,6 +34,7 @@ import {
 import { fluteSynth } from './audio/fluteSynth';
 import { guitarSynth } from './audio/guitarSynth';
 import { pianoSynth } from './audio/pianoSynth';
+import { evaluateChordSpectrum, SpectrumFrame } from './audio/chordDetector';
 import { MicrophonePitchEngine } from './audio/pitchDetector';
 import { DetectionFeedbackBar } from './components/DetectionFeedbackBar';
 import { DiagnosticLogModal, DiagnosticLogPanel } from './components/DiagnosticLogModal';
@@ -58,7 +59,12 @@ import {
   recordedTakeToSong,
   saveRecordedTakes,
 } from './services/recordingService';
-import { getFluteFingering, getFluteTargetMidi } from './music/fluteFingering';
+import {
+  YAMAHA_YRS24B_SPECS,
+  getWindFingeringInfo,
+  getWindReferenceHz,
+  getWindTargetMidi,
+} from './music/fluteFingering';
 import {
   ChordOption,
   LeftHandOption,
@@ -87,6 +93,7 @@ import {
   SongGenerationReport,
 } from './services/aiProviders';
 import {
+  FluteModel,
   FeedbackState,
   LoopRange,
   NATURAL_NOTE_COLOR_LEGEND,
@@ -222,6 +229,7 @@ function loadLayout(): WorkspaceLayoutState {
 
 const DEFAULT_SETTINGS: PracticeSettings = {
   instrument: 'guitar',
+  fluteModel: 'yamaha-yrs24b',
   pianoHandPractice: 'both',
   leftHandStyle: 'triad-block',
   playMode: 'wait',
@@ -512,11 +520,22 @@ export default function App() {
   const recPlayTimersRef = useRef<number[]>([]);
   const recPlayRafRef = useRef<number | null>(null);
   const recPlayStartRef = useRef(0);
+  const [pianoMatchedMidis, setPianoMatchedMidis] = useState<number[]>([]);
+  const pianoNoteLastSeenRef = useRef<Record<number, number>>({});
+  const pianoChordHoldStartRef = useRef<number | null>(null);
+  const lastPianoChordUiRef = useRef<number>(0);
   const lastPitchSeenAtRef = useRef<number>(0);
   const gameMicHandlerRef = useRef<((reading: PitchReading) => void) | null>(null);
   const registerGameMicHandler = useCallback(
     (handler: ((reading: PitchReading) => void) | null) => {
       gameMicHandlerRef.current = handler;
+    },
+    []
+  );
+  const gameSpectrumHandlerRef = useRef<((frame: SpectrumFrame) => void) | null>(null);
+  const registerGameSpectrumHandler = useCallback(
+    (handler: ((frame: SpectrumFrame) => void) | null) => {
+      gameSpectrumHandlerRef.current = handler;
     },
     []
   );
@@ -755,18 +774,29 @@ export default function App() {
     [activePianoRhMidi]
   );
 
-  const activeFluteMidi = useMemo(() => getFluteTargetMidi(targetNote), [targetNote]);
+  const activeFluteMidi = useMemo(
+    () => getWindTargetMidi(targetNote, settings.fluteModel),
+    [targetNote, settings.fluteModel]
+  );
   const activeFluteHint = useMemo(() => {
     if (activeFluteMidi === null) return undefined;
-    const f = getFluteFingering(activeFluteMidi);
-    return {
-      midi: f.midi,
-      label: f.label,
-      register: f.register,
-      summary: f.summary,
-      airTip: f.airTip,
-    };
-  }, [activeFluteMidi]);
+    return getWindFingeringInfo(activeFluteMidi, settings.fluteModel);
+  }, [activeFluteMidi, settings.fluteModel]);
+
+  const handleFluteModelChange = useCallback((fluteModel: FluteModel) => {
+    setSettings((s) => ({ ...s, fluteModel }));
+    settingsRef.current = { ...settingsRef.current, fluteModel };
+  }, []);
+
+  const getFluteSynthOptions = useCallback(
+    (model?: FluteModel) => {
+      const m = model ?? settingsRef.current.fluteModel;
+      return m === 'yamaha-yrs24b'
+        ? { voice: 'recorder' as const, referenceHz: YAMAHA_YRS24B_SPECS.referencePitchHz }
+        : { voice: 'boehm' as const, referenceHz: 440 };
+    },
+    []
+  );
 
   const measureChordOverridesRef = useRef(measureChordOverrides);
   const activeLhOptionRef = useRef(activeLhOption);
@@ -798,6 +828,9 @@ export default function App() {
 
     holdStartRef.current = null;
     pitchHistoryRef.current = [];
+    pianoNoteLastSeenRef.current = {};
+    pianoChordHoldStartRef.current = null;
+    setPianoMatchedMidis([]);
     cooldownUntilRef.current = performance.now() + ADVANCE_COOLDOWN_MS;
 
     const activeLoop = loopRef.current;
@@ -848,6 +881,133 @@ export default function App() {
     }
   }, []);
 
+  const getPianoExpectedMidis = useCallback(
+    (ev: Song['events'][number], activeSettings: PracticeSettings): number[] => {
+      const rhMidi = getPianoMelodyMidi(ev);
+      const lhMidis = activeLhOptionRef.current.midis;
+      if (activeSettings.pianoHandPractice === 'right') {
+        return rhMidi !== null ? [rhMidi] : [];
+      }
+      if (activeSettings.pianoHandPractice === 'left') {
+        return Array.from(new Set(lhMidis));
+      }
+      return Array.from(new Set([...(lhMidis ?? []), ...(rhMidi !== null ? [rhMidi] : [])]));
+    },
+    []
+  );
+
+  const completePianoChordMatch = useCallback(
+    (ev: Song['events'][number], expectedMidis: number[], isInstantPluck: boolean) => {
+      const activeSettings = settingsRef.current;
+      const label = expectedMidis.map((m) => midiToNoteLabel(m).replace(/\d+$/, '')).join('+');
+      const isTimedPlayAlong = isPlayAlongRef.current && activeSettings.playMode === 'free';
+
+      if (activeSettings.playConfirmationTone) {
+        pianoSynth.playMatchedChime();
+      }
+      setPianoMatchedMidis(expectedMidis);
+      setFeedback({
+        kind: 'matched',
+        detectedLabel: label,
+        cents: 0,
+      });
+
+      if (isTimedPlayAlong) {
+        setNoteStatuses((prev) => ({ ...prev, [ev.id]: 'matched' }));
+        if (!playAlongMatchedIdsRef.current.has(ev.id)) {
+          playAlongMatchedIdsRef.current.add(ev.id);
+          setPlayAlongStats((prev) => ({ ...prev, matched: prev.matched + 1 }));
+        }
+        return;
+      }
+
+      if (isPlayAlongRef.current && !playAlongMatchedIdsRef.current.has(ev.id)) {
+        playAlongMatchedIdsRef.current.add(ev.id);
+        setPlayAlongStats((prev) => ({
+          matched: prev.matched + 1,
+          attempted: prev.attempted + 1,
+        }));
+      }
+
+      const delayMs = isInstantPluck ? 140 : 0;
+      window.setTimeout(() => {
+        advanceCursor('matched');
+        window.setTimeout(() => {
+          setFeedback((f) =>
+            f.kind === 'matched'
+              ? { kind: micEngineRef.current?.isRunning() || isPlayAlongRef.current ? 'listening' : 'idle' }
+              : f
+          );
+        }, 300);
+      }, delayMs);
+    },
+    [advanceCursor]
+  );
+
+  const evaluatePianoChordSpectrum = useCallback(
+    (frame: SpectrumFrame) => {
+      const now = frame.timestamp;
+      if (now < cooldownUntilRef.current) return;
+
+      const activeSong = songRef.current;
+      const activeSettings = settingsRef.current;
+      if (activeSettings.instrument !== 'piano') return;
+      const ev = activeSong.events[currentIndexRef.current];
+      if (!ev || ev.isRest || ev.soundingMidi === undefined) return;
+
+      const expectedMidis = getPianoExpectedMidis(ev, activeSettings);
+      if (expectedMidis.length <= 1) return; // single-note targets handled by fast YIN
+
+      const base = computeDetectionParams(activeSettings);
+      const res = evaluateChordSpectrum(frame, expectedMidis, base.rmsThreshold);
+
+      const isBrokenStyle =
+        activeSettings.leftHandStyle === 'broken-arpeggio' ||
+        activeSettings.leftHandStyle === 'alberti';
+      const graceMs = isBrokenStyle ? 1500 : 420;
+      const seen = pianoNoteLastSeenRef.current;
+
+      if (res.isLoudEnough) {
+        for (const m of res.matchedMidis) {
+          seen[m] = now;
+        }
+      }
+
+      // If any-octave match is enabled, also accept octave-shifted matches from spectrum
+      const activeMatched = expectedMidis.filter(
+        (m) => seen[m] !== undefined && now - seen[m] <= graceMs
+      );
+
+      if (now - lastPianoChordUiRef.current > 55) {
+        lastPianoChordUiRef.current = now;
+        setPianoMatchedMidis(activeMatched);
+        if (activeMatched.length > 0 && activeMatched.length < expectedMidis.length) {
+          const detectedLabel = activeMatched
+            .map((m) => midiToNoteLabel(m).replace(/\d+$/, ''))
+            .join('+');
+          setFeedback({
+            kind: 'holding',
+            detectedLabel: `${detectedLabel} (${activeMatched.length}/${expectedMidis.length})`,
+            cents: 0,
+            progress: activeMatched.length / expectedMidis.length,
+          });
+        }
+      }
+
+      if (activeMatched.length === expectedMidis.length) {
+        if (pianoChordHoldStartRef.current === null) {
+          pianoChordHoldStartRef.current = now;
+        } else if (now - pianoChordHoldStartRef.current >= 70) {
+          pianoChordHoldStartRef.current = null;
+          completePianoChordMatch(ev, expectedMidis, false);
+        }
+      } else {
+        pianoChordHoldStartRef.current = null;
+      }
+    },
+    [getPianoExpectedMidis, completePianoChordMatch]
+  );
+
   const evaluatePitchAgainstTarget = useCallback(
     (reading: PitchReading, isInstantPluck = false) => {
       const now = performance.now();
@@ -857,6 +1017,63 @@ export default function App() {
       const activeSettings = settingsRef.current;
       const ev = activeSong.events[currentIndexRef.current];
       if (!ev || ev.isRest || ev.soundingMidi === undefined) return;
+
+      const isPiano = activeSettings.instrument === 'piano';
+      const isFlute = activeSettings.instrument === 'flute';
+
+      // For multi-note piano targets (Left-hand chord or Both hands), latch matching notes cleanly
+      // so neither keyboard presses nor YIN harmonics ever trigger false "Wrong note" flashes!
+      if (isPiano) {
+        const expectedMidis = getPianoExpectedMidis(ev, activeSettings);
+        if (expectedMidis.length > 1) {
+          const matchTarget = expectedMidis.find((tMidi) =>
+            activeSettings.matchMode === 'guitar-8vb'
+              ? reading.midi === tMidi
+              : ((reading.midi - tMidi) % 12 + 12) % 12 === 0
+          );
+
+          if (matchTarget !== undefined) {
+            const isBrokenStyle =
+              activeSettings.leftHandStyle === 'broken-arpeggio' ||
+              activeSettings.leftHandStyle === 'alberti';
+            const graceMs = isInstantPluck
+              ? 1800
+              : isBrokenStyle
+              ? 1500
+              : 480;
+            const seen = pianoNoteLastSeenRef.current;
+            seen[matchTarget] = now;
+            const activeMatched = expectedMidis.filter(
+              (m) => seen[m] !== undefined && now - seen[m] <= graceMs
+            );
+            setPianoMatchedMidis(activeMatched);
+
+            if (activeMatched.length === expectedMidis.length) {
+              completePianoChordMatch(ev, expectedMidis, isInstantPluck);
+            } else {
+              const detectedLabel = activeMatched
+                .map((m) => midiToNoteLabel(m).replace(/\d+$/, ''))
+                .join('+');
+              setFeedback({
+                kind: 'holding',
+                detectedLabel: `${detectedLabel} (${activeMatched.length}/${expectedMidis.length})`,
+                cents: reading.cents,
+                progress: activeMatched.length / expectedMidis.length,
+              });
+            }
+          } else if (isInstantPluck && (activeSettings.playMode === 'wait' || isPlayAlongRef.current)) {
+            const nearest = expectedMidis[0] ?? reading.midi;
+            setFeedback({
+              kind: 'wrong-note',
+              detectedLabel: reading.label,
+              detectedMidi: reading.midi,
+              direction: reading.midi > nearest ? 'higher' : 'lower',
+            });
+          }
+          // When mic hears a complex chord, let evaluatePianoChordSpectrum handle full detection
+          return;
+        }
+      }
 
       // Ignore transient octave/overtone glitches using a short median check
       if (!isInstantPluck) {
@@ -871,14 +1088,10 @@ export default function App() {
         }
       }
 
-      const isPiano = activeSettings.instrument === 'piano';
-      const isFlute = activeSettings.instrument === 'flute';
       const targetSoundingMidi = isPiano
-        ? activeSettings.pianoHandPractice === 'left'
-          ? activeLhOptionRef.current.midis[0] ?? 48
-          : getPianoMelodyMidi(ev) ?? 60
+        ? getPianoExpectedMidis(ev, activeSettings)[0] ?? getPianoMelodyMidi(ev) ?? 60
         : isFlute
-        ? getFluteTargetMidi(ev) ?? 72
+        ? getWindTargetMidi(ev, activeSettings.fluteModel) ?? 79
         : ev.soundingMidi;
       let isSamePitchClass = false;
       let semitoneDiff = reading.midi - targetSoundingMidi;
@@ -1007,7 +1220,7 @@ export default function App() {
         }
       }
     },
-    [advanceCursor, micActive]
+    [advanceCursor, getPianoExpectedMidis, completePianoChordMatch]
   );
 
   const stopMic = useCallback(() => {
@@ -1072,14 +1285,29 @@ export default function App() {
         },
         () => {
           const base = computeDetectionParams(settingsRef.current);
+          const referencePitchHz =
+            appModeRef.current !== 'game' && settingsRef.current.instrument === 'flute'
+              ? getWindReferenceHz(settingsRef.current.fluteModel)
+              : 440;
           // Slightly more forgiving clarity/gate while freely recording melodies
           if (isRecordingRef.current || appModeRef.current === 'record') {
             return {
               rmsThreshold: Math.max(0.004, base.rmsThreshold * 0.72),
               yinThreshold: Math.min(0.24, base.yinThreshold + 0.04),
+              referencePitchHz,
             };
           }
-          return base;
+          return { ...base, referencePitchHz };
+        },
+        (frame) => {
+          if (appModeRef.current === 'game') {
+            gameSpectrumHandlerRef.current?.(frame);
+          } else if (
+            appModeRef.current !== 'record' &&
+            settingsRef.current.instrument === 'piano'
+          ) {
+            evaluatePianoChordSpectrum(frame);
+          }
         }
       );
       setMicActive(true);
@@ -1115,7 +1343,7 @@ export default function App() {
       setMicActive(false);
       return false;
     }
-  }, [appendRecordedNote, evaluatePitchAgainstTarget, stopDemoPlayback]);
+  }, [appendRecordedNote, evaluatePitchAgainstTarget, evaluatePianoChordSpectrum, stopDemoPlayback]);
 
   // Monitor browser microphone permission changes so UI updates automatically when the user unblocks access
   useEffect(() => {
@@ -1594,14 +1822,14 @@ export default function App() {
     }
 
     if (settings.instrument === 'flute') {
-      const fm = getFluteTargetMidi(targetNote);
-      if (fm !== null) fluteSynth.playMidi(fm, dur);
+      const fm = getWindTargetMidi(targetNote, settings.fluteModel);
+      if (fm !== null) fluteSynth.playMidi(fm, dur, 0.24, getFluteSynthOptions(settings.fluteModel));
       return;
     }
 
     if (targetNote.soundingMidi === undefined) return;
     guitarSynth.playMidi(targetNote.soundingMidi, dur);
-  }, [targetNote, settings.bpm, settings.instrument, settings.pianoHandPractice, settings.leftHandStyle, activeLhOption]);
+  }, [targetNote, settings.bpm, settings.instrument, settings.fluteModel, settings.pianoHandPractice, settings.leftHandStyle, activeLhOption, getFluteSynthOptions]);
 
   const runPlaybackSequence = useCallback(
     (withDetection: boolean) => {
@@ -1692,8 +1920,15 @@ export default function App() {
               pianoSynth.playMidi(rh, Math.max(0.45, (durMs / 1000) * 1.15), 0.25);
             }
           } else if (activeSettings.instrument === 'flute' && !ev.isRest) {
-            const fm = getFluteTargetMidi(ev);
-            if (fm !== null) fluteSynth.playMidi(fm, Math.max(0.42, (durMs / 1000) * 1.02));
+            const fm = getWindTargetMidi(ev, activeSettings.fluteModel);
+            if (fm !== null) {
+              fluteSynth.playMidi(
+                fm,
+                Math.max(0.42, (durMs / 1000) * 1.02),
+                0.24,
+                getFluteSynthOptions(activeSettings.fluteModel)
+              );
+            }
           } else if (!ev.isRest && ev.soundingMidi !== undefined) {
             guitarSynth.playMidi(ev.soundingMidi, Math.max(0.45, (durMs / 1000) * 1.05));
           }
@@ -1855,8 +2090,8 @@ export default function App() {
       const rh = getPianoMelodyMidi(ev);
       if (rh !== null) pianoSynth.playMidi(rh, 1.2);
     } else if (settings.instrument === 'flute') {
-      const fm = getFluteTargetMidi(ev);
-      if (fm !== null) fluteSynth.playMidi(fm, 1.05);
+      const fm = getWindTargetMidi(ev, settings.fluteModel);
+      if (fm !== null) fluteSynth.playMidi(fm, 1.05, 0.24, getFluteSynthOptions(settings.fluteModel));
     } else if (ev.soundingMidi !== undefined) {
       guitarSynth.playMidi(ev.soundingMidi, 1.1);
     }
@@ -1886,14 +2121,15 @@ export default function App() {
   };
 
   const handlePlayFluteNote = (midi: number) => {
-    fluteSynth.playMidi(midi, 1.1);
+    const refHz = getWindReferenceHz(settings.fluteModel);
+    fluteSynth.playMidi(midi, 1.1, 0.24, getFluteSynthOptions(settings.fluteModel));
     if (isRecordingRef.current) {
       appendRecordedNote(midi, 'flute', 420);
     }
     if (appModeRef.current === 'record' || feedback.kind === 'complete') return;
 
     const fakeReading: PitchReading = {
-      frequency: 440 * Math.pow(2, (midi - 69) / 12),
+      frequency: refHz * Math.pow(2, (midi - 69) / 12),
       rms: 0.25,
       clarity: 1,
       midi,
@@ -2091,7 +2327,8 @@ export default function App() {
           label: midiToNoteLabel(nextMidi).replace('#', '♯'),
         };
         if (settingsRef.current.instrument === 'piano') pianoSynth.playMidi(nextMidi, 0.7, 0.24);
-        else if (settingsRef.current.instrument === 'flute') fluteSynth.playMidi(nextMidi, 0.7, 0.24);
+        else if (settingsRef.current.instrument === 'flute')
+          fluteSynth.playMidi(nextMidi, 0.7, 0.24, getFluteSynthOptions());
         else guitarSynth.playMidi(nextMidi, 0.7);
         return copy;
       });
@@ -2295,6 +2532,7 @@ export default function App() {
       }
       if (appModeRef.current === 'game' && nextMode !== 'game') {
         gameMicHandlerRef.current = null;
+        gameSpectrumHandlerRef.current = null;
       }
       if (nextMode === 'record' || nextMode === 'game') {
         setIsFretboardPopup(false);
@@ -2745,7 +2983,8 @@ export default function App() {
               onTogglePlayback={handleToggleRecordingPlayback}
               onAuditionNote={(midi) => {
                 if (settings.instrument === 'piano') pianoSynth.playMidi(midi, 1.1, 0.25);
-                else if (settings.instrument === 'flute') fluteSynth.playMidi(midi, 1.0, 0.24);
+                else if (settings.instrument === 'flute')
+                  fluteSynth.playMidi(midi, 1.0, 0.24, getFluteSynthOptions(settings.fluteModel));
                 else guitarSynth.playMidi(midi, 1.1);
               }}
               onDeleteNote={handleDeleteRecordedNote}
@@ -2788,10 +3027,12 @@ export default function App() {
                   />
                 ) : settings.instrument === 'flute' ? (
                   <FluteFingeringView
-                    targetMidi={latestPitch?.midi ?? 72}
+                    targetMidi={latestPitch?.midi ?? (settings.fluteModel === 'yamaha-yrs24b' ? 79 : 72)}
                     detectedMidi={latestPitch?.midi ?? null}
                     isWrongNote={false}
                     colorNotes={settings.colorNotes}
+                    fluteModel={settings.fluteModel}
+                    onFluteModelChange={handleFluteModelChange}
                     onPlayNote={handlePlayFluteNote}
                     scale={settings.fretboardScale}
                     onScaleChange={(fretboardScale) =>
@@ -2822,6 +3063,7 @@ export default function App() {
             onStartMic={() => startMic(false)}
             onStopMic={stopMic}
             onRegisterMicHandler={registerGameMicHandler}
+            onRegisterSpectrumHandler={registerGameSpectrumHandler}
             onBackToPractice={() => handleSwitchMode('practice')}
           />
         ) : (
@@ -3542,18 +3784,26 @@ export default function App() {
               {/* View switcher (Guitar: Staff/Tabs/Both · Piano: Both/RH/LH) + layer toggles + Popup */}
               <div className="flex flex-wrap items-center gap-2">
                 {settings.instrument === 'piano' ? (
-                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg" title="Choose which hand(s) drive cursor advancement (both hands are always shown)">
+                    <span className="pl-2 pr-1 text-[11px] font-medium text-[#78716C] whitespace-nowrap hidden sm:inline">
+                      Advance on:
+                    </span>
                     {(
                       [
+                        ['left', 'Left hand'],
                         ['both', 'Both hands'],
                         ['right', 'Right hand'],
-                        ['left', 'Left hand'],
                       ] as const
                     ).map(([mode, label]) => (
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => setSettings((s) => ({ ...s, pianoHandPractice: mode }))}
+                        onClick={() => {
+                          pianoNoteLastSeenRef.current = {};
+                          pianoChordHoldStartRef.current = null;
+                          setPianoMatchedMidis([]);
+                          setSettings((s) => ({ ...s, pianoHandPractice: mode }));
+                        }}
                         className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           settings.pianoHandPractice === mode
                             ? 'bg-white text-[#1C1917] shadow-sm'
@@ -3566,7 +3816,9 @@ export default function App() {
                   </div>
                 ) : settings.instrument === 'flute' ? (
                   <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECEAE4] text-[#44403C]">
-                    Concert Treble Staff
+                    {settings.fluteModel === 'yamaha-yrs24b'
+                      ? 'Yamaha YRS-24B · 8va (A4=442)'
+                      : 'Concert Treble Staff'}
                   </span>
                 ) : (
                   <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
@@ -3826,7 +4078,9 @@ export default function App() {
               {settings.instrument === 'piano'
                 ? 'Grand Staff pairs treble clef (Right Hand, emerald) with bass clef (Left Hand, cobalt) · Change the chord or LH pattern below to update both staves live'
                 : settings.instrument === 'flute'
-                ? 'Standard concert-pitch treble clef (no 8vb) · Click any note to jump directly there · Boehm key chart below updates automatically'
+                ? settings.fluteModel === 'yamaha-yrs24b'
+                  ? 'Yamaha YRS-24B soprano recorder in C · Baroque fingering · A4 = 442 Hz · 12.88 in, ~3.2 oz (8va above written)'
+                  : 'Standard concert-pitch treble clef (no 8vb) · Click any note to jump directly there · Boehm key chart below updates automatically'
                 : settings.notationView === 'tabs'
                 ? 'Numbers show the exact fret to press on each string (0 = open string) · Click any fret to jump directly there'
                 : settings.notationView === 'both'
@@ -4169,6 +4423,7 @@ export default function App() {
                         leftHandMidis={activeLhOption.midis}
                         leftHandFingers={activeLhOption.fingers}
                         pressedMidi={lastPressedPianoMidi}
+                        matchedMidis={pianoMatchedMidis}
                         detectedMidi={latestPitch?.midi ?? null}
                         isWrongNote={feedback.kind === 'wrong-note'}
                         handPractice={settings.pianoHandPractice}
@@ -4198,6 +4453,8 @@ export default function App() {
                         detectedMidi={latestPitch?.midi ?? null}
                         isWrongNote={feedback.kind === 'wrong-note'}
                         colorNotes={settings.colorNotes}
+                        fluteModel={settings.fluteModel}
+                        onFluteModelChange={handleFluteModelChange}
                         onPlayNote={handlePlayFluteNote}
                         scale={settings.fretboardScale}
                         onScaleChange={(fretboardScale) =>
@@ -4294,32 +4551,61 @@ export default function App() {
                       </div>
                     </>
                   ) : settings.instrument === 'flute' ? (
-                    <>
-                      <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-                          01. Breath &amp; embouchure
-                        </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
-                          Keep shoulders relaxed and aim a steady, focused airstream across the far edge of the embouchure hole. Use warm, gentle air for Low (C4–B4) and slightly faster air for Middle/High octaves.
-                        </p>
-                      </div>
-                      <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-                          02. Reading concert pitch
-                        </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
-                          Concert flute reads standard treble clef at sounding pitch (no <span className="italic">8</span> below). Toggle <strong className="text-[#1C1917]">Register</strong> hints above the staff to spot octave shifts quickly.
-                        </p>
-                      </div>
-                      <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-                          03. Microphone placement
-                        </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
-                          Place your mic 30–60 cm to the side of the headjoint so breath blasts don&apos;t clip the level meter. The pitch tracker now supports flute notes up to C7 (~2200 Hz).
-                        </p>
-                      </div>
-                    </>
+                    settings.fluteModel === 'yamaha-yrs24b' ? (
+                      <>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            01. Yamaha YRS-24B specs
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Key of C beginner soprano recorder with <strong className="text-[#1C1917]">Baroque (English)</strong> fingering · tuned to <strong className="text-[#1C1917]">A4 = 442 Hz</strong> · 12.88 in long, ~3.2 oz ABS body.
+                          </p>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            02. Reading 8va &amp; forked F
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Soprano recorder sounds one octave above written treble clef (marked with <span className="italic">8</span> above). On Baroque fingering, low F uses <strong className="text-[#1C1917]">T·1·2·3 | 4·–·6·7</strong>.
+                          </p>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            03. Breath &amp; mic placement
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Use gentle &ldquo;du&rdquo; air for low notes and pinch the back thumb hole for upper register (E5–D6 written). Keep your mic 40–60 cm away; tracker reads up to 2600 Hz @ 442 Hz.
+                          </p>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            01. Breath &amp; embouchure
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Keep shoulders relaxed and aim a steady, focused airstream across the far edge of the embouchure hole. Use warm, gentle air for Low (C4–B4) and slightly faster air for Middle/High octaves.
+                          </p>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            02. Reading concert pitch
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Concert flute reads standard treble clef at sounding pitch (no <span className="italic">8</span> below). Toggle <strong className="text-[#1C1917]">Register</strong> hints above the staff to spot octave shifts quickly.
+                          </p>
+                        </div>
+                        <div className="space-y-1.5">
+                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                            03. Microphone placement
+                          </h3>
+                          <p className="text-sm text-[#57534E] leading-relaxed">
+                            Place your mic 30–60 cm to the side of the headjoint so breath blasts don&apos;t clip the level meter. The pitch tracker supports flute and recorder notes up to 2600 Hz.
+                          </p>
+                        </div>
+                      </>
+                    )
                   ) : (
                     <>
                       <div className="space-y-1.5">
@@ -4438,6 +4724,7 @@ export default function App() {
                     leftHandMidis={activeLhOption.midis}
                     leftHandFingers={activeLhOption.fingers}
                     pressedMidi={lastPressedPianoMidi}
+                    matchedMidis={pianoMatchedMidis}
                     detectedMidi={latestPitch?.midi ?? null}
                     isWrongNote={feedback.kind === 'wrong-note'}
                     handPractice={settings.pianoHandPractice}
@@ -4455,6 +4742,8 @@ export default function App() {
                     detectedMidi={latestPitch?.midi ?? null}
                     isWrongNote={feedback.kind === 'wrong-note'}
                     colorNotes={settings.colorNotes}
+                    fluteModel={settings.fluteModel}
+                    onFluteModelChange={handleFluteModelChange}
                     onPlayNote={handlePlayFluteNote}
                     scale={settings.fretboardScale}
                     onScaleChange={(fretboardScale) =>
@@ -4516,7 +4805,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-4">
             <span>
               {appMode === 'game'
-                ? 'Guitar Game · Play the note on your real guitar to jump over each rolling rock'
+                ? 'Fretboard Drop · Match the falling block on your real guitar neck'
                 : appMode === 'record'
                 ? settings.instrument === 'piano'
                   ? 'Shortcuts: A–K / Z–M play piano notes while recording'

@@ -36,47 +36,71 @@ class StudioFluteSynth {
     return this.noiseBuffer;
   }
 
-  playMidi(midi: number, durationSec = 1.0, volume = 0.24): void {
+  playMidi(
+    midi: number,
+    durationSec = 1.0,
+    volume = 0.24,
+    options?: { referenceHz?: number; voice?: 'boehm' | 'recorder' }
+  ): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const clampedMidi = Math.max(55, Math.min(96, midi));
-    const freq = midiToFrequency(clampedMidi);
+    const voice = options?.voice ?? 'boehm';
+    const refHz = options?.referenceHz ?? (voice === 'recorder' ? 442 : 440);
+    const clampedMidi = Math.max(55, Math.min(100, midi));
+    const freq = midiToFrequency(clampedMidi, refHz);
     const now = ctx.currentTime;
     const dur = Math.max(0.28, durationSec);
-    const attack = Math.min(0.085, dur * 0.25);
-    const release = Math.min(0.18, dur * 0.3);
+    const attack = voice === 'recorder' ? Math.min(0.042, dur * 0.16) : Math.min(0.085, dur * 0.25);
+    const release = voice === 'recorder' ? Math.min(0.11, dur * 0.22) : Math.min(0.18, dur * 0.3);
 
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, now);
     masterGain.gain.linearRampToValueAtTime(volume, now + attack);
-    masterGain.gain.setValueAtTime(volume * 0.9, Math.max(now + attack, now + dur - release));
+    masterGain.gain.setValueAtTime(
+      volume * (voice === 'recorder' ? 0.92 : 0.9),
+      Math.max(now + attack, now + dur - release)
+    );
     masterGain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.04);
 
-    // Subtle natural flute warmth filter
+    // Subtle natural flute/recorder warmth filter
     const toneFilter = ctx.createBiquadFilter();
     toneFilter.type = 'lowpass';
-    toneFilter.frequency.setValueAtTime(Math.min(6000, freq * 5.2), now);
-    toneFilter.Q.value = 0.7;
+    toneFilter.frequency.setValueAtTime(
+      Math.min(7200, freq * (voice === 'recorder' ? 4.4 : 5.2)),
+      now
+    );
+    toneFilter.Q.value = voice === 'recorder' ? 0.9 : 0.7;
 
     toneFilter.connect(masterGain);
     masterGain.connect(ctx.destination);
 
-    // Gentle vibrato LFO
+    // Gentle vibrato LFO (lighter on straight-windway ABS soprano recorder)
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     lfo.type = 'sine';
-    lfo.frequency.value = 5.2;
+    lfo.frequency.value = voice === 'recorder' ? 4.8 : 5.2;
     lfoGain.gain.setValueAtTime(0.0, now);
-    lfoGain.gain.linearRampToValueAtTime(freq * 0.0065, now + Math.min(0.32, dur * 0.6));
+    lfoGain.gain.linearRampToValueAtTime(
+      freq * (voice === 'recorder' ? 0.0022 : 0.0065),
+      now + Math.min(0.32, dur * 0.6)
+    );
     lfo.connect(lfoGain);
 
-    // Core flute partials: pure fundamental + soft 2nd & 3rd harmonics
-    const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> = [
-      { ratio: 1, gain: 0.74, type: 'sine' },
-      { ratio: 2, gain: 0.19, type: 'sine' },
-      { ratio: 3, gain: 0.05, type: 'triangle' },
-    ];
+    // Core partials: pure fundamental + soft woody/hollow overtones
+    const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> =
+      voice === 'recorder'
+        ? [
+            { ratio: 1, gain: 0.82, type: 'sine' },
+            { ratio: 2, gain: 0.14, type: 'sine' },
+            { ratio: 3, gain: 0.075, type: 'triangle' },
+            { ratio: 4, gain: 0.025, type: 'sine' },
+          ]
+        : [
+            { ratio: 1, gain: 0.74, type: 'sine' },
+            { ratio: 2, gain: 0.19, type: 'sine' },
+            { ratio: 3, gain: 0.05, type: 'triangle' },
+          ];
 
     partials.forEach(({ ratio, gain, type }) => {
       const osc = ctx.createOscillator();
@@ -91,20 +115,29 @@ class StudioFluteSynth {
       osc.stop(now + dur + 0.08);
     });
 
-    // Subtle embouchure breath layer (strongest during attack)
+    // Subtle windway chiff / embouchure breath layer (strongest during attack)
     const breathSrc = ctx.createBufferSource();
     breathSrc.buffer = this.getNoiseBuffer(ctx);
     breathSrc.loop = true;
 
     const breathFilter = ctx.createBiquadFilter();
     breathFilter.type = 'bandpass';
-    breathFilter.frequency.setValueAtTime(Math.min(4800, freq * 2.1), now);
-    breathFilter.Q.value = 2.6;
+    breathFilter.frequency.setValueAtTime(
+      Math.min(5400, freq * (voice === 'recorder' ? 2.6 : 2.1)),
+      now
+    );
+    breathFilter.Q.value = voice === 'recorder' ? 3.2 : 2.6;
 
     const breathGain = ctx.createGain();
     breathGain.gain.setValueAtTime(0.0001, now);
-    breathGain.gain.linearRampToValueAtTime(volume * 0.14, now + 0.03);
-    breathGain.gain.exponentialRampToValueAtTime(volume * 0.045, now + Math.min(0.16, dur * 0.5));
+    breathGain.gain.linearRampToValueAtTime(
+      volume * (voice === 'recorder' ? 0.11 : 0.14),
+      now + (voice === 'recorder' ? 0.018 : 0.03)
+    );
+    breathGain.gain.exponentialRampToValueAtTime(
+      volume * (voice === 'recorder' ? 0.022 : 0.045),
+      now + Math.min(voice === 'recorder' ? 0.08 : 0.16, dur * 0.5)
+    );
     breathGain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.03);
 
     breathSrc.connect(breathFilter);

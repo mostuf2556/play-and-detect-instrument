@@ -72,6 +72,20 @@ class NylonGuitarSynth {
     });
   }
 
+  playChord(soundingMidis: number[], durationSec = 1.6, volume = 0.22, strumMs = 28): void {
+    const sorted = [...soundingMidis].sort((a, b) => a - b);
+    const perNoteVol = Math.max(0.11, volume / Math.sqrt(Math.max(1, sorted.length)));
+    sorted.forEach((midi, idx) => {
+      if (idx === 0 || strumMs <= 0) {
+        this.playMidi(midi, durationSec, perNoteVol);
+      } else {
+        window.setTimeout(() => {
+          this.playMidi(midi, durationSec, perNoteVol);
+        }, idx * strumMs);
+      }
+    });
+  }
+
   playMatchedChime(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

@@ -78,6 +78,7 @@ export type MatchMode = 'guitar-8vb' | 'any-octave';
 export type PlayMode = 'wait' | 'free';
 export type NotationViewMode = 'staff' | 'tabs' | 'both';
 export type InstrumentMode = 'guitar' | 'piano' | 'flute';
+export type FluteModel = 'yamaha-yrs24b' | 'boehm-flute';
 export type PianoHandPractice = 'both' | 'right' | 'left';
 export type LeftHandStyleId =
   | 'root-single'
@@ -145,6 +146,7 @@ export type FeedbackState =
 
 export interface PracticeSettings {
   instrument: InstrumentMode;
+  fluteModel: FluteModel;
   pianoHandPractice: PianoHandPractice;
   leftHandStyle: LeftHandStyleId;
   playMode: PlayMode;
@@ -247,8 +249,8 @@ export const FINGER_NAMES: Record<number, string> = {
   4: 'Pinky finger (4)',
 };
 
-export function midiToFrequency(midi: number): number {
-  return 440 * Math.pow(2, (midi - 69) / 12);
+export function midiToFrequency(midi: number, referenceHz = 440): number {
+  return referenceHz * Math.pow(2, (midi - 69) / 12);
 }
 
 export function midiToNoteLabel(midi: number): string {

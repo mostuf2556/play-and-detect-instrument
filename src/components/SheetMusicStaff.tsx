@@ -11,7 +11,12 @@ import {
   Song,
   getNoteColorByMidi,
 } from '../types/music';
-import { getFluteFingering, getFluteTargetMidi } from '../music/fluteFingering';
+import {
+  getFluteFingering,
+  getFluteTargetMidi,
+  getRecorderFingering,
+  getRecorderTargetMidi,
+} from '../music/fluteFingering';
 
 interface SheetMusicStaffProps {
   song: Song;
@@ -466,7 +471,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 strokeWidth={1.5}
               />
 
-              {/* Treble clef (G-clef) + classical guitar 8vb mark (omitted for concert flute) */}
+              {/* Treble clef (G-clef): guitar 8vb below, soprano recorder 8va above, concert flute plain */}
               <g transform={`translate(${SYSTEM_PADDING_LEFT + 6}, ${staffTopY - 14})`}>
                 <text
                   x="0"
@@ -478,6 +483,19 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 >
                   𝄞
                 </text>
+                {instrument === 'flute' && settings.fluteModel === 'yamaha-yrs24b' && (
+                  <text
+                    x="15"
+                    y="10"
+                    fontSize="11"
+                    fontStyle="italic"
+                    fontWeight="600"
+                    fill="#57534E"
+                    fontFamily="Fraunces, Georgia, serif"
+                  >
+                    8
+                  </text>
+                )}
                 {instrument !== 'flute' && (
                   <text
                     x="15"
@@ -689,10 +707,12 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 sys.events.map((pe) => {
                   if (pe.index !== currentIndex) return null;
                   const targetWrittenMidi = pe.event.writtenMidi ?? 60;
-                  // Map sounding detected pitch back to written pitch (+12 in guitar-8vb mode; concert pitch for flute)
+                  // Map sounding detected pitch back to written pitch (+12 guitar 8vb; -12 soprano recorder 8va; concert pitch for Boehm flute)
                   const detectedWrittenMidi =
                     instrument === 'flute'
-                      ? detectedMidi
+                      ? settings.fluteModel === 'yamaha-yrs24b'
+                        ? detectedMidi - 12
+                        : detectedMidi
                       : settings.matchMode === 'guitar-8vb'
                       ? detectedMidi + 12
                       : targetWrittenMidi + (detectedMidi - (pe.event.soundingMidi ?? 48));
@@ -792,6 +812,12 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       >
                         {instrument === 'flute'
                           ? (() => {
+                              if (settings.fluteModel === 'yamaha-yrs24b') {
+                                const rm = getRecorderTargetMidi(ev);
+                                if (rm === null) return '';
+                                const r = getRecorderFingering(rm);
+                                return `${r.thumb === 'half' ? 'T◐' : r.thumb === 'closed' ? 'T' : 'O'}·${r.writtenLabel}`;
+                              }
                               const fm = getFluteTargetMidi(ev);
                               if (fm === null) return '';
                               const f = getFluteFingering(fm);

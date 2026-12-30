@@ -266,8 +266,9 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
     }
   }, [activeSystemIndex, settings.autoScroll]);
 
-  const rhOpacity = settings.pianoHandPractice === 'left' ? 0.38 : 1;
-  const lhOpacity = settings.pianoHandPractice === 'right' ? 0.38 : 1;
+  // Always present both hands clearly regardless of which hand drives cursor advancement
+  const rhOpacity = 1;
+  const lhOpacity = 1;
 
   const getRHEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
     if (ev.isRest) return '#57534E';
