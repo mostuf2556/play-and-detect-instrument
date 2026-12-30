@@ -16,11 +16,17 @@ import { copyTextToClipboard } from '../services/diagnosticLog';
 import {
   buildBlankSongTemplate,
   downloadCustomSongsBundle,
+  downloadSongAbc,
   downloadSongJson,
   exportSongToJson,
   exportSongToMidi,
+  looksLikeAbcNotation,
+  looksLikeMusicXml,
+  parseImportedAbcNotation,
   parseImportedJsonSongs,
   parseImportedMidiFile,
+  parseImportedMusicXml,
+  parseImportedMxlFile,
 } from '../services/songPortability';
 
 interface ImportExportSongModalProps {
@@ -164,12 +170,20 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
     setImportError(null);
     const trimmed = pastedJson.trim();
     if (!trimmed) {
-      setImportError('Paste song JSON or choose a .mid / .json file first.');
+      setImportError('Paste JSON, MusicXML, or ABC notation—or choose a song file first.');
       return;
     }
     try {
-      const imported = parseImportedJsonSongs(trimmed);
-      stageParsedSongs(imported, 'Pasted JSON');
+      if (looksLikeMusicXml(trimmed)) {
+        const song = parseImportedMusicXml(trimmed, 'Pasted MusicXML', instrument);
+        stageParsedSongs([song], 'Pasted MusicXML');
+      } else if (!trimmed.startsWith('{') && !trimmed.startsWith('[') && looksLikeAbcNotation(trimmed)) {
+        const song = parseImportedAbcNotation(trimmed, 'Pasted ABC Tune', instrument);
+        stageParsedSongs([song], 'Pasted ABC');
+      } else {
+        const imported = parseImportedJsonSongs(trimmed);
+        stageParsedSongs(imported, 'Pasted JSON');
+      }
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
     }
@@ -183,10 +197,31 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
         const buf = await file.arrayBuffer();
         const song = parseImportedMidiFile(new Uint8Array(buf), file.name, instrument);
         stageParsedSongs([song], file.name);
+      } else if (lower.endsWith('.mxl')) {
+        const buf = await file.arrayBuffer();
+        const song = await parseImportedMxlFile(new Uint8Array(buf), file.name, instrument);
+        stageParsedSongs([song], file.name);
+      } else if (lower.endsWith('.musicxml') || lower.endsWith('.xml')) {
+        const text = await file.text();
+        const song = parseImportedMusicXml(text, file.name, instrument);
+        stageParsedSongs([song], file.name);
+      } else if (lower.endsWith('.abc')) {
+        const text = await file.text();
+        const song = parseImportedAbcNotation(text, file.name, instrument);
+        stageParsedSongs([song], file.name);
       } else {
         const text = await file.text();
-        const imported = parseImportedJsonSongs(text);
-        stageParsedSongs(imported, file.name);
+        const trimmed = text.trim();
+        if (looksLikeMusicXml(trimmed)) {
+          const song = parseImportedMusicXml(trimmed, file.name, instrument);
+          stageParsedSongs([song], file.name);
+        } else if (!trimmed.startsWith('{') && !trimmed.startsWith('[') && looksLikeAbcNotation(trimmed)) {
+          const song = parseImportedAbcNotation(trimmed, file.name, instrument);
+          stageParsedSongs([song], file.name);
+        } else {
+          const imported = parseImportedJsonSongs(trimmed);
+          stageParsedSongs(imported, file.name);
+        }
       }
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
@@ -265,7 +300,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
               Import &amp; Export Songs
             </h2>
             <p className="text-xs text-[#78716C] mt-0.5">
-              Import MIDI or JSON directly into your custom library without replacing any existing song.
+              Import MIDI, MusicXML (.musicxml / .xml / .mxl), ABC, or JSON directly into your custom library.
             </p>
           </div>
           <button
@@ -297,7 +332,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              Import (.mid / .json)
+              Import Song
             </button>
             <button
               type="button"
@@ -491,7 +526,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".json,.corda.json,.mid,.midi,application/json,audio/midi"
+                  accept=".json,.corda.json,.mid,.midi,.musicxml,.xml,.mxl,.abc,.txt,application/json,audio/midi,application/xml,text/xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -510,10 +545,10 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                 >
                   <FileMusic className="w-7 h-7 mx-auto text-[#0F6B4E] mb-2" />
                   <p className="text-sm font-semibold text-[#1C1917]">
-                    Drop a `.mid` / `.midi` or `.corda.json` file here
+                    Drop a MIDI, MusicXML, MXL, ABC, or JSON file here
                   </p>
                   <p className="text-xs text-[#78716C] mt-1 mb-3">
-                    Adds directly as a new custom song—you can review and rename it before saving.
+                    Supports .mid, .midi, .musicxml, .xml, .mxl, .abc, and .corda.json — review &amp; rename before saving.
                   </p>
                   <button
                     type="button"
@@ -521,14 +556,14 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1C1917] text-white hover:bg-[#292524] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    Choose file (.mid / .json)
+                    Choose song file
                   </button>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label htmlFor="import-song-json" className="text-xs font-medium text-[#57534E]">
-                      Or paste song JSON
+                      Or paste MusicXML, ABC notation, or Corda JSON
                     </label>
                     <button
                       type="button"
@@ -538,7 +573,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                       }}
                       className="text-xs text-[#0F6B4E] hover:underline cursor-pointer"
                     >
-                      Load sample template
+                      Load JSON template
                     </button>
                   </div>
                   <textarea
@@ -550,7 +585,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     }}
                     rows={6}
                     spellCheck={false}
-                    placeholder='Paste exported JSON or { "title": "My Song", "events": [{ "writtenNote": "C4", "beats": 1 }] }'
+                    placeholder={'Paste ABC (X:1 / T:Title / M:4/4 / K:C ...), MusicXML (<score-partwise>...), or Corda JSON'}
                     className="w-full p-3 text-xs font-mono rounded-xl border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
                   />
                 </div>
@@ -575,7 +610,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    Review &amp; Name JSON
+                    Parse &amp; Review
                   </button>
                 </div>
               </div>
@@ -613,6 +648,14 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     >
                       <FileMusic className="w-3.5 h-3.5" />
                       Export .mid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadSongAbc(activeSong)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <FileMusic className="w-3.5 h-3.5" />
+                      Export .abc
                     </button>
                     <button
                       type="button"

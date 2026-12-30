@@ -11,7 +11,7 @@ This file is the single source of truth for AI agents and human contributors wor
 1. **Read First:** Review this file, relevant source files, and existing conventions before editing code.
 2. **Pure Client-Side Architecture:** Do **not** add a backend server or hardcode secrets/API keys. All audio synthesis, YIN pitch detection, MIDI generation, and `localStorage` persistence run strictly in the browser/WebView.
 3. **Preserve Design System:** Warm conservatory palette (`#F8F7F4` canvas, `#FFFFFF` cards, `#1C1917` ink, `#0F6B4E` emerald match, `#1D4ED8` cobalt active, `#B91C1C` crimson error; `Fraunces` / `Plus Jakarta Sans` / `IBM Plex Mono`).
-4. **Protect Built-In Songs:** Never overwrite or delete songs in `BUILT_IN_SONG_IDS` (`/src/data/songs.ts`). Store AI-fetched or recorded songs separately in `localStorage`.
+4. **Protect Built-In Songs:** Never overwrite or delete songs in `BUILT_IN_SONG_IDS` (`/src/data/library.ts` + `/src/data/songs/<id>.ts`). Store AI-fetched or recorded songs separately in `localStorage`.
 5. **Isolate Record Song Mode:** Keep `appMode === 'record'` strictly decoupled from Practice cursor, keyboard shortcuts (`Space`, `ArrowLeft`, `ArrowRight`, `R`), and auto-scroll.
 6. **AI Scope Rule:** MIDI generation is strictly deterministic/client-side (`midiGenerator.ts`). OpenRouter AI in Record Song is **only** used to identify the song name/artist from the auto-generated MIDI data.
 7. **Always Verify Before Finishing:** Run `npm run lint` (`tsc --noEmit`) and `npm run build`. Never leave failing checks.
@@ -30,13 +30,13 @@ This file is the single source of truth for AI agents and human contributors wor
 | Pitch detection (YIN) | `src/audio/pitchDetector.ts` (range up to `2200 Hz` / ~C7 for concert flute) |
 | Web Audio synths | `src/audio/guitarSynth.ts`, `src/audio/pianoSynth.ts`, `src/audio/fluteSynth.ts` |
 | Music theory helpers | `src/music/pianoHarmony.ts`, `src/music/fluteFingering.ts` |
-| Built-in repertoire | `src/data/songs.ts` (`BUILT_IN_SONG_IDS` — 32 protected built-in songs including 16 rhymes, ordered by `popularityRank` with per-song `accentColor`) |
+| Built-in repertoire | `src/data/library.ts` (metadata-only index, `BUILT_IN_SONG_IDS`, lazy `loadBuiltInSong()` with cache), `src/data/songTypes.ts`, `src/data/songs/<id>.ts` (32 code-split song modules including 16 rhymes) |
 | Staff & instrument views | `src/components/SheetMusicStaff.tsx`, `src/components/GuitarTabView.tsx`, `src/components/GuitarFretboard.tsx`, `src/components/PianoGrandStaff.tsx`, `src/components/PianoKeyboard.tsx`, `src/components/LeftHandOptionsPanel.tsx`, `src/components/FluteFingeringView.tsx` |
 | Songs library | `src/components/SongsLibraryView.tsx` (Grid & List views, live filter, category tabs, difficulty filter, sort, custom song rename/delete) |
 | Guitar games hub | `src/components/GuitarGamesHub.tsx`, `src/components/GuitarKidsGame.tsx`, `src/components/games/FretSprintGame.tsx`, `src/components/games/FretMemoryGame.tsx`, `src/components/games/ChordTrainerGame.tsx` |
 | Coaching & settings | `src/components/PitchCoachPanel.tsx`, `src/components/DetectionFeedbackBar.tsx`, `src/components/PracticeLayoutBar.tsx`, `src/components/MicPermissionBanner.tsx` |
 | Record-to-MIDI studio | `src/components/RecordingStudio.tsx`, `src/services/midiGenerator.ts`, `src/services/recordingService.ts` |
-| Song portability | `src/services/songPortability.ts`, `src/components/ImportExportSongModal.tsx` |
+| Song portability | `src/services/songPortability.ts` (JSON, MIDI, MusicXML, MXL, ABC import + JSON/MIDI/ABC export), `src/components/ImportExportSongModal.tsx` |
 | AI song search & logs | `src/services/aiProviders.ts`, `src/services/diagnosticLog.ts`, `src/components/ReplaceSongModal.tsx`, `src/components/SongSearchReportPanel.tsx`, `src/components/DiagnosticLogModal.tsx` |
 | App shell | `src/App.tsx` |
 | Build & mobile config | `vite.config.ts`, `capacitor.config.json`, `package.json` |
@@ -126,6 +126,8 @@ Status legend: `[ ]` Backlog · `[~]` In Progress · `[x]` Done · `[!]` Blocked
 | T-054 | `[x]` | Header UX | Compact the top navigation bar (`h-12`, tighter spacing/buttons) and add a persistent **Auto-scroll** toggle button directly in the header | Typecheck & build verified |
 | T-055 | `[x]` | Repertoire | Append 6 classic nursery rhymes (*Baa, Baa, Black Sheep*, *Yankee Doodle*, *Ring Around the Rosie*, *Three Blind Mice*, *The Wheels on the Bus*, *Hickory Dickory Dock*) to `src/data/songs.ts` (32 built-in songs, 16 rhymes total) | Beat sums, typecheck & build verified |
 | T-056 | `[x]` | Audio / Volume | Add master playback volume boost (`0%–300%`, default `140%`) with soft `DynamicsCompressorNode` limiting across `guitarSynth.ts`, `pianoSynth.ts`, and `fluteSynth.ts`, persisted in `localStorage` and exposed in the Score transport bar and Settings | Typecheck & build verified |
+| T-057 | `[x]` | Song Portability | Expand song import/export in `songPortability.ts` and `ImportExportSongModal.tsx` to support MusicXML (`.musicxml`/`.xml`), compressed `.mxl` (native `DecompressionStream` ZIP reader), and ABC notation (`.abc` import & export) with paste auto-detection | Typecheck & build verified |
+| T-058 | `[x]` | Data Architecture | Split monolithic `src/data/songs.ts` into `src/data/songTypes.ts`, metadata-only `src/data/library.ts` with explicit Vite dynamic `import()` loaders and cache, and 32 individual `src/data/songs/<id>.ts` files loaded on demand | Typecheck & build verified |
 
 ### Future Backlog Ideas
 - `[ ]` **T-014 (Flute):** Add alternate/trill fingering options and upper-octave (`F6–C7`) chart entries.
@@ -185,6 +187,7 @@ Chronological log of user prompts and resulting engineering changes. Append new 
 | P-042 | Hide secondary controls under folding/tabs; add dedicated Songs tab with Grid & List views and filter; remove song length limits; choose between multiple guitar practice games | Removed truncation limits in `songPortability.ts`, `aiProviders.ts`, and `ReplaceSongModal.tsx`; added `SongsLibraryView.tsx` (`appMode: 'songs'`, Grid/List toggle, filter/sort, custom delete); built `GuitarGamesHub.tsx` + `FretSprintGame.tsx`, `FretMemoryGame.tsx`, and `ChordTrainerGame.tsx`; decluttered `App.tsx` Practice view with folded `Manage`, `Layout`, `Display`, `Loop` rows and a collapsible tabbed Tools Drawer (`Coach \| Settings \| Tips \| Logs`); guarded Practice shortcuts in `songs` mode. | T-048, T-049, T-050, T-051 | Done |
 | P-043 | Fireworks after song over; play selected song without delay; compact header with auto-scroll toggle; add more rhymes | Created `src/components/FireworksOverlay.tsx` triggered on completion in both live practice and playback; updated `runPlaybackSequence` and `handleSongChange` in `src/App.tsx` to start playback immediately upon selecting a song (from both Songs tab and Practice dropdown); compacted header to `h-12` with an always-visible `Auto-scroll` toggle; appended 6 classic rhymes to `src/data/songs.ts` (32 built-in songs / 16 rhymes). | T-052, T-053, T-054, T-055 | Done |
 | P-044 | Allow to set higher volume to the playback | Added `outputGain` + soft `DynamicsCompressorNode` limiter and `setMasterVolume(0..3.0)` to `guitarSynth.ts`, `pianoSynth.ts`, and `fluteSynth.ts`; added persisted `playbackVolume` (`1.4` default / `0%–300%` range) in `src/types/music.ts` and `src/App.tsx` with sliders in the Score transport bar and Settings panels. | T-056 | Done |
+| P-045 | Support song loading via popular formats; scalable file-per-song data loaded on demand with a library file | Added zero-dependency MusicXML (`.musicxml`/`.xml`), compressed `.mxl` (Central Directory ZIP + `DecompressionStream('deflate-raw')`), and ABC (`.abc` import/export) support in `songPortability.ts` and `ImportExportSongModal.tsx` with paste auto-detection; split `src/data/songs.ts` into `src/data/songTypes.ts`, metadata-only `src/data/library.ts` with explicit Vite lazy chunk loaders and cache, and 32 files in `src/data/songs/<id>.ts`; updated `App.tsx`, `SongsLibraryView.tsx`, and `ReplaceSongModal.tsx` for race-safe on-demand loading and auto-play on resolve. | T-057, T-058 | Done |
 
 ---
 

@@ -24,7 +24,7 @@ import {
   copyTextToClipboard,
   formatDiagnosticReportMarkdown,
 } from '../services/diagnosticLog';
-import { BUILT_IN_SONG_IDS } from '../data/songs';
+import { BUILT_IN_SONG_IDS } from '../data/library';
 import { Song } from '../types/music';
 import { SongSearchReportPanel } from './SongSearchReportPanel';
 

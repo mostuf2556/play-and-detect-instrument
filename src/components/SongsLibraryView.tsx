@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { BUILT_IN_SONG_IDS } from '../data/songs';
+import { BUILT_IN_SONG_IDS } from '../data/library';
 import { Song } from '../types/music';
 
 type SongCategoryTab = 'all' | 'rhyme' | 'classical' | 'folk' | 'study' | 'custom';
@@ -342,7 +342,7 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
             No songs match your filter
           </p>
           <p className="text-sm text-[#57534E]">
-            Try clearing your search, switching categories, or importing a MIDI or JSON file.
+            Try clearing your search, switching categories, or importing a MIDI, MusicXML, ABC, or JSON file.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
@@ -361,7 +361,7 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
               onClick={() => onOpenImportExport('import')}
               className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
             >
-              Import song (.mid / .json)
+              Import song (.mid / .xml / .abc / .json)
             </button>
           </div>
         </div>
@@ -454,7 +454,7 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
                 <div className="pt-3 mt-3 border-t border-[#F0EDE7] flex items-center justify-between gap-2">
                   <div className="text-[11px] font-mono tabular-nums text-[#57534E]">
                     {s.keySignature} · {s.timeSignature.beatsPerMeasure}/{s.timeSignature.beatUnit} ·{' '}
-                    {s.totalMeasures} bars · {playableCount} notes
+                    {s.totalMeasures} bars{playableCount > 0 ? ` · ${playableCount} notes` : ''}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -590,7 +590,7 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
                         {s.totalMeasures}
                       </td>
                       <td className="py-3 px-3 font-mono text-xs tabular-nums text-[#57534E] text-right whitespace-nowrap hidden sm:table-cell">
-                        {playableCount}
+                        {playableCount > 0 ? playableCount : '—'}
                       </td>
                       <td className="py-3 px-3 font-mono text-xs tabular-nums text-[#57534E] text-right whitespace-nowrap hidden lg:table-cell">
                         {s.defaultBpm}

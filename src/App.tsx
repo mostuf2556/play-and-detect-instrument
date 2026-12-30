@@ -88,11 +88,16 @@ import {
 } from './services/diagnosticLog';
 import {
   BUILT_IN_SONG_IDS,
-  SONGS,
+  SONG_LIBRARY,
+  createStubSong,
+  getCachedBuiltInSong,
+  loadBuiltInSong,
+} from './data/library';
+import {
   getFirstPlayableIndex,
   getNextPlayableIndex,
   getPrevPlayableIndex,
-} from './data/songs';
+} from './data/songTypes';
 import {
   AI_PROVIDERS,
   AiProviderPrefs,
@@ -327,10 +332,15 @@ function loadCompletedSongs(): Record<string, number> {
   }
 }
 
+function buildInitialBuiltInStubs(): Song[] {
+  return SONG_LIBRARY.map((summary) => getCachedBuiltInSong(summary.id) ?? createStubSong(summary));
+}
+
 function loadSongs(): Song[] {
+  const builtIns = buildInitialBuiltInStubs();
   try {
     const raw = localStorage.getItem(SONGS_KEY);
-    if (!raw) return SONGS;
+    if (!raw) return builtIns;
     const parsed = JSON.parse(raw) as unknown;
     if (Array.isArray(parsed) && parsed.length > 0) {
       const customSongs = parsed.filter(
@@ -345,12 +355,12 @@ function loadSongs(): Song[] {
               Array.isArray((s as Song).events)
           )
       );
-      return [...SONGS, ...customSongs];
+      return [...builtIns, ...customSongs];
     }
   } catch {
     // ignore corrupt storage
   }
-  return SONGS;
+  return builtIns;
 }
 
 function loadAiPrefs(): AiProviderPrefs {
@@ -424,7 +434,8 @@ function loadAiPrefs(): AiProviderPrefs {
 
 export default function App() {
   const [songs, setSongs] = useState<Song[]>(loadSongs);
-  const [selectedSongId, setSelectedSongId] = useState<string>(() => loadSongs()[0].id);
+  const [selectedSongId, setSelectedSongId] = useState<string>(() => SONG_LIBRARY[0].id);
+  const [isLoadingSong, setIsLoadingSong] = useState<boolean>(false);
   // Collapsible disclosure & tab states to keep Practice calm and uncluttered
   const [showSongActions, setShowSongActions] = useState(false);
   const [showLayoutControls, setShowLayoutControls] = useState(false);
@@ -440,13 +451,11 @@ export default function App() {
   const [aiPrefs, setAiPrefs] = useState<AiProviderPrefs>(loadAiPrefs);
   const [completedCounts, setCompletedCounts] =
     useState<Record<string, number>>(loadCompletedSongs);
-  const [currentIndex, setCurrentIndex] = useState<number>(() =>
-    getFirstPlayableIndex(loadSongs()[0])
-  );
+  const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [loop, setLoop] = useState<LoopRange>(() => ({
     enabled: false,
     startMeasure: 1,
-    endMeasure: loadSongs()[0].totalMeasures,
+    endMeasure: SONG_LIBRARY[0].totalMeasures,
   }));
   const [noteStatuses, setNoteStatuses] = useState<Record<string, NoteStatus>>({});
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
@@ -711,6 +720,8 @@ export default function App() {
   const cooldownUntilRef = useRef<number>(0);
   const demoTimerRef = useRef<number | null>(null);
   const lastUiFrameRef = useRef<number>(0);
+  const songLoadSeqRef = useRef<number>(0);
+  const pendingAutoPlayRef = useRef<string | null>(null);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -1652,9 +1663,15 @@ export default function App() {
   const handleSongChange = (newSongId: string, autoPlay = true) => {
     stopDemoPlayback();
     setShowFireworks(false);
-    const nextSong = songs.find((s) => s.id === newSongId);
-    if (!nextSong) return;
-    const firstIdx = getFirstPlayableIndex(nextSong);
+    const existing = songs.find((s) => s.id === newSongId);
+    if (!existing) return;
+
+    const nextSong =
+      BUILT_IN_SONG_IDS.has(newSongId) && existing.events.length === 0
+        ? getCachedBuiltInSong(newSongId) ?? existing
+        : existing;
+
+    const firstIdx = nextSong.events.length > 0 ? getFirstPlayableIndex(nextSong) : 0;
     const nextLoop: LoopRange = {
       enabled: false,
       startMeasure: 1,
@@ -1681,13 +1698,24 @@ export default function App() {
     pitchHistoryRef.current = [];
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
 
-    if (autoPlay && nextSong.events.length > 0) {
-      runPlaybackSequence(false, {
-        songOverride: nextSong,
-        startIndexOverride: Math.max(0, firstIdx),
-        loopOverride: nextLoop,
-      });
+    if (nextSong.events.length > 0) {
+      pendingAutoPlayRef.current = null;
+      setIsLoadingSong(false);
+      if (nextSong !== existing) {
+        setSongs((prev) => prev.map((s) => (s.id === nextSong.id ? nextSong : s)));
+      }
+      if (autoPlay) {
+        runPlaybackSequence(false, {
+          songOverride: nextSong,
+          startIndexOverride: Math.max(0, firstIdx),
+          loopOverride: nextLoop,
+        });
+      }
+      return;
     }
+
+    // Hydration effect will fetch the lazy song chunk and start playback if pendingAutoPlayRef matches.
+    pendingAutoPlayRef.current = autoPlay && BUILT_IN_SONG_IDS.has(newSongId) ? newSongId : null;
   };
 
   const handleReplaceSong = (
@@ -1700,6 +1728,7 @@ export default function App() {
       // Never delete or overwrite built-in songs; save custom replacements separately
       const isReplacingCustom =
         targetSongId !== 'add-new' && !BUILT_IN_SONG_IDS.has(targetSongId);
+      const existingBuiltIns = prev.filter((s) => BUILT_IN_SONG_IDS.has(s.id));
       const existingCustom = prev.filter((s) => !BUILT_IN_SONG_IDS.has(s.id));
       const updatedCustom = isReplacingCustom
         ? existingCustom.map((s) => (s.id === targetSongId ? newSong : s))
@@ -1709,7 +1738,7 @@ export default function App() {
       } catch {
         // ignore storage quota errors
       }
-      return [...SONGS, ...updatedCustom];
+      return [...existingBuiltIns, ...updatedCustom];
     });
     setSelectedSongId(newSong.id);
     setPendingLoopStart(null);
@@ -1731,22 +1760,24 @@ export default function App() {
 
   const handleRestoreDefaultSongs = () => {
     stopDemoPlayback();
-    setSongs(SONGS);
+    const builtIns = buildInitialBuiltInStubs();
+    const first = builtIns[0];
+    setSongs(builtIns);
     try {
       localStorage.removeItem(SONGS_KEY);
     } catch {
       // ignore
     }
-    setSelectedSongId(SONGS[0].id);
+    setSelectedSongId(first.id);
     setPendingLoopStart(null);
     setIsBarSelectMode(false);
-    setLoop({ enabled: false, startMeasure: 1, endMeasure: SONGS[0].totalMeasures });
+    setLoop({ enabled: false, startMeasure: 1, endMeasure: first.totalMeasures });
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
     setMeasureChordOverrides({});
     setNoteStatuses({});
-    setCurrentIndex(getFirstPlayableIndex(SONGS[0]));
-    setSettings((prev) => ({ ...prev, bpm: SONGS[0].defaultBpm }));
+    setCurrentIndex(first.events.length > 0 ? getFirstPlayableIndex(first) : 0);
+    setSettings((prev) => ({ ...prev, bpm: first.defaultBpm }));
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
     setReplaceNotice('Removed custom songs. All built-in songs are ready to play.');
   };
@@ -1758,6 +1789,7 @@ export default function App() {
       const importedIds = new Set(imported.map((s) => s.id));
       setSongs((prev) => {
         // Protect built-in songs and avoid duplicate custom IDs
+        const existingBuiltIns = prev.filter((s) => BUILT_IN_SONG_IDS.has(s.id));
         const existingCustom = prev.filter(
           (s) => !BUILT_IN_SONG_IDS.has(s.id) && !importedIds.has(s.id)
         );
@@ -1767,7 +1799,7 @@ export default function App() {
         } catch {
           // ignore storage quota errors
         }
-        return [...SONGS, ...updatedCustom];
+        return [...existingBuiltIns, ...updatedCustom];
       });
       const first = imported[0];
       setAppMode('practice');
@@ -1834,10 +1866,11 @@ export default function App() {
         return updated;
       });
       if (selectedSongId === songId) {
-        const fallback = SONGS[0];
+        const fallback =
+          getCachedBuiltInSong(SONG_LIBRARY[0].id) ?? createStubSong(SONG_LIBRARY[0]);
         setSelectedSongId(fallback.id);
         setLoop({ enabled: false, startMeasure: 1, endMeasure: fallback.totalMeasures });
-        setCurrentIndex(getFirstPlayableIndex(fallback));
+        setCurrentIndex(fallback.events.length > 0 ? getFirstPlayableIndex(fallback) : 0);
         setNoteStatuses({});
       }
       if (target) {
@@ -1866,7 +1899,7 @@ export default function App() {
 
   const builtInOrdered = useMemo(
     () =>
-      [...SONGS].sort(
+      [...SONG_LIBRARY].sort(
         (a, b) => (a.popularityRank ?? Number.MAX_SAFE_INTEGER) - (b.popularityRank ?? Number.MAX_SAFE_INTEGER)
       ),
     []
@@ -2054,6 +2087,76 @@ export default function App() {
     },
     [feedback.kind, song, currentIndex, getFluteSynthOptions]
   );
+
+  // Hydrate the active built-in song on demand if it is still a metadata stub
+  useEffect(() => {
+    if (!BUILT_IN_SONG_IDS.has(selectedSongId)) return;
+    const current = songs.find((s) => s.id === selectedSongId);
+    if (current && current.events.length > 0) return;
+
+    const reqId = ++songLoadSeqRef.current;
+    const cached = getCachedBuiltInSong(selectedSongId);
+    if (cached) {
+      const shouldAutoPlay = pendingAutoPlayRef.current === cached.id;
+      if (shouldAutoPlay) pendingAutoPlayRef.current = null;
+      const loadedFirstIdx = getFirstPlayableIndex(cached);
+      const loadedLoop: LoopRange = {
+        enabled: false,
+        startMeasure: 1,
+        endMeasure: cached.totalMeasures,
+      };
+      setSongs((prev) => prev.map((s) => (s.id === cached.id ? cached : s)));
+      songRef.current = cached;
+      loopRef.current = loadedLoop;
+      setLoop(loadedLoop);
+      setCurrentIndex(loadedFirstIdx);
+      setIsLoadingSong(false);
+      if (shouldAutoPlay && cached.events.length > 0) {
+        runPlaybackSequence(false, {
+          songOverride: cached,
+          startIndexOverride: Math.max(0, loadedFirstIdx),
+          loopOverride: loadedLoop,
+        });
+      }
+      return;
+    }
+
+    setIsLoadingSong(true);
+    loadBuiltInSong(selectedSongId)
+      .then((loaded) => {
+        if (songLoadSeqRef.current !== reqId) return;
+        const shouldAutoPlay = pendingAutoPlayRef.current === loaded.id;
+        if (shouldAutoPlay) pendingAutoPlayRef.current = null;
+        const loadedFirstIdx = getFirstPlayableIndex(loaded);
+        const loadedLoop: LoopRange = {
+          enabled: false,
+          startMeasure: 1,
+          endMeasure: loaded.totalMeasures,
+        };
+        setSongs((prev) => prev.map((s) => (s.id === loaded.id ? loaded : s)));
+        songRef.current = loaded;
+        loopRef.current = loadedLoop;
+        setLoop(loadedLoop);
+        setCurrentIndex(loadedFirstIdx);
+        if (shouldAutoPlay && loaded.events.length > 0) {
+          runPlaybackSequence(false, {
+            songOverride: loaded,
+            startIndexOverride: Math.max(0, loadedFirstIdx),
+            loopOverride: loadedLoop,
+          });
+        }
+      })
+      .catch((err) => {
+        if (songLoadSeqRef.current !== reqId) return;
+        pendingAutoPlayRef.current = null;
+        logClient('error', 'song-load', `Failed to load built-in song "${selectedSongId}"`, String(err));
+      })
+      .finally(() => {
+        if (songLoadSeqRef.current === reqId) {
+          setIsLoadingSong(false);
+        }
+      });
+  }, [selectedSongId, songs, runPlaybackSequence]);
 
   const handleToggleDemoPlay = useCallback(() => {
     if (isPlayingDemo) {
@@ -2573,6 +2676,7 @@ export default function App() {
 
       const newSong = recordedTakeToSong(targetTake);
       setSongs((prev) => {
+        const existingBuiltIns = prev.filter((s) => BUILT_IN_SONG_IDS.has(s.id));
         const existingCustom = prev.filter(
           (s) => !BUILT_IN_SONG_IDS.has(s.id) && s.id !== newSong.id
         );
@@ -2582,7 +2686,7 @@ export default function App() {
         } catch {
           // ignore
         }
-        return [...SONGS, ...updatedCustom];
+        return [...existingBuiltIns, ...updatedCustom];
       });
       setSelectedSongId(newSong.id);
       setLoop({ enabled: false, startMeasure: 1, endMeasure: newSong.totalMeasures });
@@ -3287,7 +3391,7 @@ export default function App() {
                 <span>{song.difficulty}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono text-xs tabular-nums text-[#1C1917]">
-                  {matchedCount}/{playableEvents.length} ({progressPct}%)
+                  {isLoadingSong ? 'Loading…' : `${matchedCount}/${playableEvents.length} (${progressPct}%)`}
                 </span>
                 {(completedCounts[song.id] ?? 0) > 0 && (
                   <>
