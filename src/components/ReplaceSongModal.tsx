@@ -449,6 +449,10 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 <option value={16}>16 bars</option>
                 <option value={24}>24 bars</option>
                 <option value={32}>32 bars</option>
+                <option value={48}>48 bars</option>
+                <option value={64}>64 bars</option>
+                <option value={96}>96 bars</option>
+                <option value={128}>128 bars</option>
               </select>
             </div>
           </div>

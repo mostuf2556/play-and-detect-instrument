@@ -631,7 +631,7 @@ export function parseImportedMidiFile(
 
   const msPerBeat = 60000 / bpm;
   const firstTick = melodyNotes[0].tickStart;
-  const recorded: RecordedNote[] = melodyNotes.slice(0, 240).map((rn, i) => {
+  const recorded: RecordedNote[] = melodyNotes.map((rn, i) => {
     const startMs = Math.round(((rn.tickStart - firstTick) / ppq) * msPerBeat);
     const durationMs = Math.max(120, Math.round(((rn.tickEnd - rn.tickStart) / ppq) * msPerBeat));
     return {

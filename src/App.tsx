@@ -7,11 +7,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronsDown,
   Circle,
   Gamepad2,
   GripHorizontal,
+  LayoutGrid,
+  Library,
   Maximize2,
   Mic,
   MicOff,
@@ -24,8 +29,8 @@ import {
   Repeat,
   RotateCcw,
   ScrollText,
-  Search,
   SkipForward,
+  SlidersHorizontal,
   Square,
   Upload,
   Volume2,
@@ -38,9 +43,10 @@ import { evaluateChordSpectrum, SpectrumFrame } from './audio/chordDetector';
 import { MicrophonePitchEngine } from './audio/pitchDetector';
 import { DetectionFeedbackBar } from './components/DetectionFeedbackBar';
 import { DiagnosticLogModal, DiagnosticLogPanel } from './components/DiagnosticLogModal';
+import { FireworksOverlay } from './components/FireworksOverlay';
 import { FluteFingeringView } from './components/FluteFingeringView';
 import { GuitarFretboard } from './components/GuitarFretboard';
-import { GuitarKidsGame } from './components/GuitarKidsGame';
+import { GuitarGamesHub } from './components/GuitarGamesHub';
 import { GuitarTabView } from './components/GuitarTabView';
 import { ImportExportSongModal } from './components/ImportExportSongModal';
 import { LeftHandOptionsPanel } from './components/LeftHandOptionsPanel';
@@ -51,6 +57,7 @@ import { PracticeLayoutBar } from './components/PracticeLayoutBar';
 import { RecordingStudio } from './components/RecordingStudio';
 import { ReplaceSongModal } from './components/ReplaceSongModal';
 import { SheetMusicStaff } from './components/SheetMusicStaff';
+import { SongsLibraryView } from './components/SongsLibraryView';
 import { SongSearchReportPanel } from './components/SongSearchReportPanel';
 import {
   estimateBpmFromNotes,
@@ -247,6 +254,7 @@ const DEFAULT_SETTINGS: PracticeSettings = {
   holdDurationMs: 115,
   fretboardScale: 1.0,
   bpm: 92,
+  playbackVolume: 1.4,
   playConfirmationTone: true,
 };
 
@@ -299,8 +307,12 @@ function loadSettings(): PracticeSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<PracticeSettings>;
+    const safeVol =
+      typeof parsed.playbackVolume === 'number' && Number.isFinite(parsed.playbackVolume)
+        ? Math.max(0, Math.min(3.0, parsed.playbackVolume))
+        : DEFAULT_SETTINGS.playbackVolume;
     // Always default to 'wait' on startup so practicing a song waits for each note by default
-    return { ...DEFAULT_SETTINGS, ...parsed, playMode: 'wait' };
+    return { ...DEFAULT_SETTINGS, ...parsed, playbackVolume: safeVol, playMode: 'wait' };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -413,11 +425,12 @@ function loadAiPrefs(): AiProviderPrefs {
 export default function App() {
   const [songs, setSongs] = useState<Song[]>(loadSongs);
   const [selectedSongId, setSelectedSongId] = useState<string>(() => loadSongs()[0].id);
-  const [songFilter, setSongFilter] = useState<string>('');
-  const [songCategoryFilter, setSongCategoryFilter] = useState<
-    'all' | 'rhyme' | 'classical-folk' | 'custom'
-  >('all');
-  const [showAllSongsGrid, setShowAllSongsGrid] = useState(false);
+  // Collapsible disclosure & tab states to keep Practice calm and uncluttered
+  const [showSongActions, setShowSongActions] = useState(false);
+  const [showLayoutControls, setShowLayoutControls] = useState(false);
+  const [showScoreDisplayOptions, setShowScoreDisplayOptions] = useState(false);
+  const [showLoopControls, setShowLoopControls] = useState(false);
+  const [activeToolsTab, setActiveToolsTab] = useState<'coach' | 'settings' | 'tips' | 'logs' | null>(null);
   const song = useMemo(
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0],
     [songs, selectedSongId]
@@ -446,6 +459,7 @@ export default function App() {
   const [latestPitch, setLatestPitch] = useState<PitchReading | null>(null);
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
   const [isPlayAlong, setIsPlayAlong] = useState(false);
+  const [showFireworks, setShowFireworks] = useState(false);
   const [playAlongGuideAudio, setPlayAlongGuideAudio] = useState(false);
   const [playAlongStats, setPlayAlongStats] = useState({ matched: 0, attempted: 0 });
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutState>(loadLayout);
@@ -484,8 +498,8 @@ export default function App() {
   const [customChordId, setCustomChordId] = useState<string | null>(null);
   const [measureChordOverrides, setMeasureChordOverrides] = useState<Record<number, ChordOption>>({});
   const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
-  // Top-level workspace isolation: Practice vs Record Song vs Guitar Game
-  const [appMode, setAppMode] = useState<'practice' | 'record' | 'game'>('practice');
+  // Top-level workspace isolation: Practice vs Songs vs Record Song vs Games
+  const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game'>('practice');
   const [showRecordInputPad, setShowRecordInputPad] = useState(false);
   // Recording Studio state (live note capture, playback, persistence, OpenRouter ID)
   const [isRecording, setIsRecording] = useState(false);
@@ -551,6 +565,12 @@ export default function App() {
   useEffect(() => {
     playAlongGuideAudioRef.current = playAlongGuideAudio;
   }, [playAlongGuideAudio]);
+
+  useEffect(() => {
+    guitarSynth.setMasterVolume(settings.playbackVolume);
+    pianoSynth.setMasterVolume(settings.playbackVolume);
+    fluteSynth.setMasterVolume(settings.playbackVolume);
+  }, [settings.playbackVolume]);
 
   useEffect(() => {
     try {
@@ -862,6 +882,7 @@ export default function App() {
 
     if (nextIdx === -1) {
       setFeedback({ kind: 'complete' });
+      setShowFireworks(true);
       if (markCurrentAs === 'matched') {
         setCompletedCounts((prev) => {
           const updated = {
@@ -1625,28 +1646,48 @@ export default function App() {
     pitchHistoryRef.current = [];
     setLatestPitch(null);
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
+    setShowFireworks(false);
   }, [song, micActive, stopDemoPlayback]);
 
-  const handleSongChange = (newSongId: string) => {
+  const handleSongChange = (newSongId: string, autoPlay = true) => {
     stopDemoPlayback();
+    setShowFireworks(false);
     const nextSong = songs.find((s) => s.id === newSongId);
     if (!nextSong) return;
+    const firstIdx = getFirstPlayableIndex(nextSong);
+    const nextLoop: LoopRange = {
+      enabled: false,
+      startMeasure: 1,
+      endMeasure: nextSong.totalMeasures,
+    };
+    const nextBpm = Math.max(36, Math.min(220, nextSong.defaultBpm || 92));
+    // Keep refs synced immediately so instant playback reads the new song & tempo
+    songRef.current = nextSong;
+    loopRef.current = nextLoop;
+    settingsRef.current = { ...settingsRef.current, bpm: nextBpm };
+
     setSelectedSongId(newSongId);
     setIsRenamingSongTitle(false);
     setPendingLoopStart(null);
     setIsBarSelectMode(false);
-    setLoop({ enabled: false, startMeasure: 1, endMeasure: nextSong.totalMeasures });
+    setLoop(nextLoop);
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
     setMeasureChordOverrides({});
     setNoteStatuses({});
-    setCurrentIndex(getFirstPlayableIndex(nextSong));
-    const nextBpm = Math.max(36, Math.min(220, nextSong.defaultBpm || 92));
+    setCurrentIndex(firstIdx);
     setSettings((prev) => ({ ...prev, bpm: nextBpm }));
-    settingsRef.current = { ...settingsRef.current, bpm: nextBpm };
     holdStartRef.current = null;
     pitchHistoryRef.current = [];
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
+
+    if (autoPlay && nextSong.events.length > 0) {
+      runPlaybackSequence(false, {
+        songOverride: nextSong,
+        startIndexOverride: Math.max(0, firstIdx),
+        loopOverride: nextLoop,
+      });
+    }
   };
 
   const handleReplaceSong = (
@@ -1732,7 +1773,6 @@ export default function App() {
       setAppMode('practice');
       appModeRef.current = 'practice';
       setIsRenamingSongTitle(false);
-      setSongFilter('');
       setSelectedSongId(first.id);
       setPendingLoopStart(null);
       setIsBarSelectMode(false);
@@ -1774,6 +1814,38 @@ export default function App() {
     });
     setReplaceNotice(`Renamed song to "${trimmed}".`);
   }, []);
+
+  const handleDeleteCustomSong = useCallback(
+    (songId: string) => {
+      if (BUILT_IN_SONG_IDS.has(songId)) return;
+      const target = songs.find((s) => s.id === songId);
+      setSongs((prev) => {
+        const updated = prev.filter((s) => s.id !== songId || BUILT_IN_SONG_IDS.has(s.id));
+        const customOnly = updated.filter((s) => !BUILT_IN_SONG_IDS.has(s.id));
+        try {
+          if (customOnly.length > 0) {
+            localStorage.setItem(SONGS_KEY, JSON.stringify(customOnly));
+          } else {
+            localStorage.removeItem(SONGS_KEY);
+          }
+        } catch {
+          // ignore storage quota errors
+        }
+        return updated;
+      });
+      if (selectedSongId === songId) {
+        const fallback = SONGS[0];
+        setSelectedSongId(fallback.id);
+        setLoop({ enabled: false, startMeasure: 1, endMeasure: fallback.totalMeasures });
+        setCurrentIndex(getFirstPlayableIndex(fallback));
+        setNoteStatuses({});
+      }
+      if (target) {
+        setReplaceNotice(`Removed "${target.title}" from custom songs.`);
+      }
+    },
+    [songs, selectedSongId]
+  );
 
   const handleSetBpm = useCallback((nextBpm: number) => {
     const clamped = Math.max(36, Math.min(220, Math.round(nextBpm)));
@@ -1832,14 +1904,26 @@ export default function App() {
   }, [targetNote, settings.bpm, settings.instrument, settings.fluteModel, settings.pianoHandPractice, settings.leftHandStyle, activeLhOption, getFluteSynthOptions]);
 
   const runPlaybackSequence = useCallback(
-    (withDetection: boolean) => {
-      const activeLoop = loopRef.current;
+    (
+      withDetection: boolean,
+      overrides?: {
+        songOverride?: Song;
+        startIndexOverride?: number;
+        loopOverride?: LoopRange;
+      }
+    ) => {
+      const targetSong = overrides?.songOverride ?? song;
+      const activeLoop = overrides?.loopOverride ?? loopRef.current;
       let startIdx =
-        feedback.kind === 'complete' ? getFirstPlayableIndex(song) : currentIndex;
+        overrides?.startIndexOverride !== undefined
+          ? overrides.startIndexOverride
+          : feedback.kind === 'complete'
+          ? getFirstPlayableIndex(targetSong)
+          : currentIndex;
 
       if (activeLoop.enabled) {
         const bounds = getLoopEventBounds(
-          song,
+          targetSong,
           activeLoop.startMeasure,
           activeLoop.endMeasure
         );
@@ -1847,6 +1931,8 @@ export default function App() {
           startIdx = bounds.startEventIdx;
         }
       }
+
+      setShowFireworks(false);
 
       if (withDetection) {
         playAlongMatchedIdsRef.current = new Set();
@@ -1865,13 +1951,14 @@ export default function App() {
       let lastPlayedMeasure = -1;
 
       const stepEvent = (idx: number) => {
-        const activeSong = songRef.current;
+        const activeSong = overrides?.songOverride ?? songRef.current;
         const activeSettings = settingsRef.current;
         const ev = activeSong.events[idx];
         if (!ev) {
           setIsPlayingDemo(false);
           setIsPlayAlong(false);
           isPlayAlongRef.current = false;
+          setShowFireworks(true);
           return;
         }
         setCurrentIndex(idx);
@@ -1934,7 +2021,7 @@ export default function App() {
           }
         }
 
-        const curLoop = loopRef.current;
+        const curLoop = overrides?.loopOverride ?? loopRef.current;
         let nextIdx = idx + 1;
         if (curLoop.enabled) {
           const bounds = getLoopEventBounds(
@@ -1958,13 +2045,14 @@ export default function App() {
             setIsPlayingDemo(false);
             setIsPlayAlong(false);
             isPlayAlongRef.current = false;
+            setShowFireworks(true);
           }, durMs);
         }
       };
 
       stepEvent(startIdx);
     },
-    [feedback.kind, song, currentIndex]
+    [feedback.kind, song, currentIndex, getFluteSynthOptions]
   );
 
   const handleToggleDemoPlay = useCallback(() => {
@@ -2519,7 +2607,7 @@ export default function App() {
   );
 
   const handleSwitchMode = useCallback(
-    (nextMode: 'practice' | 'record' | 'game') => {
+    (nextMode: 'practice' | 'songs' | 'record' | 'game') => {
       if (nextMode === appModeRef.current) return;
       stopDemoPlayback();
       stopRecordingPlayback();
@@ -2534,7 +2622,7 @@ export default function App() {
         gameMicHandlerRef.current = null;
         gameSpectrumHandlerRef.current = null;
       }
-      if (nextMode === 'record' || nextMode === 'game') {
+      if (nextMode !== 'practice') {
         setIsFretboardPopup(false);
       }
       setAppMode(nextMode);
@@ -2628,8 +2716,8 @@ export default function App() {
       ) {
         return;
       }
-      if (appModeRef.current === 'game') {
-        // Keep Guitar Game isolated from Practice shortcuts & piano hotkeys
+      if (appModeRef.current === 'game' || appModeRef.current === 'songs') {
+        // Keep Games and Songs library isolated from Practice shortcuts & piano hotkeys
         return;
       }
       if (appModeRef.current === 'record') {
@@ -2780,18 +2868,18 @@ export default function App() {
     <div className="min-h-screen bg-[#F8F7F4] text-[#1C1917] flex flex-col">
       {/* Strict 3-zone Top Bar Contract */}
       <header className="w-full border-b border-[#E5E2DC] bg-[#F8F7F4]/95 sticky top-0 z-30 backdrop-blur-sm">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-2 sm:gap-4 overflow-x-auto">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => handleSwitchMode('practice')}
-              className="font-serif text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-serif text-base sm:text-lg font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
             >
               Corda Note
             </button>
             {appMode !== 'game' && (
               <div
-                className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+                className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md shrink-0"
                 role="group"
                 aria-label="Choose instrument"
               >
@@ -2811,7 +2899,7 @@ export default function App() {
                       setCustomChordId(null);
                       setSettings((s) => ({ ...s, instrument: inst }));
                     }}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       settings.instrument === inst
                         ? 'bg-white text-[#1C1917] shadow-sm'
                         : 'text-[#57534E] hover:text-[#1C1917]'
@@ -2825,13 +2913,13 @@ export default function App() {
           </div>
 
           <nav
-            className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+            className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md shrink-0"
             aria-label="Workspace mode"
           >
             <button
               type="button"
               onClick={() => handleSwitchMode('practice')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'practice'
                   ? 'bg-white text-[#1C1917] shadow-sm'
                   : 'text-[#57534E] hover:text-[#1C1917]'
@@ -2841,47 +2929,77 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => handleSwitchMode('songs')}
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                appMode === 'songs'
+                  ? 'bg-white text-[#1C1917] shadow-sm'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              <Library className="w-3 h-3" />
+              Songs
+            </button>
+            <button
+              type="button"
               onClick={() => handleSwitchMode('record')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'record'
                   ? 'bg-white text-[#1C1917] shadow-sm'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
               <Circle
-                className={`w-2.5 h-2.5 ${
+                className={`w-2 h-2 ${
                   isRecording
                     ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
                     : 'fill-[#DC2626] text-[#DC2626]'
                 }`}
               />
-              Record Song
+              Record
             </button>
             <button
               type="button"
               onClick={() => handleSwitchMode('game')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'game'
                   ? 'bg-white text-[#0F6B4E] shadow-sm'
                   : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
-              <Gamepad2 className="w-3.5 h-3.5" />
-              Guitar Game
+              <Gamepad2 className="w-3 h-3" />
+              Games
             </button>
           </nav>
 
-          {micActive && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={stopMic}
-              title="Microphone is active — click to mute"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => toggleSetting('autoScroll')}
+              aria-pressed={settings.autoScroll}
+              title={settings.autoScroll ? 'Auto-scroll is on — click to disable' : 'Auto-scroll is off — click to enable'}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                settings.autoScroll
+                  ? 'border-[#0F6B4E]/35 bg-[#0F6B4E]/10 text-[#0F6B4E]'
+                  : 'border-[#D6D3CD] bg-white text-[#78716C] hover:text-[#1C1917]'
+              }`}
             >
-              <span className="w-2 h-2 rounded-full bg-[#B91C1C] animate-pulse" />
-              Mic live · Mute
+              <ChevronsDown className="w-3 h-3" />
+              <span className="hidden sm:inline">Auto-scroll</span>
+              <span className="sm:hidden">Scroll</span>
             </button>
-          )}
+            {micActive && (
+              <button
+                type="button"
+                onClick={stopMic}
+                title="Microphone is active — click to mute"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] animate-pulse" />
+                <span className="hidden md:inline">Mic live</span>
+                <span className="md:hidden">Mic</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -3054,8 +3172,24 @@ export default function App() {
               </div>
             )}
           </section>
+        ) : appMode === 'songs' ? (
+          <SongsLibraryView
+            songs={songs}
+            activeSongId={song.id}
+            completedCounts={completedCounts}
+            hasCustomSongs={hasCustomSongs}
+            onSelectSong={(id) => {
+              handleSwitchMode('practice');
+              handleSongChange(id, true);
+            }}
+            onOpenAddReplace={() => setIsReplaceModalOpen(true)}
+            onOpenImportExport={(tab) => openImportExportModal(tab ?? 'import')}
+            onRenameCustomSong={handleRenameCustomSong}
+            onDeleteCustomSong={handleDeleteCustomSong}
+            onClearCustomSongs={handleRestoreDefaultSongs}
+          />
         ) : appMode === 'game' ? (
-          <GuitarKidsGame
+          <GuitarGamesHub
             micActive={micActive}
             micError={micError}
             micPermission={micPermission}
@@ -3108,22 +3242,6 @@ export default function App() {
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-md border shrink-0"
-                    style={{
-                      borderColor: `${activeSongAccent}45`,
-                      backgroundColor: `${activeSongAccent}14`,
-                      color: activeSongAccent,
-                    }}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-sm shrink-0"
-                      style={{ backgroundColor: activeSongAccent }}
-                      aria-hidden="true"
-                    />
-                    {song.popularityRank ? `#${song.popularityRank} · ` : ''}
-                    {getSongCategoryLabel(song)}
-                  </span>
                   <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] [text-wrap:balance]">
                     {song.title}
                   </h1>
@@ -3135,7 +3253,7 @@ export default function App() {
                         setIsRenamingSongTitle(true);
                       }}
                       title="Rename this custom song"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
                       Rename
@@ -3143,378 +3261,190 @@ export default function App() {
                   )}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#57534E]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeSongAccent }}>
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: activeSongAccent }}
+                    aria-hidden="true"
+                  />
+                  {song.popularityRank ? `#${song.popularityRank} ` : ''}
+                  {getSongCategoryLabel(song)}
+                </span>
+                <span aria-hidden="true">·</span>
                 <span>{song.composer}</span>
                 <span aria-hidden="true">·</span>
                 <span>{song.keySignature}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {song.timeSignature.beatsPerMeasure}/{song.timeSignature.beatUnit} time
+                  {song.timeSignature.beatsPerMeasure}/{song.timeSignature.beatUnit}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-xs tabular-nums">
+                  {song.totalMeasures} bars
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{song.difficulty}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono text-xs tabular-nums text-[#1C1917]">
-                  {matchedCount}/{playableEvents.length} notes ({progressPct}%)
+                  {matchedCount}/{playableEvents.length} ({progressPct}%)
                 </span>
                 {(completedCounts[song.id] ?? 0) > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="text-[#0F6B4E] font-medium tabular-nums">
-                      Completed {completedCounts[song.id]}×
+                      Done {completedCounts[song.id]}×
                     </span>
                   </>
                 )}
               </div>
             </div>
 
-            {/* Interactive Song Switcher + Filter + Replace Song + Logs */}
-            {(() => {
-              const q = songFilter.trim().toLowerCase();
-              const matchesSong = (s: Song) => {
-                if (!q) return true;
-                return (
-                  s.title.toLowerCase().includes(q) ||
-                  s.subtitle.toLowerCase().includes(q) ||
-                  s.composer.toLowerCase().includes(q) ||
-                  s.keySignature.toLowerCase().includes(q) ||
-                  s.difficulty.toLowerCase().includes(q) ||
-                  getSongCategoryLabel(s).toLowerCase().includes(q)
-                );
-              };
-              const filteredBuiltIns = builtInOrdered.filter(matchesSong);
-              const filteredCustoms = customSongs.filter(matchesSong);
-              const totalMatches = filteredBuiltIns.length + filteredCustoms.length;
-              const currentInMatches =
-                filteredBuiltIns.some((s) => s.id === song.id) ||
-                filteredCustoms.some((s) => s.id === song.id);
-
-              return (
-                <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-                  <div className="relative flex items-center">
-                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-2.5 pointer-events-none" />
-                    <label htmlFor="song-filter-input" className="sr-only">
-                      Filter songs
-                    </label>
-                    <input
-                      id="song-filter-input"
-                      type="text"
-                      value={songFilter}
-                      onChange={(e) => setSongFilter(e.target.value)}
-                      placeholder="Filter songs…"
-                      className="w-36 sm:w-44 pl-8 pr-7 py-2 text-xs rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
-                    />
-                    {songFilter && (
-                      <button
-                        type="button"
-                        onClick={() => setSongFilter('')}
-                        aria-label="Clear song filter"
-                        className="absolute right-2 p-0.5 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <label htmlFor="song-picker" className="sr-only">
-                      Select song
-                    </label>
-                    <select
-                      id="song-picker"
-                      value={song.id}
-                      onChange={(e) => handleSongChange(e.target.value)}
-                      className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[275px]"
-                    >
-                      {!currentInMatches && (
-                        <option value={song.id}>
-                          Current: {song.title}
+            {/* Compact Song Switcher + Folded Actions & Layout */}
+            <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="song-picker" className="sr-only">
+                  Quick switch song
+                </label>
+                <select
+                  id="song-picker"
+                  value={song.id}
+                  onChange={(e) => handleSongChange(e.target.value)}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[230px]"
+                >
+                  {builtInOrdered.length > 0 && (
+                    <optgroup label={`Built-in (${builtInOrdered.length})`}>
+                      {builtInOrdered.map((s, idx) => (
+                        <option key={s.id} value={s.id}>
+                          #{s.popularityRank ?? idx + 1} · {s.title}
                         </option>
-                      )}
-                      {filteredBuiltIns.length > 0 && (
-                        <optgroup label={`Popular repertoire (${filteredBuiltIns.length})`}>
-                          {filteredBuiltIns.map((s, idx) => (
-                            <option key={s.id} value={s.id}>
-                              #{s.popularityRank ?? idx + 1} · {s.title}
-                              {s.category === 'rhyme' ? ' (Rhyme)' : ''}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {filteredCustoms.length > 0 && (
-                        <optgroup label={`Custom songs (${filteredCustoms.length})`}>
-                          {filteredCustoms.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.title}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {totalMatches === 0 && (
-                        <option value={song.id} disabled>
-                          No songs match "{songFilter.trim()}"
-                        </option>
-                      )}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsReplaceModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Add / replace song
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openImportExportModal('import')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5" />
-                    Import / Export
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchMode('record')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isRecording
-                        ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
-                        : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                    }`}
-                  >
-                    <Circle
-                      className={`w-3 h-3 ${
-                        isRecording
-                          ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
-                          : 'fill-[#DC2626] text-[#DC2626]'
-                      }`}
-                    />
-                    {isRecording ? 'Recording…' : 'Record'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const el = document.getElementById('diagnostic-log');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      else setIsLogModalOpen(true);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      logErrorCount > 0
-                        ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
-                        : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                    }`}
-                  >
-                    <ScrollText className="w-3.5 h-3.5" />
-                    Logs{logErrorCount > 0 ? ` (${logErrorCount})` : ''}
-                  </button>
-                  {hasCustomSongs && (
-                    <button
-                      type="button"
-                      onClick={handleRestoreDefaultSongs}
-                      className="text-xs text-[#57534E] hover:text-[#1C1917] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Clear custom
-                    </button>
+                      ))}
+                    </optgroup>
                   )}
-                </div>
-              );
-            })()}
+                  {customSongs.length > 0 && (
+                    <optgroup label={`Custom (${customSongs.length})`}>
+                      {customSongs.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('songs')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Library className="w-3.5 h-3.5" />
+                All songs ({songs.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSongActions((v) => !v)}
+                aria-expanded={showSongActions}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  showSongActions
+                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                    : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Manage
+                {showSongActions ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowLayoutControls((v) => !v)}
+                aria-expanded={showLayoutControls}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  showLayoutControls
+                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                    : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Layout
+                {showLayoutControls ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
+              </button>
+            </div>
           </div>
 
-          {/* Color-coded, popularity-ordered Repertoire & Rhymes Browser */}
-          {(() => {
-            const q = songFilter.trim().toLowerCase();
-            const rhymeCount = builtInOrdered.filter((s) => s.category === 'rhyme').length;
-            const classicalFolkCount = builtInOrdered.length - rhymeCount;
-            const allOrdered = [...builtInOrdered, ...customSongs];
-            const filteredBrowserSongs = allOrdered.filter((s) => {
-              const isCustom = !BUILT_IN_SONG_IDS.has(s.id);
-              if (songCategoryFilter === 'rhyme' && s.category !== 'rhyme') return false;
-              if (songCategoryFilter === 'classical-folk' && (isCustom || s.category === 'rhyme')) {
-                return false;
-              }
-              if (songCategoryFilter === 'custom' && !isCustom) return false;
-              if (!q) return true;
-              return (
-                s.title.toLowerCase().includes(q) ||
-                s.subtitle.toLowerCase().includes(q) ||
-                s.composer.toLowerCase().includes(q) ||
-                s.keySignature.toLowerCase().includes(q) ||
-                s.difficulty.toLowerCase().includes(q) ||
-                getSongCategoryLabel(s).toLowerCase().includes(q)
-              );
-            });
-
-            return (
-              <div className="bg-white border border-[#E5E2DC] rounded-2xl p-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C] mr-1">
-                      By popularity
-                    </span>
-                    {(
-                      [
-                        ['all', `All (${allOrdered.length})`],
-                        ['rhyme', `Rhymes (${rhymeCount})`],
-                        ['classical-folk', `Classics & Folk (${classicalFolkCount})`],
-                        ...(customSongs.length > 0
-                          ? ([['custom', `Custom (${customSongs.length})`]] as const)
-                          : []),
-                      ] as const
-                    ).map(([cat, label]) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setSongCategoryFilter(cat)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                          songCategoryFilter === cat
-                            ? 'bg-[#1C1917] text-white'
-                            : 'bg-[#F3F1EC] text-[#57534E] hover:text-[#1C1917] hover:bg-[#E8E5DE]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+          {showSongActions && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E2DC] bg-white">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsReplaceModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Add / replace song
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openImportExportModal('import')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  Import / Export
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('record')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isRecording
+                      ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
+                      : 'border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC]'
+                  }`}
+                >
+                  <Circle
+                    className={`w-2.5 h-2.5 ${
+                      isRecording
+                        ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                        : 'fill-[#DC2626] text-[#DC2626]'
+                    }`}
+                  />
+                  {isRecording ? 'Recording…' : 'Record new song'}
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsLogModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    logErrorCount > 0
+                      ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
+                      : 'border-[#E5E2DC] bg-white text-[#57534E] hover:bg-[#F3F1EC]'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  Logs{logErrorCount > 0 ? ` (${logErrorCount})` : ''}
+                </button>
+                {hasCustomSongs && (
                   <button
                     type="button"
-                    onClick={() => setShowAllSongsGrid((v) => !v)}
-                    className="text-xs font-medium text-[#57534E] hover:text-[#1C1917] px-2.5 py-1 rounded-lg border border-[#E5E2DC] bg-[#FBFAF7] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap cursor-pointer"
+                    onClick={handleRestoreDefaultSongs}
+                    className="text-xs text-[#57534E] hover:text-[#B91C1C] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    {showAllSongsGrid
-                      ? 'Compact row'
-                      : `Show all (${filteredBrowserSongs.length})`}
+                    Clear custom ({customSongs.length})
                   </button>
-                </div>
-
-                {filteredBrowserSongs.length > 0 && (
-                  <div
-                    className={
-                      showAllSongsGrid
-                        ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2'
-                        : 'flex gap-2 overflow-x-auto pb-1'
-                    }
-                  >
-                    {filteredBrowserSongs.map((s, idx) => {
-                      const isSelected = s.id === song.id;
-                      const cardAccent = getSongAccentColor(s, idx);
-                      const isCustom = !BUILT_IN_SONG_IDS.has(s.id);
-                      const categoryLabel = getSongCategoryLabel(s);
-                      const rankText = s.popularityRank
-                        ? `#${s.popularityRank}`
-                        : isCustom
-                        ? 'Custom'
-                        : `#${idx + 1}`;
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => handleSongChange(s.id)}
-                          aria-pressed={isSelected}
-                          style={{
-                            borderLeftWidth: '4px',
-                            borderLeftColor: cardAccent,
-                            borderColor: isSelected ? cardAccent : '#E5E2DC',
-                            backgroundColor: isSelected
-                              ? `${cardAccent}1C`
-                              : `${cardAccent}0A`,
-                            boxShadow: isSelected ? `0 0 0 1px ${cardAccent}55` : undefined,
-                          }}
-                          className={`text-left rounded-xl border px-2.5 py-2 transition-all hover:brightness-[0.98] cursor-pointer ${
-                            showAllSongsGrid ? 'w-full' : 'min-w-[168px] max-w-[196px] shrink-0'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                            <span
-                              className="font-mono text-[11px] font-bold tabular-nums"
-                              style={{ color: cardAccent }}
-                            >
-                              {rankText}
-                            </span>
-                            <span
-                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded"
-                              style={{
-                                backgroundColor: `${cardAccent}18`,
-                                color: cardAccent,
-                              }}
-                            >
-                              {categoryLabel}
-                            </span>
-                          </div>
-                          <div className="text-xs font-semibold text-[#1C1917] truncate">
-                            {s.title}
-                          </div>
-                          <div className="text-[11px] text-[#57534E] truncate mt-0.5">
-                            {s.keySignature} · {s.timeSignature.beatsPerMeasure}/
-                            {s.timeSignature.beatUnit}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
                 )}
               </div>
-            );
-          })()}
-
-          {songFilter.trim() &&
-            !SONGS.some(
-              (s) =>
-                s.title.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                getSongCategoryLabel(s).toLowerCase().includes(songFilter.trim().toLowerCase())
-            ) &&
-            !customSongs.some(
-              (s) =>
-                s.title.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.subtitle.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.composer.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.keySignature.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                s.difficulty.toLowerCase().includes(songFilter.trim().toLowerCase()) ||
-                getSongCategoryLabel(s).toLowerCase().includes(songFilter.trim().toLowerCase())
-            ) && (
-              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-xl bg-[#FBFAF7] border border-[#E5E2DC] text-xs text-[#44403C]">
-                <span>
-                  No songs match <strong className="text-[#1C1917]">“{songFilter.trim()}”</strong>. Try{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSongFilter('');
-                      handleSongChange('c-major-scale');
-                    }}
-                    className="font-semibold text-[#0F6B4E] hover:underline cursor-pointer"
-                  >
-                    C Major First-Position Scale
-                  </button>{' '}
-                  or import/add a custom song.
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openImportExportModal('import')}
-                    className="px-2.5 py-1 rounded-md border border-[#D6D3CD] bg-white font-semibold text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
-                  >
-                    Import (.json / .mid)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsReplaceModalOpen(true)}
-                    className="px-2.5 py-1 rounded-md border border-[#D6D3CD] bg-white font-semibold text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
-                  >
-                    Add custom song
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSongFilter('')}
-                    className="text-[#78716C] hover:text-[#1C1917] underline cursor-pointer"
-                  >
-                    Clear filter
-                  </button>
-                </div>
-              </div>
-            )}
+            </div>
+          )}
 
           {lastSearchReport && (
             <SongSearchReportPanel
@@ -3538,16 +3468,18 @@ export default function App() {
             </div>
           )}
 
-          {/* Composable Workspace Toolbar */}
-          <PracticeLayoutBar
-            layout={workspaceLayout}
-            instrument={settings.instrument}
-            onSelectMode={handleSelectLayoutMode}
-            onTogglePanel={handleTogglePanel}
-            onMovePanel={handleMovePanel}
-            onTogglePanelSpan={handleTogglePanelSpan}
-            onResetLayout={handleResetLayout}
-          />
+          {/* Folded Composable Workspace Toolbar */}
+          {showLayoutControls && (
+            <PracticeLayoutBar
+              layout={workspaceLayout}
+              instrument={settings.instrument}
+              onSelectMode={handleSelectLayoutMode}
+              onTogglePanel={handleTogglePanel}
+              onMovePanel={handleMovePanel}
+              onTogglePanelSpan={handleTogglePanelSpan}
+              onResetLayout={handleResetLayout}
+            />
+          )}
         </section>
 
         {/* Composable Practice Workspace Grid */}
@@ -3754,152 +3686,237 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4]">
-                    {([0.5, 0.75, 1, 1.25, 1.5] as const).map((mult) => {
-                      const targetBpm = Math.max(
-                        36,
-                        Math.min(220, Math.round(song.defaultBpm * mult))
-                      );
-                      const isActive = Math.abs(settings.bpm - targetBpm) <= 1;
-                      return (
-                        <button
-                          key={mult}
-                          type="button"
-                          onClick={() => handleSetBpm(targetBpm)}
-                          title={`${mult}× song speed (${targetBpm} BPM)`}
-                          className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                            isActive
-                              ? 'bg-white text-[#1C1917] shadow-sm'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          {mult}×
-                        </button>
-                      );
-                    })}
+                  {/* Compact playback volume boost (0%–300%) */}
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[#E5E2DC] bg-[#FBFAF7]"
+                    title="Playback volume (up to 300% boost with soft limiter)"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-[#57534E] shrink-0" />
+                    <label htmlFor="toolbar-volume-slider" className="sr-only">
+                      Playback volume
+                    </label>
+                    <input
+                      id="toolbar-volume-slider"
+                      type="range"
+                      min={0}
+                      max={3}
+                      step={0.05}
+                      value={settings.playbackVolume}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          playbackVolume: Number(e.target.value),
+                        }))
+                      }
+                      className="studio-slider w-16 sm:w-20"
+                    />
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#1C1917] w-9 text-right">
+                      {Math.round(settings.playbackVolume * 100)}%
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* View switcher (Guitar: Staff/Tabs/Both · Piano: Both/RH/LH) + layer toggles + Popup */}
-              <div className="flex flex-wrap items-center gap-2">
-                {settings.instrument === 'piano' ? (
-                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg" title="Choose which hand(s) drive cursor advancement (both hands are always shown)">
-                    <span className="pl-2 pr-1 text-[11px] font-medium text-[#78716C] whitespace-nowrap hidden sm:inline">
-                      Advance on:
-                    </span>
-                    {(
-                      [
-                        ['left', 'Left hand'],
-                        ['both', 'Both hands'],
-                        ['right', 'Right hand'],
-                      ] as const
-                    ).map(([mode, label]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          pianoNoteLastSeenRef.current = {};
-                          pianoChordHoldStartRef.current = null;
-                          setPianoMatchedMidis([]);
-                          setSettings((s) => ({ ...s, pianoHandPractice: mode }));
-                        }}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          settings.pianoHandPractice === mode
-                            ? 'bg-white text-[#1C1917] shadow-sm'
-                            : 'text-[#57534E] hover:text-[#1C1917]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
+              {/* Fold toggle buttons for Display options & Measure Loop */}
+              <div className="flex items-center gap-1.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setShowScoreDisplayOptions((v) => !v)}
+                      aria-expanded={showScoreDisplayOptions}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        showScoreDisplayOptions
+                          ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                          : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      Display
+                      {showScoreDisplayOptions ? (
+                        <ChevronUp className="w-3 h-3" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowLoopControls((v) => !v)}
+                      aria-expanded={showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        loop.enabled || isBarSelectMode || pendingLoopStart !== null
+                          ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E] font-semibold'
+                          : showLoopControls
+                          ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                          : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      <Repeat className="w-3.5 h-3.5" />
+                      {loop.enabled
+                        ? `m.${loopBounds.startMeasure}–${loopBounds.endMeasure}`
+                        : 'Loop'}
+                      {showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null ? (
+                        <ChevronUp className="w-3 h-3" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" />
+                      )}
+                    </button>
                   </div>
-                ) : settings.instrument === 'flute' ? (
-                  <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECEAE4] text-[#44403C]">
-                    {settings.fluteModel === 'yamaha-yrs24b'
-                      ? 'Yamaha YRS-24B · 8va (A4=442)'
-                      : 'Concert Treble Staff'}
-                  </span>
-                ) : (
-                  <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
-                    {(
-                      [
-                        ['staff', 'Staff'],
-                        ['tabs', 'Tabs'],
-                        ['both', 'Both'],
-                      ] as const
-                    ).map(([mode, label]) => (
+                </div>
+
+                {/* Folded Display Options & Speed Multipliers */}
+                {showScoreDisplayOptions && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 mb-3.5 border-b border-[#EFECE6]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {settings.instrument === 'piano' ? (
+                        <div
+                          className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg"
+                          title="Choose which hand(s) drive cursor advancement (both hands are always shown)"
+                        >
+                          <span className="pl-2 pr-1 text-[11px] font-medium text-[#78716C] whitespace-nowrap hidden sm:inline">
+                            Advance on:
+                          </span>
+                          {(
+                            [
+                              ['left', 'Left hand'],
+                              ['both', 'Both hands'],
+                              ['right', 'Right hand'],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => {
+                                pianoNoteLastSeenRef.current = {};
+                                pianoChordHoldStartRef.current = null;
+                                setPianoMatchedMidis([]);
+                                setSettings((s) => ({ ...s, pianoHandPractice: mode }));
+                              }}
+                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                settings.pianoHandPractice === mode
+                                  ? 'bg-white text-[#1C1917] shadow-sm'
+                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : settings.instrument === 'flute' ? (
+                        <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECEAE4] text-[#44403C]">
+                          {settings.fluteModel === 'yamaha-yrs24b'
+                            ? 'Yamaha YRS-24B · 8va (A4=442)'
+                            : 'Concert Treble Staff'}
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                          {(
+                            [
+                              ['staff', 'Staff'],
+                              ['tabs', 'Tabs'],
+                              ['both', 'Both'],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
+                              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                settings.notationView === mode
+                                  ? 'bg-white text-[#1C1917] shadow-sm'
+                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
+                        {(
+                          [
+                            ['showNoteNames', 'Notes'],
+                            ['showSolfege', 'Solfège'],
+                            ['showLyrics', 'Lyrics'],
+                            [
+                              'showStringHints',
+                              settings.instrument === 'piano'
+                                ? 'Fingering'
+                                : settings.instrument === 'flute'
+                                ? 'Register'
+                                : settings.notationView === 'tabs'
+                                ? 'Fingers'
+                                : 'String·Fret',
+                            ],
+                            ['colorNotes', 'Colors'],
+                            ['autoScroll', 'Auto-scroll'],
+                          ] as const
+                        ).map(([key, label]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => toggleSetting(key)}
+                            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              settings[key]
+                                ? 'bg-white text-[#1C1917] shadow-sm'
+                                : 'text-[#78716C] hover:text-[#1C1917]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4]">
+                        {([0.5, 0.75, 1, 1.25, 1.5] as const).map((mult) => {
+                          const targetBpm = Math.max(
+                            36,
+                            Math.min(220, Math.round(song.defaultBpm * mult))
+                          );
+                          const isActive = Math.abs(settings.bpm - targetBpm) <= 1;
+                          return (
+                            <button
+                              key={mult}
+                              type="button"
+                              onClick={() => handleSetBpm(targetBpm)}
+                              title={`${mult}× song speed (${targetBpm} BPM)`}
+                              className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                                isActive
+                                  ? 'bg-white text-[#1C1917] shadow-sm'
+                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                              }`}
+                            >
+                              {mult}×
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <button
-                        key={mode}
                         type="button"
-                        onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          settings.notationView === mode
-                            ? 'bg-white text-[#1C1917] shadow-sm'
-                            : 'text-[#57534E] hover:text-[#1C1917]'
+                        onClick={toggleFretboardPopup}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          isFretboardPopup
+                            ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E]'
+                            : 'border-[#E5E2DC] bg-white text-[#44403C] hover:bg-[#F8F7F4]'
                         }`}
                       >
-                        {label}
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        Pop out{' '}
+                        {settings.instrument === 'piano'
+                          ? 'keyboard'
+                          : settings.instrument === 'flute'
+                          ? 'fingering'
+                          : 'fretboard'}
                       </button>
-                    ))}
+                    </div>
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
-                  {(
-                    [
-                      ['showNoteNames', 'Notes'],
-                      ['showSolfege', 'Solfège'],
-                      ['showLyrics', 'Lyrics'],
-                      [
-                        'showStringHints',
-                        settings.instrument === 'piano'
-                          ? 'Fingering'
-                          : settings.instrument === 'flute'
-                          ? 'Register'
-                          : settings.notationView === 'tabs'
-                          ? 'Fingers'
-                          : 'String·Fret',
-                      ],
-                      ['colorNotes', 'Colors'],
-                      ['autoScroll', 'Auto-scroll'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => toggleSetting(key)}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        settings[key]
-                          ? 'bg-white text-[#1C1917] shadow-sm'
-                          : 'text-[#78716C] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={toggleFretboardPopup}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isFretboardPopup
-                      ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E]'
-                      : 'border-[#E5E2DC] bg-white text-[#44403C] hover:bg-[#F8F7F4]'
-                  }`}
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  {settings.instrument === 'piano'
-                    ? 'Keyboard'
-                    : settings.instrument === 'flute'
-                    ? 'Fingering'
-                    : 'Fretboard'}
-                </button>
-              </div>
-            </div>
-
-            {/* Compact measure loop selector */}
+            {/* Folded measure loop selector (auto-opens when looping or picking bars) */}
+            {(showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null) && (
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#EFECE6]">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -3997,6 +4014,7 @@ export default function App() {
                   : `${song.totalMeasures} measures · click/drag m.X–m.Y to loop`}
               </span>
             </div>
+            )}
 
             {/* Progress bar across entire piece */}
             <div className="mb-5 h-1 w-full bg-[#EFECE6] rounded-full overflow-hidden">
@@ -4205,6 +4223,30 @@ export default function App() {
 
             {/* Sliders with explicit numeric values & units */}
             <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="inline-volume-slider" className="font-medium text-[#57534E]">
+                    Playback volume
+                  </label>
+                  <span className="font-mono tabular-nums text-[#1C1917]">
+                    {Math.round(settings.playbackVolume * 100)}%
+                    {settings.playbackVolume > 1.05 ? ' (Boost)' : ''}
+                  </span>
+                </div>
+                <input
+                  id="inline-volume-slider"
+                  type="range"
+                  min={0}
+                  max={3}
+                  step={0.05}
+                  value={settings.playbackVolume}
+                  onChange={(e) =>
+                    setSettings((s) => ({ ...s, playbackVolume: Number(e.target.value) }))
+                  }
+                  className="studio-slider w-full"
+                />
+              </div>
+
               <div className="space-y-2">
                 <div className="flex justify-between text-xs">
                   <label htmlFor="bpm-slider" className="font-medium text-[#57534E]">
@@ -4660,6 +4702,391 @@ export default function App() {
           })}
         </div>
 
+        {/* Collapsible Tabbed Practice Tools Drawer (Coach | Settings | Tips | Logs) */}
+        {(() => {
+          const coachVisibleInline = workspaceLayout.panels.some((p) => p.id === 'coach' && p.visible);
+          const tipsVisibleInline = workspaceLayout.panels.some((p) => p.id === 'tips' && p.visible);
+          const logsVisibleInline = workspaceLayout.panels.some((p) => p.id === 'logs' && p.visible);
+          const tabs: Array<{ id: 'coach' | 'settings' | 'tips' | 'logs'; label: string }> = [
+            ...(!coachVisibleInline
+              ? [
+                  { id: 'coach' as const, label: 'Coach' },
+                  { id: 'settings' as const, label: 'Settings' },
+                ]
+              : []),
+            ...(!tipsVisibleInline ? [{ id: 'tips' as const, label: 'Tips' }] : []),
+            ...(!logsVisibleInline
+              ? [{ id: 'logs' as const, label: logErrorCount > 0 ? `Logs (${logErrorCount})` : 'Logs' }]
+              : []),
+          ];
+          if (tabs.length === 0) return null;
+          const activeTab = activeToolsTab && tabs.some((t) => t.id === activeToolsTab) ? activeToolsTab : null;
+
+          return (
+            <section className="bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#FBFAF7] border-b border-[#EFECE6]">
+                <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Practice tools">
+                  {tabs.map((tab) => {
+                    const isOpen = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isOpen}
+                        onClick={() => setActiveToolsTab((curr) => (curr === tab.id ? null : tab.id))}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          isOpen
+                            ? 'bg-[#1C1917] text-white'
+                            : tab.id === 'logs' && logErrorCount > 0
+                            ? 'text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2]'
+                            : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#EFECE6]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeTab && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveToolsTab(null)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#78716C] hover:text-[#1C1917] px-2 py-1 rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                  >
+                    Hide
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {activeTab === 'coach' && (
+                <div className="p-4 sm:p-6">
+                  <PitchCoachPanel
+                    targetNote={targetNote}
+                    micActive={micActive}
+                    micError={micError}
+                    micPermission={micPermission}
+                    rmsLevel={rmsLevel}
+                    latestPitch={latestPitch}
+                    feedback={feedback}
+                    centsTolerance={settings.centsTolerance}
+                    effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+                    onStartMic={() => startMic(isPlayAlong)}
+                    onHearTarget={handleHearTarget}
+                    onReset={handleReset}
+                    instrument={settings.instrument}
+                    pianoHint={{
+                      rhMidi: songRhMidi ?? 60,
+                      rhFinger: getPianoRightHandFinger(songRhMidi),
+                      chordSymbol: activeChord.symbol,
+                      lhNotes: activeLhOption.noteLabels.join('·'),
+                      handPractice: settings.pianoHandPractice,
+                    }}
+                    fluteHint={activeFluteHint}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'settings' && (
+                <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-[#57534E]">Cursor progression</span>
+                      <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => handleSetPlayMode('wait')}
+                          className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                            settings.playMode === 'wait'
+                              ? 'bg-white text-[#1C1917] shadow-sm'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          Wait for note
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSetPlayMode('free')}
+                          className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                            settings.playMode === 'free'
+                              ? 'bg-white text-[#1C1917] shadow-sm'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          Steady tempo
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-[#57534E]">Pitch matching</span>
+                      <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setSettings((s) => ({ ...s, matchMode: 'guitar-8vb' }))}
+                          className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                            settings.matchMode === 'guitar-8vb'
+                              ? 'bg-white text-[#1C1917] shadow-sm'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          {settings.instrument === 'piano' || settings.instrument === 'flute'
+                            ? 'Exact octave'
+                            : 'Guitar (8vb exact)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSettings((s) => ({ ...s, matchMode: 'any-octave' }))}
+                          className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                            settings.matchMode === 'any-octave'
+                              ? 'bg-white text-[#1C1917] shadow-sm'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          Any octave
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
+                      <span className="text-xs font-medium text-[#57534E]">
+                        Play soft chime when a note matches
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={settings.playConfirmationTone}
+                        onChange={() => toggleSetting('playConfirmationTone')}
+                        className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
+                      <span className="text-xs font-medium text-[#57534E]">
+                        Auto-scroll active staff line
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={settings.autoScroll}
+                        onChange={() => toggleSetting('autoScroll')}
+                        className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label htmlFor="drawer-volume-slider" className="font-medium text-[#57534E]">
+                          Playback volume
+                        </label>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          {Math.round(settings.playbackVolume * 100)}%
+                          {settings.playbackVolume > 1.05 ? ' (Boost)' : ''}
+                        </span>
+                      </div>
+                      <input
+                        id="drawer-volume-slider"
+                        type="range"
+                        min={0}
+                        max={3}
+                        step={0.05}
+                        value={settings.playbackVolume}
+                        onChange={(e) =>
+                          setSettings((s) => ({ ...s, playbackVolume: Number(e.target.value) }))
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label htmlFor="drawer-bpm-slider" className="font-medium text-[#57534E]">
+                          Practice / play speed
+                        </label>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          {settings.bpm} BPM
+                        </span>
+                      </div>
+                      <input
+                        id="drawer-bpm-slider"
+                        type="range"
+                        min={36}
+                        max={220}
+                        step={2}
+                        value={settings.bpm}
+                        onChange={(e) => handleSetBpm(Number(e.target.value))}
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label htmlFor="drawer-tol-slider" className="font-medium text-[#57534E]">
+                          Tuning tolerance
+                        </label>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          ±{settings.centsTolerance} cents
+                        </span>
+                      </div>
+                      <input
+                        id="drawer-tol-slider"
+                        type="range"
+                        min={15}
+                        max={50}
+                        step={1}
+                        value={settings.centsTolerance}
+                        onChange={(e) =>
+                          setSettings((s) => ({ ...s, centsTolerance: Number(e.target.value) }))
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label htmlFor="drawer-sens-slider" className="font-medium text-[#57534E]">
+                          Detection sensitivity scale
+                        </label>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          {settings.sensitivityScale.toFixed(1)}×
+                        </span>
+                      </div>
+                      <input
+                        id="drawer-sens-slider"
+                        type="range"
+                        min={0.4}
+                        max={3.0}
+                        step={0.1}
+                        value={settings.sensitivityScale}
+                        onChange={(e) =>
+                          setSettings((s) => ({ ...s, sensitivityScale: Number(e.target.value) }))
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label htmlFor="drawer-hold-slider" className="font-medium text-[#57534E]">
+                          Note hold time
+                        </label>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          {settings.holdDurationMs} ms
+                        </span>
+                      </div>
+                      <input
+                        id="drawer-hold-slider"
+                        type="range"
+                        min={50}
+                        max={260}
+                        step={5}
+                        value={settings.holdDurationMs}
+                        onChange={(e) =>
+                          setSettings((s) => ({ ...s, holdDurationMs: Number(e.target.value) }))
+                        }
+                        className="studio-slider w-full"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'tips' && (
+                <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {settings.instrument === 'piano' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Pairing both hands
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Start with <strong className="text-[#1C1917]">Single Bass</strong> or <strong className="text-[#1C1917]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading the Grand Staff
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          The top treble clef guides your right hand (emerald) at true concert pitch, while the lower bass clef updates live to show your chosen left-hand voicing (cobalt).
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Explore chords live
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Click any right-hand key on the piano (or press A–K on your computer keyboard) to instantly see and hear matching left-hand chords and accompaniment styles.
+                        </p>
+                      </div>
+                    </>
+                  ) : settings.instrument === 'flute' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Breath &amp; tone
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Use gentle, steady air for low notes and slightly faster air (or pinched thumb hole on recorder) for upper octaves.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading pitch
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          {settings.fluteModel === 'yamaha-yrs24b'
+                            ? 'Yamaha YRS-24B soprano recorder sounds one octave above written treble clef (A4 = 442 Hz, Baroque fingering).'
+                            : 'Concert flute reads standard treble clef at sounding pitch. Toggle Register inside Display to spot octave shifts.'}
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Mic placement
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Keep the mic 40–60 cm to the side so breath blasts never clip the signal. Tracking supports notes up to 2600 Hz.
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          01. Clean nylon tone
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">{song.practiceTip}</p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          02. Reading guitar sheet music
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Classical guitar music is written in treble clef one octave higher than it sounds. Switch to Any octave if you hum or test with a piano.
+                        </p>
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          03. Quiet-room mic tips
+                        </h3>
+                        <p className="text-sm text-[#57534E] leading-relaxed">
+                          Seat your device near the soundhole and raise the noise gate slightly if fan noise flickers the needle. Use Space to hear the note or arrow keys to step freely.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'logs' && (
+                <div className="p-3 max-h-[520px] flex" id="diagnostic-log">
+                  <DiagnosticLogPanel
+                    compact
+                    initialTab={logErrorCount > 0 ? 'errors' : 'all'}
+                    onPopOut={() => setIsLogModalOpen(true)}
+                  />
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
         {/* Floating Draggable Instrument Popup */}
         {isFretboardPopup && (() => {
           const isGuitarPopup = settings.instrument === 'guitar';
@@ -4805,7 +5232,9 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-4">
             <span>
               {appMode === 'game'
-                ? 'Fretboard Drop · Match the falling block on your real guitar neck'
+                ? 'Guitar Games · Pick a drill to practice pitch, memory, and chord switches'
+                : appMode === 'songs'
+                ? 'Songs Library · Browse in Grid or List view with instant filtering'
                 : appMode === 'record'
                 ? settings.instrument === 'piano'
                   ? 'Shortcuts: A–K / Z–M play piano notes while recording'
@@ -4857,6 +5286,22 @@ export default function App() {
         isOpen={isLogModalOpen}
         initialTab={logErrorCount > 0 ? 'errors' : 'all'}
         onClose={() => setIsLogModalOpen(false)}
+      />
+
+      <FireworksOverlay
+        visible={showFireworks && appMode === 'practice'}
+        songTitle={song.title}
+        onDismiss={() => setShowFireworks(false)}
+        onReplay={() => {
+          setShowFireworks(false);
+          runPlaybackSequence(false, {
+            startIndexOverride: Math.max(0, getFirstPlayableIndex(song)),
+          });
+        }}
+        onBrowseSongs={() => {
+          setShowFireworks(false);
+          handleSwitchMode('songs');
+        }}
       />
     </div>
   );

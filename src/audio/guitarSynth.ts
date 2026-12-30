@@ -6,6 +6,33 @@ import { midiToFrequency } from '../types/music';
  */
 class NylonGuitarSynth {
   private ctx: AudioContext | null = null;
+  private outputGain: GainNode | null = null;
+  private masterVolume = 1.4;
+
+  setMasterVolume(volume: number): void {
+    const clamped = Math.max(0, Math.min(3.0, Number.isFinite(volume) ? volume : 1.0));
+    this.masterVolume = clamped;
+    if (this.outputGain && this.ctx) {
+      this.outputGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.015);
+    }
+  }
+
+  private getOutputNode(ctx: AudioContext): AudioNode {
+    if (!this.outputGain) {
+      const gain = ctx.createGain();
+      gain.gain.value = this.masterVolume;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -8;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 6;
+      limiter.attack.value = 0.004;
+      limiter.release.value = 0.14;
+      gain.connect(limiter);
+      limiter.connect(ctx.destination);
+      this.outputGain = gain;
+    }
+    return this.outputGain;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -50,7 +77,7 @@ class NylonGuitarSynth {
 
     filter.connect(bodyFilter);
     bodyFilter.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    masterGain.connect(this.getOutputNode(ctx));
 
     // Combine soft triangle fundamental with gentle 2nd & 3rd nylon harmonics
     const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> = [
@@ -99,7 +126,7 @@ class NylonGuitarSynth {
     gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutputNode(ctx));
     osc.start(now);
     osc.stop(now + 0.2);
   }
@@ -119,7 +146,7 @@ class NylonGuitarSynth {
       gain.gain.linearRampToValueAtTime(0.11, start + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.getOutputNode(ctx));
       osc.start(start);
       osc.stop(start + 0.35);
     });
@@ -138,7 +165,7 @@ class NylonGuitarSynth {
     gain.gain.linearRampToValueAtTime(0.07, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutputNode(ctx));
     osc.start(now);
     osc.stop(now + 0.2);
   }
@@ -158,7 +185,7 @@ class NylonGuitarSynth {
     gain.gain.linearRampToValueAtTime(0.09, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutputNode(ctx));
     osc.start(now);
     osc.stop(now + 0.24);
   }
@@ -177,7 +204,7 @@ class NylonGuitarSynth {
     gain.gain.linearRampToValueAtTime(0.16, now + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutputNode(ctx));
     osc.start(now);
     osc.stop(now + 0.28);
   }

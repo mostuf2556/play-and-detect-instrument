@@ -164,6 +164,7 @@ export interface PracticeSettings {
   holdDurationMs: number; // Steady hold duration before cursor advances (50 to 260ms)
   fretboardScale: number; // Fretboard SVG size scale (0.55 to 1.4)
   bpm: number;
+  playbackVolume: number; // Master playback gain multiplier: 0 (mute) to 3.0 (300% boost)
   playConfirmationTone: boolean;
 }
 

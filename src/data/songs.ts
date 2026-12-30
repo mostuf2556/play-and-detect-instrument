@@ -2086,6 +2086,332 @@ const HOT_CROSS_BUNS_MEASURES: RawEvent[][] = [
   ],
 ];
 
+// Baa, Baa, Black Sheep (C Major, 4/4, 12 measures)
+const BAA_BAA_BLACK_SHEEP_MEASURES: RawEvent[][] = [
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'Baa,' },
+    { note: 'C4', duration: 'quarter', lyric: 'baa,' },
+    { note: 'G4', duration: 'quarter', lyric: 'black' },
+    { note: 'G4', duration: 'quarter', lyric: 'sheep,' },
+  ],
+  [
+    { note: 'A4', duration: 'eighth', lyric: 'have', beamGroup: 'bb1' },
+    { note: 'A4', duration: 'eighth', lyric: 'you', beamGroup: 'bb1' },
+    { note: 'A4', duration: 'eighth', lyric: 'a-', beamGroup: 'bb2' },
+    { note: 'A4', duration: 'eighth', lyric: 'ny', beamGroup: 'bb2' },
+    { note: 'G4', duration: 'half', lyric: 'wool?' },
+  ],
+  [
+    { note: 'F4', duration: 'quarter', lyric: 'Yes' },
+    { note: 'F4', duration: 'quarter', lyric: 'sir,' },
+    { note: 'E4', duration: 'quarter', lyric: 'yes' },
+    { note: 'E4', duration: 'quarter', lyric: 'sir,' },
+  ],
+  [
+    { note: 'D4', duration: 'quarter', lyric: 'three' },
+    { note: 'D4', duration: 'quarter', lyric: 'bags' },
+    { note: 'C4', duration: 'half', lyric: 'full.' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'One' },
+    { note: 'G4', duration: 'eighth', lyric: 'for', beamGroup: 'bb3' },
+    { note: 'G4', duration: 'eighth', lyric: 'the', beamGroup: 'bb3' },
+    { note: 'F4', duration: 'quarter', lyric: 'mas-' },
+    { note: 'F4', duration: 'quarter', lyric: 'ter,' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'one' },
+    { note: 'E4', duration: 'eighth', lyric: 'for', beamGroup: 'bb4' },
+    { note: 'E4', duration: 'eighth', lyric: 'the', beamGroup: 'bb4' },
+    { note: 'D4', duration: 'half', lyric: 'dame,' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'and' },
+    { note: 'G4', duration: 'eighth', lyric: 'one', beamGroup: 'bb5' },
+    { note: 'G4', duration: 'eighth', lyric: 'for', beamGroup: 'bb5' },
+    { note: 'F4', duration: 'eighth', lyric: 'the', beamGroup: 'bb6' },
+    { note: 'F4', duration: 'eighth', lyric: 'lit-', beamGroup: 'bb6' },
+    { note: 'F4', duration: 'eighth', lyric: 'tle', beamGroup: 'bb7' },
+    { note: 'F4', duration: 'eighth', lyric: 'boy', beamGroup: 'bb7' },
+  ],
+  [
+    { note: 'E4', duration: 'eighth', lyric: 'who', beamGroup: 'bb8' },
+    { note: 'E4', duration: 'eighth', lyric: 'lives', beamGroup: 'bb8' },
+    { note: 'E4', duration: 'eighth', lyric: 'down', beamGroup: 'bb9' },
+    { note: 'E4', duration: 'eighth', lyric: 'the', beamGroup: 'bb9' },
+    { note: 'D4', duration: 'half', lyric: 'lane.' },
+  ],
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'Baa,' },
+    { note: 'C4', duration: 'quarter', lyric: 'baa,' },
+    { note: 'G4', duration: 'quarter', lyric: 'black' },
+    { note: 'G4', duration: 'quarter', lyric: 'sheep,' },
+  ],
+  [
+    { note: 'A4', duration: 'eighth', lyric: 'have', beamGroup: 'bb10' },
+    { note: 'A4', duration: 'eighth', lyric: 'you', beamGroup: 'bb10' },
+    { note: 'A4', duration: 'eighth', lyric: 'a-', beamGroup: 'bb11' },
+    { note: 'A4', duration: 'eighth', lyric: 'ny', beamGroup: 'bb11' },
+    { note: 'G4', duration: 'half', lyric: 'wool?' },
+  ],
+  [
+    { note: 'F4', duration: 'quarter', lyric: 'Yes' },
+    { note: 'F4', duration: 'quarter', lyric: 'sir,' },
+    { note: 'E4', duration: 'quarter', lyric: 'yes' },
+    { note: 'E4', duration: 'quarter', lyric: 'sir,' },
+  ],
+  [
+    { note: 'D4', duration: 'quarter', lyric: 'three' },
+    { note: 'D4', duration: 'quarter', lyric: 'bags' },
+    { note: 'C4', duration: 'half', lyric: 'full.' },
+  ],
+];
+
+// Yankee Doodle (C Major, 4/4, 8 measures)
+const YANKEE_DOODLE_MEASURES: RawEvent[][] = [
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'Yan-' },
+    { note: 'C4', duration: 'quarter', lyric: 'kee' },
+    { note: 'D4', duration: 'quarter', lyric: 'Doo-' },
+    { note: 'E4', duration: 'quarter', lyric: 'dle' },
+  ],
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'went' },
+    { note: 'E4', duration: 'quarter', lyric: 'to' },
+    { note: 'D4', duration: 'half', lyric: 'town,' },
+  ],
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'rid-' },
+    { note: 'C4', duration: 'quarter', lyric: 'ing' },
+    { note: 'D4', duration: 'quarter', lyric: 'on' },
+    { note: 'E4', duration: 'quarter', lyric: 'a' },
+  ],
+  [
+    { note: 'C4', duration: 'half', lyric: 'po-' },
+    { note: 'B3', duration: 'half', lyric: 'ny.' },
+  ],
+  [
+    { note: 'C4', duration: 'quarter', lyric: 'Stuck' },
+    { note: 'C4', duration: 'quarter', lyric: 'a' },
+    { note: 'D4', duration: 'quarter', lyric: 'feath-' },
+    { note: 'E4', duration: 'quarter', lyric: 'er' },
+  ],
+  [
+    { note: 'F4', duration: 'quarter', lyric: 'in' },
+    { note: 'E4', duration: 'quarter', lyric: 'his' },
+    { note: 'D4', duration: 'quarter', lyric: 'cap' },
+    { note: 'C4', duration: 'quarter', lyric: 'and' },
+  ],
+  [
+    { note: 'B3', duration: 'quarter', lyric: 'called' },
+    { note: 'G3', duration: 'quarter', lyric: 'it' },
+    { note: 'A3', duration: 'quarter', lyric: 'mac-' },
+    { note: 'B3', duration: 'quarter', lyric: 'a-' },
+  ],
+  [
+    { note: 'C4', duration: 'half', lyric: 'ro-' },
+    { note: 'C4', duration: 'half', lyric: 'ni!' },
+  ],
+];
+
+// Ring Around the Rosie (C Major, 4/4, 8 measures)
+const RING_AROUND_ROSIE_MEASURES: RawEvent[][] = [
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'Ring' },
+    { note: 'G4', duration: 'eighth', lyric: 'a-', beamGroup: 'rr1' },
+    { note: 'E4', duration: 'eighth', lyric: 'round', beamGroup: 'rr1' },
+    { note: 'A4', duration: 'quarter', lyric: 'the' },
+    { note: 'G4', duration: 'quarter', lyric: 'ro-' },
+  ],
+  [
+    { note: 'E4', duration: 'half', lyric: 'sie,' },
+    { rest: true, duration: 'half' },
+  ],
+  [
+    { note: 'G4', duration: 'eighth', lyric: 'a', beamGroup: 'rr2' },
+    { note: 'G4', duration: 'eighth', lyric: 'pock-', beamGroup: 'rr2' },
+    { note: 'E4', duration: 'eighth', lyric: 'et', beamGroup: 'rr3' },
+    { note: 'G4', duration: 'eighth', lyric: 'full', beamGroup: 'rr3' },
+    { note: 'A4', duration: 'quarter', lyric: 'of' },
+    { note: 'G4', duration: 'quarter', lyric: 'po-' },
+  ],
+  [
+    { note: 'E4', duration: 'half', lyric: 'sies.' },
+    { rest: true, duration: 'half' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'Ash-' },
+    { note: 'E4', duration: 'quarter', lyric: 'es,' },
+    { note: 'G4', duration: 'quarter', lyric: 'ash-' },
+    { note: 'E4', duration: 'quarter', lyric: 'es,' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'we' },
+    { note: 'G4', duration: 'quarter', lyric: 'all' },
+    { note: 'E4', duration: 'quarter', lyric: 'fall' },
+    { note: 'C4', duration: 'quarter', lyric: 'down!' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'We' },
+    { note: 'E4', duration: 'quarter', lyric: 'all' },
+    { note: 'A4', duration: 'quarter', lyric: 'jump' },
+    { note: 'G4', duration: 'quarter', lyric: 'up' },
+  ],
+  [
+    { note: 'E4', duration: 'half', lyric: 'now' },
+    { note: 'C4', duration: 'half', lyric: 'too!' },
+  ],
+];
+
+// Three Blind Mice (C Major, 4/4, 8 measures)
+const THREE_BLIND_MICE_MEASURES: RawEvent[][] = [
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'Three' },
+    { note: 'D4', duration: 'quarter', lyric: 'blind' },
+    { note: 'C4', duration: 'half', lyric: 'mice,' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'three' },
+    { note: 'D4', duration: 'quarter', lyric: 'blind' },
+    { note: 'C4', duration: 'half', lyric: 'mice.' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'See' },
+    { note: 'F4', duration: 'eighth', lyric: 'how', beamGroup: 'tm1' },
+    { note: 'F4', duration: 'eighth', lyric: 'they', beamGroup: 'tm1' },
+    { note: 'E4', duration: 'half', lyric: 'run,' },
+  ],
+  [
+    { note: 'G4', duration: 'quarter', lyric: 'see' },
+    { note: 'F4', duration: 'eighth', lyric: 'how', beamGroup: 'tm2' },
+    { note: 'F4', duration: 'eighth', lyric: 'they', beamGroup: 'tm2' },
+    { note: 'E4', duration: 'half', lyric: 'run.' },
+  ],
+  [
+    { note: 'G4', duration: 'eighth', lyric: 'They', beamGroup: 'tm3' },
+    { note: 'C5', duration: 'eighth', lyric: 'all', beamGroup: 'tm3' },
+    { note: 'C5', duration: 'eighth', lyric: 'ran', beamGroup: 'tm4' },
+    { note: 'B4', duration: 'eighth', lyric: 'af-', beamGroup: 'tm4' },
+    { note: 'A4', duration: 'eighth', lyric: 'ter', beamGroup: 'tm5' },
+    { note: 'B4', duration: 'eighth', lyric: 'the', beamGroup: 'tm5' },
+    { note: 'C5', duration: 'eighth', lyric: 'far-', beamGroup: 'tm6' },
+    { note: 'C5', duration: 'eighth', lyric: 'mer\'s', beamGroup: 'tm6' },
+  ],
+  [
+    { note: 'G4', duration: 'half', lyric: 'wife,' },
+    { note: 'G4', duration: 'eighth', lyric: 'who', beamGroup: 'tm7' },
+    { note: 'C5', duration: 'eighth', lyric: 'cut', beamGroup: 'tm7' },
+    { note: 'C5', duration: 'eighth', lyric: 'off', beamGroup: 'tm8' },
+    { note: 'B4', duration: 'eighth', lyric: 'their', beamGroup: 'tm8' },
+  ],
+  [
+    { note: 'A4', duration: 'eighth', lyric: 'tails', beamGroup: 'tm9' },
+    { note: 'B4', duration: 'eighth', lyric: 'with', beamGroup: 'tm9' },
+    { note: 'C5', duration: 'eighth', lyric: 'a', beamGroup: 'tm10' },
+    { note: 'G4', duration: 'eighth', lyric: 'carv-', beamGroup: 'tm10' },
+    { note: 'G4', duration: 'quarter', lyric: 'ing' },
+    { note: 'G4', duration: 'quarter', lyric: 'knife.' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'Three' },
+    { note: 'D4', duration: 'quarter', lyric: 'blind' },
+    { note: 'C4', duration: 'half', lyric: 'mice.' },
+  ],
+];
+
+// The Wheels on the Bus (C Major, 4/4, 8 measures)
+const WHEELS_ON_BUS_MEASURES: RawEvent[][] = [
+  [
+    { note: 'G3', duration: 'quarter', lyric: 'The' },
+    { note: 'C4', duration: 'quarter', lyric: 'wheels' },
+    { note: 'C4', duration: 'eighth', lyric: 'on', beamGroup: 'wb1' },
+    { note: 'C4', duration: 'eighth', lyric: 'the', beamGroup: 'wb1' },
+    { note: 'C4', duration: 'quarter', lyric: 'bus' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'go' },
+    { note: 'G4', duration: 'quarter', lyric: 'round' },
+    { note: 'E4', duration: 'quarter', lyric: 'and' },
+    { note: 'C4', duration: 'quarter', lyric: 'round,' },
+  ],
+  [
+    { note: 'D4', duration: 'half', lyric: 'round' },
+    { note: 'B3', duration: 'quarter', lyric: 'and' },
+    { note: 'G3', duration: 'quarter', lyric: 'round,' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'round' },
+    { note: 'C4', duration: 'quarter', lyric: 'and' },
+    { note: 'G3', duration: 'half', lyric: 'round.' },
+  ],
+  [
+    { note: 'G3', duration: 'quarter', lyric: 'The' },
+    { note: 'C4', duration: 'quarter', lyric: 'wheels' },
+    { note: 'C4', duration: 'eighth', lyric: 'on', beamGroup: 'wb2' },
+    { note: 'C4', duration: 'eighth', lyric: 'the', beamGroup: 'wb2' },
+    { note: 'C4', duration: 'quarter', lyric: 'bus' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'go' },
+    { note: 'G4', duration: 'quarter', lyric: 'round' },
+    { note: 'E4', duration: 'quarter', lyric: 'and' },
+    { note: 'C4', duration: 'quarter', lyric: 'round,' },
+  ],
+  [
+    { note: 'D4', duration: 'quarter', lyric: 'all' },
+    { note: 'G3', duration: 'quarter', lyric: 'through' },
+    { note: 'G3', duration: 'quarter', lyric: 'the' },
+    { note: 'C4', duration: 'quarter', lyric: 'town!' },
+  ],
+  [
+    { note: 'C4', duration: 'whole', lyric: '' },
+  ],
+];
+
+// Hickory Dickory Dock (C Major, 3/4, 8 measures)
+const HICKORY_DICKORY_MEASURES: RawEvent[][] = [
+  [
+    { note: 'E4', duration: 'eighth', lyric: 'Hick-', beamGroup: 'hd1' },
+    { note: 'F4', duration: 'eighth', lyric: 'o-', beamGroup: 'hd1' },
+    { note: 'G4', duration: 'quarter', lyric: 'ry' },
+    { note: 'G4', duration: 'quarter', lyric: 'dick-' },
+  ],
+  [
+    { note: 'A4', duration: 'eighth', lyric: 'o-', beamGroup: 'hd2' },
+    { note: 'G4', duration: 'eighth', lyric: 'ry', beamGroup: 'hd2' },
+    { note: 'F4', duration: 'half', lyric: 'dock,' },
+  ],
+  [
+    { note: 'G4', duration: 'eighth', lyric: 'the', beamGroup: 'hd3' },
+    { note: 'G4', duration: 'eighth', lyric: 'mouse', beamGroup: 'hd3' },
+    { note: 'E4', duration: 'quarter', lyric: 'ran' },
+    { note: 'G4', duration: 'quarter', lyric: 'up' },
+  ],
+  [
+    { note: 'F4', duration: 'quarter', lyric: 'the' },
+    { note: 'D4', duration: 'half', lyric: 'clock.' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'The' },
+    { note: 'G4', duration: 'quarter', lyric: 'clock' },
+    { note: 'C5', duration: 'quarter', lyric: 'struck' },
+  ],
+  [
+    { note: 'C5', duration: 'half', lyric: 'one,' },
+    { note: 'B4', duration: 'quarter', lyric: 'the' },
+  ],
+  [
+    { note: 'A4', duration: 'quarter', lyric: 'mouse' },
+    { note: 'G4', duration: 'quarter', lyric: 'ran' },
+    { note: 'F4', duration: 'quarter', lyric: 'down,' },
+  ],
+  [
+    { note: 'E4', duration: 'quarter', lyric: 'dick-' },
+    { note: 'D4', duration: 'quarter', lyric: 'o-' },
+    { note: 'C4', duration: 'quarter', lyric: 'ry!' },
+  ],
+];
+
 // Built-in repertoire ordered by global popularity, with distinct accent colors per song/rhyme
 export const SONGS: Song[] = [
   {
@@ -2555,6 +2881,114 @@ export const SONGS: Song[] = [
     practiceTip:
       'Alternate your right-hand index (i) and middle (m) fingers on every pluck while letting each note ring gently.',
     events: buildEvents(C_MAJOR_SCALE_MEASURES),
+  },
+  {
+    id: 'baa-baa-black-sheep',
+    title: 'Baa, Baa, Black Sheep',
+    subtitle: 'Classic Nursery Rhyme · C Major',
+    composer: 'Traditional',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 92,
+    totalMeasures: 12,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 27,
+    accentColor: '#475569',
+    practiceTip:
+      'Keep the steady quarter-note bounce in the opening line, then play the eighth notes lightly with alternating fingers.',
+    events: buildEvents(BAA_BAA_BLACK_SHEEP_MEASURES),
+  },
+  {
+    id: 'yankee-doodle',
+    title: 'Yankee Doodle',
+    subtitle: 'Lively Traditional Rhyme · C Major',
+    composer: 'Traditional',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 112,
+    totalMeasures: 8,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 28,
+    accentColor: '#2563EB',
+    practiceTip:
+      'Feel a crisp march pulse and watch the quick dip down to open B and G in measure 7 before resolving to C4.',
+    events: buildEvents(YANKEE_DOODLE_MEASURES),
+  },
+  {
+    id: 'ring-around-the-rosie',
+    title: 'Ring Around the Rosie',
+    subtitle: 'Circle Game Rhyme · C Major',
+    composer: 'Traditional',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 100,
+    totalMeasures: 8,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 29,
+    accentColor: '#EC4899',
+    practiceTip:
+      'Let the half-note rests breathe naturally between phrases, and brighten the tone on the higher A4 note.',
+    events: buildEvents(RING_AROUND_ROSIE_MEASURES),
+  },
+  {
+    id: 'three-blind-mice',
+    title: 'Three Blind Mice',
+    subtitle: 'Traditional Round Rhyme · C Major',
+    composer: 'Traditional',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 96,
+    totalMeasures: 8,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 30,
+    accentColor: '#059669',
+    practiceTip:
+      'Start slowly on measures 5–7 where the melody jumps up to C5 (1st fret, 2nd string) in running eighth notes.',
+    events: buildEvents(THREE_BLIND_MICE_MEASURES),
+  },
+  {
+    id: 'wheels-on-the-bus',
+    title: 'The Wheels on the Bus',
+    subtitle: 'Kids Sing-Along Rhyme · C Major',
+    composer: 'Verna Hills',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 108,
+    totalMeasures: 8,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 31,
+    accentColor: '#EA580C',
+    practiceTip:
+      'Anchor the pickup open G string cleanly before climbing the bright C major arpeggio (C4–E4–G4).',
+    events: buildEvents(WHEELS_ON_BUS_MEASURES),
+  },
+  {
+    id: 'hickory-dickory-dock',
+    title: 'Hickory Dickory Dock',
+    subtitle: 'Waltz Time Nursery Rhyme · 3/4 (C Major)',
+    composer: 'Traditional',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 3, beatUnit: 4 },
+    defaultBpm: 104,
+    totalMeasures: 8,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    popularityRank: 32,
+    accentColor: '#9333EA',
+    practiceTip:
+      'Give beat 1 a gentle ticking accent in 3/4 time and reach smoothly up to C5 when the clock strikes one.',
+    events: buildEvents(HICKORY_DICKORY_MEASURES),
   },
 ];
 

@@ -6,7 +6,34 @@ import { midiToFrequency } from '../types/music';
  */
 class StudioFluteSynth {
   private ctx: AudioContext | null = null;
+  private outputGain: GainNode | null = null;
+  private masterVolume = 1.4;
   private noiseBuffer: AudioBuffer | null = null;
+
+  setMasterVolume(volume: number): void {
+    const clamped = Math.max(0, Math.min(3.0, Number.isFinite(volume) ? volume : 1.0));
+    this.masterVolume = clamped;
+    if (this.outputGain && this.ctx) {
+      this.outputGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.015);
+    }
+  }
+
+  private getOutputNode(ctx: AudioContext): AudioNode {
+    if (!this.outputGain) {
+      const gain = ctx.createGain();
+      gain.gain.value = this.masterVolume;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -8;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 6;
+      limiter.attack.value = 0.004;
+      limiter.release.value = 0.14;
+      gain.connect(limiter);
+      limiter.connect(ctx.destination);
+      this.outputGain = gain;
+    }
+    return this.outputGain;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -73,7 +100,7 @@ class StudioFluteSynth {
     toneFilter.Q.value = voice === 'recorder' ? 0.9 : 0.7;
 
     toneFilter.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    masterGain.connect(this.getOutputNode(ctx));
 
     // Gentle vibrato LFO (lighter on straight-windway ABS soprano recorder)
     const lfo = ctx.createOscillator();
@@ -142,7 +169,7 @@ class StudioFluteSynth {
 
     breathSrc.connect(breathFilter);
     breathFilter.connect(breathGain);
-    breathGain.connect(ctx.destination);
+    breathGain.connect(this.getOutputNode(ctx));
     breathSrc.start(now);
     breathSrc.stop(now + dur + 0.08);
 
@@ -163,7 +190,7 @@ class StudioFluteSynth {
     gain.gain.linearRampToValueAtTime(0.05, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.getOutputNode(ctx));
     osc.start(now);
     osc.stop(now + 0.24);
   }

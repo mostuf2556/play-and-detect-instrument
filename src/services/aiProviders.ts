@@ -437,7 +437,7 @@ function normalizeGeneratedSong(
     ? Math.max(40, Math.min(180, Math.round(rawBpm)))
     : 88;
 
-  const rawMeasures = Array.isArray(raw.measures) ? raw.measures.slice(0, 32) : [];
+  const rawMeasures = Array.isArray(raw.measures) ? raw.measures : [];
   if (rawMeasures.length === 0) {
     throw new Error('Model response JSON did not contain a non-empty "measures" array.');
   }
@@ -1084,7 +1084,7 @@ async function callProviderEndpoint(params: {
   if (params.provider === 'anthropic') {
     const bodyObj = {
       model: params.model,
-      max_tokens: 4096,
+      max_tokens: 8192,
       temperature: 0.2,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
@@ -1183,7 +1183,7 @@ async function callProviderEndpoint(params: {
   const bodyPayload: Record<string, unknown> = {
     model: params.model,
     temperature: 0.2,
-    max_tokens: 4096,
+    max_tokens: 8192,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
@@ -1302,7 +1302,7 @@ export async function generateSongWithProvider(params: {
   }
 
   const requestedModel = params.model.trim() || providerMeta.defaultModel;
-  const bars = Math.max(1, Math.min(32, Math.round(params.measures || 8)));
+  const bars = Math.max(1, Math.round(params.measures || 8));
   const shouldRace =
     params.provider === 'openrouter' && Boolean(params.raceAllModels);
   const waveSize = Math.max(1, Math.min(8, Math.round(params.concurrency ?? 4)));
