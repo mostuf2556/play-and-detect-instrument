@@ -141,6 +141,7 @@ interface GuitarKidsGameProps {
   onStopMic: () => void;
   onRegisterMicHandler: (handler: ((reading: PitchReading) => void) | null) => void;
   onRegisterSpectrumHandler: (handler: ((frame: SpectrumFrame) => void) | null) => void;
+  effectiveRmsThreshold?: number;
   onBackToPractice: () => void;
 }
 
@@ -1087,8 +1088,13 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
   onStopMic,
   onRegisterMicHandler,
   onRegisterSpectrumHandler,
+  effectiveRmsThreshold = 0.015,
   onBackToPractice,
 }) => {
+  const rmsThresholdRef = useRef(effectiveRmsThreshold);
+  useEffect(() => {
+    rmsThresholdRef.current = effectiveRmsThreshold;
+  }, [effectiveRmsThreshold]);
   const [saveData, setSaveData] = useState<KidGameSaveData>(loadSaveData);
   const [kidConfig, setKidConfig] = useState<KidCustomConfig>(loadKidConfig);
   const [isCustomMode, setIsCustomMode] = useState<boolean>(false);
@@ -1888,7 +1894,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       if (now < micCooldownUntilRef.current) return;
 
       const targetMidis = Array.from(new Set(tgt.notes.map((n) => n.soundingMidi)));
-      const res = evaluateChordSpectrum(frame, targetMidis, 0.015);
+      const res = evaluateChordSpectrum(frame, targetMidis, rmsThresholdRef.current);
 
       // Update per-note recency window (260ms grace so rolled acoustic strums register together!)
       const graceMs = 260;

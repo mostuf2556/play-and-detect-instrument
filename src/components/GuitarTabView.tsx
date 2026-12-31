@@ -82,6 +82,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
   onMeasurePointerDown,
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
+  const prevSystemIndexRef = useRef<number | null>(null);
   const isStacked = onlySystemIndex !== undefined;
 
   const tabTopY = isStacked ? 30 : 40;
@@ -167,12 +168,19 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
   }, [song, currentIndex]);
 
   useEffect(() => {
-    if (settings.autoScroll && !isStacked && activeSystemRef.current) {
+    if (
+      prevSystemIndexRef.current !== null &&
+      prevSystemIndexRef.current !== activeSystemIndex &&
+      settings.autoScroll &&
+      !isStacked &&
+      activeSystemRef.current
+    ) {
       activeSystemRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
     }
+    prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, isStacked, settings.autoScroll]);
 
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {

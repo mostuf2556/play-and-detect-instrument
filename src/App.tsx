@@ -98,6 +98,13 @@ import {
   getNextPlayableIndex,
   getPrevPlayableIndex,
 } from './data/songTypes';
+import { ActiveGuitarGameId } from './components/GuitarGamesHub';
+import {
+  UrlSongCategory,
+  UrlSongViewMode,
+  readUrlState,
+  writeUrlState,
+} from './services/urlState';
 import {
   AI_PROVIDERS,
   AiProviderPrefs,
@@ -433,8 +440,15 @@ function loadAiPrefs(): AiProviderPrefs {
 }
 
 export default function App() {
+  const initialUrlRef = useRef(readUrlState());
   const [songs, setSongs] = useState<Song[]>(loadSongs);
-  const [selectedSongId, setSelectedSongId] = useState<string>(() => SONG_LIBRARY[0].id);
+  const [selectedSongId, setSelectedSongId] = useState<string>(() => {
+    const requestedId = initialUrlRef.current.songId;
+    if (requestedId && loadSongs().some((s) => s.id === requestedId)) {
+      return requestedId;
+    }
+    return SONG_LIBRARY[0].id;
+  });
   const [isLoadingSong, setIsLoadingSong] = useState<boolean>(false);
   // Collapsible disclosure & tab states to keep Practice calm and uncluttered
   const [showSongActions, setShowSongActions] = useState(false);
@@ -447,16 +461,37 @@ export default function App() {
     [songs, selectedSongId]
   );
 
-  const [settings, setSettings] = useState<PracticeSettings>(loadSettings);
+  const [settings, setSettings] = useState<PracticeSettings>(() => {
+    const base = loadSettings();
+    const u = initialUrlRef.current;
+    return {
+      ...base,
+      ...(u.instrument ? { instrument: u.instrument } : {}),
+      ...(u.fluteModel ? { fluteModel: u.fluteModel } : {}),
+      ...(u.bpm !== undefined ? { bpm: u.bpm } : {}),
+      ...(u.autoScroll !== undefined ? { autoScroll: u.autoScroll } : {}),
+      ...(u.colorNotes !== undefined ? { colorNotes: u.colorNotes } : {}),
+    };
+  });
   const [aiPrefs, setAiPrefs] = useState<AiProviderPrefs>(loadAiPrefs);
   const [completedCounts, setCompletedCounts] =
     useState<Record<string, number>>(loadCompletedSongs);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
-  const [loop, setLoop] = useState<LoopRange>(() => ({
-    enabled: false,
-    startMeasure: 1,
-    endMeasure: SONG_LIBRARY[0].totalMeasures,
-  }));
+  const [loop, setLoop] = useState<LoopRange>(() => {
+    const u = initialUrlRef.current;
+    const initialSong =
+      (u.songId && loadSongs().find((s) => s.id === u.songId)) || SONG_LIBRARY[0];
+    if (u.loopStart !== undefined && u.loopEnd !== undefined) {
+      const start = Math.max(1, Math.min(initialSong.totalMeasures, u.loopStart));
+      const end = Math.max(start, Math.min(initialSong.totalMeasures, u.loopEnd));
+      return { enabled: true, startMeasure: start, endMeasure: end };
+    }
+    return {
+      enabled: false,
+      startMeasure: 1,
+      endMeasure: initialSong.totalMeasures,
+    };
+  });
   const [noteStatuses, setNoteStatuses] = useState<Record<string, NoteStatus>>({});
   const [feedback, setFeedback] = useState<FeedbackState>({ kind: 'idle' });
   const [micActive, setMicActive] = useState(false);
@@ -508,7 +543,21 @@ export default function App() {
   const [measureChordOverrides, setMeasureChordOverrides] = useState<Record<number, ChordOption>>({});
   const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
   // Top-level workspace isolation: Practice vs Songs vs Record Song vs Games
-  const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game'>('practice');
+  const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game'>(
+    () => initialUrlRef.current.mode ?? 'practice'
+  );
+  const [activeGameId, setActiveGameId] = useState<ActiveGuitarGameId>(
+    () => initialUrlRef.current.gameId ?? 'hub'
+  );
+  const [songsLibraryFilter, setSongsLibraryFilter] = useState<{
+    viewMode: UrlSongViewMode;
+    category: UrlSongCategory;
+    query: string;
+  }>(() => ({
+    viewMode: initialUrlRef.current.songsView ?? 'grid',
+    category: initialUrlRef.current.songsCategory ?? 'all',
+    query: initialUrlRef.current.songsQuery ?? '',
+  }));
   const [showRecordInputPad, setShowRecordInputPad] = useState(false);
   // Recording Studio state (live note capture, playback, persistence, OpenRouter ID)
   const [isRecording, setIsRecording] = useState(false);
@@ -531,6 +580,12 @@ export default function App() {
   const isPlayAlongRef = useRef(false);
   const playAlongGuideAudioRef = useRef(true);
   const playAlongMatchedIdsRef = useRef<Set<string>>(new Set());
+  const playbackEventTimingRef = useRef<{
+    index: number;
+    startAtMs: number;
+    durMs: number;
+  } | null>(null);
+  const getActiveEventTiming = useCallback(() => playbackEventTimingRef.current, []);
   const isRecordingRef = useRef(false);
   const recStartRef = useRef(0);
   const recStartedMicRef = useRef(false);
@@ -844,6 +899,7 @@ export default function App() {
       demoTimerRef.current = null;
     }
     pianoSynth.stopScheduled();
+    playbackEventTimingRef.current = null;
     setIsPlayingDemo(false);
     setIsPlayAlong(false);
     isPlayAlongRef.current = false;
@@ -2003,17 +2059,23 @@ export default function App() {
 
         const msPerBeat = 60000 / Math.max(36, activeSettings.bpm);
         const durMs = ev.beats * msPerBeat;
+        playbackEventTimingRef.current = {
+          index: idx,
+          startAtMs: performance.now(),
+          durMs,
+        };
         const shouldPlayGuide = !withDetection || playAlongGuideAudioRef.current;
+
+        if (activeSettings.instrument !== 'piano') {
+          lastPlayedMeasure = -1;
+        }
 
         if (shouldPlayGuide) {
           if (activeSettings.instrument === 'piano') {
-            const rh =
-              !ev.isRest && activeSettings.pianoHandPractice !== 'left'
-                ? getPianoMelodyMidi(ev)
-                : null;
-            const shouldPlayLh =
-              activeSettings.pianoHandPractice !== 'right' &&
-              ev.measure !== lastPlayedMeasure;
+            // Always play both hands shown on the Grand Staff during playback
+            // ("Advance on" only selects which hand(s) drive cursor advancement in practice).
+            const rh = !ev.isRest ? getPianoMelodyMidi(ev) : null;
+            const shouldPlayLh = ev.measure !== lastPlayedMeasure;
 
             if (shouldPlayLh) {
               lastPlayedMeasure = ev.measure;
@@ -2037,7 +2099,7 @@ export default function App() {
                 measureSec
               );
             } else if (rh !== null) {
-              pianoSynth.playMidi(rh, Math.max(0.45, (durMs / 1000) * 1.15), 0.25);
+              pianoSynth.playMidi(rh, Math.max(0.45, (durMs / 1000) * 1.15), 0.24);
             }
           } else if (activeSettings.instrument === 'flute' && !ev.isRest) {
             const fm = getWindTargetMidi(ev, activeSettings.fluteModel);
@@ -2075,6 +2137,7 @@ export default function App() {
           demoTimerRef.current = window.setTimeout(() => stepEvent(nextIdx), durMs);
         } else {
           demoTimerRef.current = window.setTimeout(() => {
+            playbackEventTimingRef.current = null;
             setIsPlayingDemo(false);
             setIsPlayAlong(false);
             isPlayAlongRef.current = false;
@@ -2094,17 +2157,23 @@ export default function App() {
     const current = songs.find((s) => s.id === selectedSongId);
     if (current && current.events.length > 0) return;
 
+    const resolveHydratedLoop = (loaded: Song): LoopRange => {
+      const prev = loopRef.current;
+      if (prev.enabled && prev.startMeasure >= 1 && prev.endMeasure >= prev.startMeasure) {
+        const start = Math.max(1, Math.min(loaded.totalMeasures, prev.startMeasure));
+        const end = Math.max(start, Math.min(loaded.totalMeasures, prev.endMeasure));
+        return { enabled: true, startMeasure: start, endMeasure: end };
+      }
+      return { enabled: false, startMeasure: 1, endMeasure: loaded.totalMeasures };
+    };
+
     const reqId = ++songLoadSeqRef.current;
     const cached = getCachedBuiltInSong(selectedSongId);
     if (cached) {
       const shouldAutoPlay = pendingAutoPlayRef.current === cached.id;
       if (shouldAutoPlay) pendingAutoPlayRef.current = null;
       const loadedFirstIdx = getFirstPlayableIndex(cached);
-      const loadedLoop: LoopRange = {
-        enabled: false,
-        startMeasure: 1,
-        endMeasure: cached.totalMeasures,
-      };
+      const loadedLoop = resolveHydratedLoop(cached);
       setSongs((prev) => prev.map((s) => (s.id === cached.id ? cached : s)));
       songRef.current = cached;
       loopRef.current = loadedLoop;
@@ -2128,11 +2197,7 @@ export default function App() {
         const shouldAutoPlay = pendingAutoPlayRef.current === loaded.id;
         if (shouldAutoPlay) pendingAutoPlayRef.current = null;
         const loadedFirstIdx = getFirstPlayableIndex(loaded);
-        const loadedLoop: LoopRange = {
-          enabled: false,
-          startMeasure: 1,
-          endMeasure: loaded.totalMeasures,
-        };
+        const loadedLoop = resolveHydratedLoop(loaded);
         setSongs((prev) => prev.map((s) => (s.id === loaded.id ? loaded : s)));
         songRef.current = loaded;
         loopRef.current = loadedLoop;
@@ -2157,6 +2222,91 @@ export default function App() {
         }
       });
   }, [selectedSongId, songs, runPlaybackSequence]);
+
+  // Persist app navigation and practice state into URL query parameters
+  const lastPushKeyRef = useRef<string>('');
+  useEffect(() => {
+    const pushKey = `${appMode}|${appMode === 'game' ? activeGameId : ''}|${
+      appMode === 'practice' ? selectedSongId : ''
+    }`;
+    const shouldPush = lastPushKeyRef.current !== '' && lastPushKeyRef.current !== pushKey;
+    lastPushKeyRef.current = pushKey;
+
+    writeUrlState(
+      {
+        mode: appMode,
+        songId: selectedSongId,
+        defaultSongId: SONG_LIBRARY[0].id,
+        instrument: settings.instrument,
+        fluteModel: settings.fluteModel,
+        bpm: settings.bpm,
+        songDefaultBpm: song.defaultBpm || 92,
+        loopEnabled: loop.enabled,
+        loopStart: loop.startMeasure,
+        loopEnd: loop.endMeasure,
+        autoScroll: settings.autoScroll,
+        colorNotes: settings.colorNotes,
+        gameId: activeGameId,
+        songsView: songsLibraryFilter.viewMode,
+        songsCategory: songsLibraryFilter.category,
+        songsQuery: songsLibraryFilter.query,
+      },
+      shouldPush ? 'push' : 'replace'
+    );
+  }, [
+    appMode,
+    activeGameId,
+    selectedSongId,
+    settings.instrument,
+    settings.fluteModel,
+    settings.bpm,
+    settings.autoScroll,
+    settings.colorNotes,
+    song.defaultBpm,
+    loop.enabled,
+    loop.startMeasure,
+    loop.endMeasure,
+    songsLibraryFilter.viewMode,
+    songsLibraryFilter.category,
+    songsLibraryFilter.query,
+  ]);
+
+  // Sync browser Back/Forward navigation back into React state
+  useEffect(() => {
+    const onPopState = () => {
+      const u = readUrlState();
+      const nextMode = u.mode ?? 'practice';
+      setAppMode(nextMode);
+      appModeRef.current = nextMode;
+      setActiveGameId(u.gameId ?? 'hub');
+      const nextSongId = u.songId ?? SONG_LIBRARY[0].id;
+      setSelectedSongId((prev) =>
+        songs.some((s) => s.id === nextSongId) ? nextSongId : prev
+      );
+      setSettings((prev) => ({
+        ...prev,
+        instrument: u.instrument ?? 'guitar',
+        ...(u.fluteModel ? { fluteModel: u.fluteModel } : {}),
+        ...(u.bpm !== undefined ? { bpm: u.bpm } : {}),
+        autoScroll: u.autoScroll ?? true,
+        colorNotes: u.colorNotes ?? true,
+      }));
+      if (u.loopStart !== undefined && u.loopEnd !== undefined) {
+        setLoop({ enabled: true, startMeasure: u.loopStart, endMeasure: u.loopEnd });
+      } else {
+        setLoop((prev) => (prev.enabled ? { ...prev, enabled: false } : prev));
+      }
+      if (nextMode === 'songs') {
+        setSongsLibraryFilter({
+          viewMode: u.songsView ?? 'grid',
+          category: u.songsCategory ?? 'all',
+          query: u.songsQuery ?? '',
+        });
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [songs]);
 
   const handleToggleDemoPlay = useCallback(() => {
     if (isPlayingDemo) {
@@ -2279,7 +2429,15 @@ export default function App() {
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
     if (settings.instrument === 'piano') {
       const rh = getPianoMelodyMidi(ev);
-      if (rh !== null) pianoSynth.playMidi(rh, 1.2);
+      const anchorEv = song.events.find(
+        (e) => e.measure === ev.measure && !e.isRest
+      );
+      const anchorMidi = getPianoMelodyMidi(anchorEv) ?? rh ?? 60;
+      const measureChord =
+        measureChordOverridesRef.current[ev.measure] ??
+        getChordOptionsForRightHandNote(anchorMidi, song.keySignature)[0];
+      const lhOpt = buildLeftHandOption(settings.leftHandStyle, measureChord);
+      pianoSynth.playBothHands(rh, lhOpt.midis, settings.leftHandStyle, 1.45);
     } else if (settings.instrument === 'flute') {
       const fm = getWindTargetMidi(ev, settings.fluteModel);
       if (fm !== null) fluteSynth.playMidi(fm, 1.05, 0.24, getFluteSynthOptions(settings.fluteModel));
@@ -2998,7 +3156,17 @@ export default function App() {
                     key={inst}
                     type="button"
                     onClick={() => {
-                      stopDemoPlayback();
+                      if (settingsRef.current.instrument === inst) return;
+                      if (settingsRef.current.instrument === 'piano') {
+                        pianoSynth.stopScheduled();
+                      }
+                      // Update ref immediately so active playback & live mic switch seamlessly without stopping
+                      settingsRef.current = { ...settingsRef.current, instrument: inst };
+                      holdStartRef.current = null;
+                      pitchHistoryRef.current = [];
+                      pianoNoteLastSeenRef.current = {};
+                      pianoChordHoldStartRef.current = null;
+                      setPianoMatchedMidis([]);
                       setCustomPianoRhMidi(null);
                       setCustomChordId(null);
                       setSettings((s) => ({ ...s, instrument: inst }));
@@ -3282,6 +3450,10 @@ export default function App() {
             activeSongId={song.id}
             completedCounts={completedCounts}
             hasCustomSongs={hasCustomSongs}
+            initialViewMode={songsLibraryFilter.viewMode}
+            initialCategory={songsLibraryFilter.category}
+            initialQuery={songsLibraryFilter.query}
+            onFilterStateChange={setSongsLibraryFilter}
             onSelectSong={(id) => {
               handleSwitchMode('practice');
               handleSongChange(id, true);
@@ -3294,10 +3466,20 @@ export default function App() {
           />
         ) : appMode === 'game' ? (
           <GuitarGamesHub
+            activeGame={activeGameId}
+            onActiveGameChange={setActiveGameId}
             micActive={micActive}
             micError={micError}
             micPermission={micPermission}
             latestPitch={latestPitch}
+            sensitivityScale={settings.sensitivityScale}
+            effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+            onSensitivityScaleChange={(nextScale) =>
+              setSettings((s) => ({
+                ...s,
+                sensitivityScale: Math.max(0.4, Math.min(3.0, Math.round(nextScale * 100) / 100)),
+              }))
+            }
             onStartMic={() => startMic(false)}
             onStopMic={stopMic}
             onRegisterMicHandler={registerGameMicHandler}
@@ -4143,6 +4325,13 @@ export default function App() {
                 isBarSelectMode={isBarSelectMode}
                 onMeasurePointerDown={handleMeasurePointerDown}
                 measureChordOverrides={measureChordOverrides}
+                onPlayLeftHand={(midis) =>
+                  pianoSynth.playBothHands(null, midis, 'triad-block', 1.4)
+                }
+                isPlaying={
+                  isPlayingDemo || (isPlayAlong && settings.playMode === 'free')
+                }
+                getActiveEventTiming={getActiveEventTiming}
               />
             ) : settings.instrument === 'guitar' && settings.notationView === 'tabs' ? (
               <GuitarTabView

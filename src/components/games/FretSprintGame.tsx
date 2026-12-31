@@ -27,6 +27,40 @@ interface TargetSpot {
   label: string;
 }
 
+interface GridSpot {
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  fret: number;
+}
+
+interface MissFeedback {
+  midi: number;
+  label: string;
+  spots: GridSpot[];
+  primaryText: string;
+}
+
+function findGridSpotsForMidi(
+  midi: number,
+  maxFret: number,
+  selectedStrings: Array<1 | 2 | 3 | 4 | 5 | 6>
+): GridSpot[] {
+  const onSelected: GridSpot[] = [];
+  const onAny: GridSpot[] = [];
+  for (const s of GUITAR_STRINGS) {
+    const fret = midi - s.openMidi;
+    if (fret >= 0 && fret <= maxFret) {
+      const spot = { stringNumber: s.stringNumber, fret };
+      onAny.push(spot);
+      if (selectedStrings.includes(s.stringNumber)) {
+        onSelected.push(spot);
+      }
+    }
+  }
+  const list = onSelected.length > 0 ? onSelected : onAny;
+  // Prefer lower frets (easier open/first-position spots) first
+  return list.sort((a, b) => a.fret - b.fret || b.stringNumber - a.stringNumber);
+}
+
 interface FretSprintSave {
   bestScore30: number;
   bestScore60: number;
@@ -34,6 +68,286 @@ interface FretSprintSave {
 }
 
 const SAVE_KEY = 'corda-note-fret-sprint-v1';
+
+const STRING_COLORS: Record<1 | 2 | 3 | 4 | 5 | 6, string> = {
+  1: '#0F6B4E', // emerald
+  2: '#0284C7', // sky
+  3: '#4F46E5', // indigo
+  4: '#D97706', // amber
+  5: '#EA580C', // orange
+  6: '#BE123C', // rose
+};
+
+const HIT_CHEERS = ['Awesome!', 'Nice note!', 'High five!', 'Spot on!', 'Great ear!'];
+
+/**
+ * Compact cute animal face (distinct ears per string: 1=Bunny, 2=Cat, 3=Bear,
+ * 4=Frog, 5=Fox, 6=Panda) that pops directly ON the target spot without ever
+ * sitting outside the game or changing board dimensions.
+ */
+const TargetAnimalGlyph: React.FC<{
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  accentColor: string;
+  isOpen?: boolean;
+}> = ({ stringNumber, accentColor, isOpen = false }) => {
+  const headFill = isOpen ? '#FFFFFF' : accentColor;
+  const earFill = accentColor;
+  const featureStroke = isOpen ? accentColor : '#FFFFFF';
+  const eyeFill = isOpen ? '#1C1917' : '#FFFFFF';
+
+  return (
+    <g>
+      {/* Ears keyed by string */}
+      {stringNumber === 1 && (
+        // Bunny tall ears
+        <>
+          <ellipse cx="-4.2" cy="-10.5" rx="2.6" ry="5.5" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+          <ellipse cx="4.2" cy="-10.5" rx="2.6" ry="5.5" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+        </>
+      )}
+      {(stringNumber === 2 || stringNumber === 5) && (
+        // Cat / Fox pointed ears
+        <>
+          <polygon points="-8.5,-4.5 -5.8,-12.5 -1.5,-7" fill={earFill} stroke="#1C1917" strokeWidth="1.2" strokeLinejoin="round" />
+          <polygon points="8.5,-4.5 5.8,-12.5 1.5,-7" fill={earFill} stroke="#1C1917" strokeWidth="1.2" strokeLinejoin="round" />
+        </>
+      )}
+      {(stringNumber === 3 || stringNumber === 6) && (
+        // Bear / Panda round ears
+        <>
+          <circle cx="-6.8" cy="-7.2" r="3.6" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+          <circle cx="6.8" cy="-7.2" r="3.6" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+        </>
+      )}
+      {stringNumber === 4 && (
+        // Frog raised eye bumps
+        <>
+          <circle cx="-5.5" cy="-6.5" r="3.8" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+          <circle cx="5.5" cy="-6.5" r="3.8" fill={earFill} stroke="#1C1917" strokeWidth="1.2" />
+        </>
+      )}
+
+      {/* Main head circle */}
+      <circle
+        cx="0"
+        cy="0"
+        r="9.2"
+        fill={headFill}
+        stroke={isOpen ? accentColor : '#1C1917'}
+        strokeWidth={isOpen ? 2.6 : 1.4}
+      />
+
+      {/* Eyes */}
+      <circle cx="-3.3" cy="-1.2" r="1.5" fill={eyeFill} />
+      <circle cx="3.3" cy="-1.2" r="1.5" fill={eyeFill} />
+
+      {/* Rosy cheeks */}
+      <circle cx="-5.4" cy="1.8" r="1.3" fill="#FB7185" fillOpacity={isOpen ? 0.55 : 0.7} />
+      <circle cx="5.4" cy="1.8" r="1.3" fill="#FB7185" fillOpacity={isOpen ? 0.55 : 0.7} />
+
+      {/* Tiny smile / open 'o' */}
+      {isOpen ? (
+        <circle cx="0" cy="2.9" r="1.9" fill="none" stroke={featureStroke} strokeWidth="1.5" />
+      ) : (
+        <path
+          d="M-3 2.5 Q0 5.3 3 2.5"
+          fill="none"
+          stroke={featureStroke}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      )}
+    </g>
+  );
+};
+
+const TargetAnimalBadge: React.FC<{
+  targetId: number;
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  accentColor: string;
+  isOpen?: boolean;
+}> = ({ targetId, stringNumber, accentColor, isOpen = false }) => (
+  <svg
+    key={`${targetId}-${stringNumber}-${isOpen ? 'o' : 'f'}`}
+    viewBox="-13 -17 26 29"
+    className="w-6 h-6 shrink-0 animate-sprint-animal-pop overflow-visible"
+    aria-hidden="true"
+  >
+    <TargetAnimalGlyph
+      stringNumber={stringNumber}
+      accentColor={accentColor}
+      isOpen={isOpen}
+    />
+  </svg>
+);
+
+/**
+ * Clean visual mini-neck inside the target card so kids immediately see the
+ * difference between an OPEN string (hollow ring left of the nut, no finger)
+ * and a FRETTED note (solid numbered dot inside the fret space).
+ */
+const TargetNeckPreview: React.FC<{
+  targetId: number;
+  stringNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  fret: number;
+  accentColor: string;
+  missSpots?: GridSpot[];
+}> = ({ targetId, stringNumber, fret, accentColor, missSpots = [] }) => {
+  const isOpen = fret === 0;
+  const visibleFrets = isOpen ? 3 : Math.max(3, Math.min(5, fret));
+  const startFret = isOpen || fret <= 5 ? 1 : Math.max(1, fret - 3);
+  const nutX = 52;
+  const fretGap = 40;
+  const width = nutX + visibleFrets * fretGap + 18;
+  const topY = 20;
+  const rowGap = 14;
+  const height = topY + 5 * rowGap + 22;
+  const targetY = topY + (stringNumber - 1) * rowGap;
+  const fretColIndex = isOpen ? -1 : fret - startFret;
+  const targetDotX = isOpen ? 24 : nutX + (fretColIndex + 0.5) * fretGap;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-full max-w-[260px] h-auto mx-auto overflow-visible"
+      aria-hidden="true"
+    >
+      {/* Fretboard wood background */}
+      <rect
+        x={nutX}
+        y={topY - 7}
+        width={visibleFrets * fretGap}
+        height={5 * rowGap + 14}
+        rx={6}
+        fill="#F5F2EB"
+        stroke="#DDD7CA"
+        strokeWidth={1.2}
+      />
+      {/* Fret wires & labels */}
+      {Array.from({ length: visibleFrets }, (_, i) => {
+        const fx = nutX + (i + 1) * fretGap;
+        const fretNum = startFret + i;
+        return (
+          <g key={fretNum}>
+            <line
+              x1={fx}
+              y1={topY - 7}
+              x2={fx}
+              y2={topY + 5 * rowGap + 7}
+              stroke="#CFC8B9"
+              strokeWidth={1.5}
+            />
+            <text
+              x={nutX + (i + 0.5) * fretGap}
+              y={height - 4}
+              textAnchor="middle"
+              fontSize={9.5}
+              fontFamily="monospace"
+              fontWeight={fret === fretNum ? 700 : 500}
+              fill={fret === fretNum ? accentColor : '#78716C'}
+            >
+              F{fretNum}
+            </text>
+          </g>
+        );
+      })}
+      {/* Open column label */}
+      <text
+        x={24}
+        y={height - 4}
+        textAnchor="middle"
+        fontSize={9.5}
+        fontFamily="monospace"
+        fontWeight={isOpen ? 700 : 500}
+        fill={isOpen ? accentColor : '#78716C'}
+      >
+        Open
+      </text>
+      {/* Guitar Nut */}
+      <line
+        x1={nutX}
+        y1={topY - 9}
+        x2={nutX}
+        y2={topY + 5 * rowGap + 9}
+        stroke="#1C1917"
+        strokeWidth={startFret === 1 ? 5 : 2}
+        strokeLinecap="round"
+      />
+      {/* 6 Strings (S1 top .. S6 bottom) */}
+      {[1, 2, 3, 4, 5, 6].map((sn) => {
+        const y = topY + (sn - 1) * rowGap;
+        const isTarget = sn === stringNumber;
+        return (
+          <g key={sn}>
+            <line
+              x1={38}
+              y1={y}
+              x2={nutX + visibleFrets * fretGap}
+              y2={y}
+              stroke={isTarget ? accentColor : '#A8A29E'}
+              strokeOpacity={isTarget ? 1 : 0.45}
+              strokeWidth={isTarget ? 2.6 : 0.9 + (sn - 1) * 0.22}
+            />
+          </g>
+        );
+      })}
+      {/* Popping cute animal figure directly ON the target spot */}
+      {isOpen && (
+        <circle
+          cx={targetDotX}
+          cy={targetY}
+          r={13}
+          fill="none"
+          stroke={accentColor}
+          strokeWidth={2}
+          strokeOpacity={0.5}
+          className="animate-sprint-open-ring"
+        />
+      )}
+      <g
+        key={`neck-animal-${targetId}`}
+        transform={`translate(${targetDotX} ${targetY})`}
+        className="animate-sprint-animal-pop"
+      >
+        <TargetAnimalGlyph
+          stringNumber={stringNumber}
+          accentColor={accentColor}
+          isOpen={isOpen}
+        />
+      </g>
+      {/* Crimson × marker(s) showing where a missed note actually lands on the neck */}
+      {missSpots.map((spot) => {
+        const isVisibleOpen = spot.fret === 0;
+        const isVisibleFret =
+          spot.fret >= startFret && spot.fret < startFret + visibleFrets;
+        if (!isVisibleOpen && !isVisibleFret) return null;
+        if (spot.stringNumber === stringNumber && spot.fret === fret) return null;
+        const mx = isVisibleOpen
+          ? 24
+          : nutX + (spot.fret - startFret + 0.5) * fretGap;
+        const my = topY + (spot.stringNumber - 1) * rowGap;
+        return (
+          <g key={`miss-${spot.stringNumber}-${spot.fret}`}>
+            <circle
+              cx={mx}
+              cy={my}
+              r={7.5}
+              fill="#FEE2E2"
+              stroke="#DC2626"
+              strokeWidth={1.8}
+            />
+            <path
+              d={`M${mx - 3.2} ${my - 3.2} L${mx + 3.2} ${my + 3.2} M${mx + 3.2} ${my - 3.2} L${mx - 3.2} ${my + 3.2}`}
+              stroke="#B91C1C"
+              strokeWidth={2}
+              strokeLinecap="round"
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
 
 function loadSave(): FretSprintSave {
   try {
@@ -90,14 +404,21 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
   const [timeLeft, setTimeLeft] = useState<number>(60);
   const [totalReactionMs, setTotalReactionMs] = useState(0);
   const [flash, setFlash] = useState<'none' | 'hit' | 'miss'>('none');
+  const [cheerText, setCheerText] = useState<string>('');
+  const [missFeedback, setMissFeedback] = useState<MissFeedback | null>(null);
 
   const idCounterRef = useRef(0);
   const targetShownAtRef = useRef(0);
   const cooldownRef = useRef(0);
+  const missCooldownRef = useRef(0);
+  const missClearTimerRef = useRef<number | null>(null);
   const phaseRef = useRef(phase);
   const targetRef = useRef(target);
   const exactOctaveRef = useRef(exactOctave);
+  const maxFretRef = useRef(maxFret);
+  const selectedStringsRef = useRef(selectedStrings);
   const holdRef = useRef<{ midi: number; start: number } | null>(null);
+  const missHoldRef = useRef<{ midi: number; start: number } | null>(null);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -108,6 +429,19 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
   useEffect(() => {
     exactOctaveRef.current = exactOctave;
   }, [exactOctave]);
+  useEffect(() => {
+    maxFretRef.current = maxFret;
+  }, [maxFret]);
+  useEffect(() => {
+    selectedStringsRef.current = selectedStrings;
+  }, [selectedStrings]);
+  useEffect(() => {
+    return () => {
+      if (missClearTimerRef.current !== null) {
+        window.clearTimeout(missClearTimerRef.current);
+      }
+    };
+  }, []);
 
   const pickNextTarget = useCallback(
     (prevMidi?: number): TargetSpot => {
@@ -174,10 +508,20 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
       const rt = Math.max(80, Math.round(performance.now() - targetShownAtRef.current));
       cooldownRef.current = performance.now() + 260;
       holdRef.current = null;
+      missHoldRef.current = null;
+      if (missClearTimerRef.current !== null) {
+        window.clearTimeout(missClearTimerRef.current);
+        missClearTimerRef.current = null;
+      }
+      setMissFeedback(null);
       guitarSynth.playMatchedChime();
 
       setFlash('hit');
-      window.setTimeout(() => setFlash((f) => (f === 'hit' ? 'none' : f)), 220);
+      setCheerText(HIT_CHEERS[Math.floor(Math.random() * HIT_CHEERS.length)]);
+      window.setTimeout(() => {
+        setFlash((f) => (f === 'hit' ? 'none' : f));
+        setCheerText('');
+      }, 420);
 
       setHits((h) => h + 1);
       setAttempts((a) => a + 1);
@@ -194,13 +538,37 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
     [pickNextTarget]
   );
 
-  const handleWrongNote = useCallback(() => {
-    setFlash('miss');
-    window.setTimeout(() => setFlash((f) => (f === 'miss' ? 'none' : f)), 200);
-    setStreak(0);
-    setAttempts((a) => a + 1);
-    guitarSynth.playGentleMiss();
-  }, []);
+  const handleWrongNote = useCallback(
+    (playedMidi: number, tappedSpot?: GridSpot, playSound = true) => {
+      const label = midiToNoteLabel(playedMidi).replace('#', '♯');
+      const spots = tappedSpot
+        ? [tappedSpot]
+        : findGridSpotsForMidi(playedMidi, maxFretRef.current, selectedStringsRef.current);
+      const firstSpot = spots[0];
+      const primaryText = firstSpot
+        ? `${label} lands on S${firstSpot.stringNumber} · ${firstSpot.fret === 0 ? 'Open' : `F${firstSpot.fret}`}`
+        : `${label} is outside Frets 0–${maxFretRef.current}`;
+
+      setMissFeedback({ midi: playedMidi, label, spots, primaryText });
+      setFlash('miss');
+      setCheerText(`You played ${primaryText}`);
+
+      if (missClearTimerRef.current !== null) {
+        window.clearTimeout(missClearTimerRef.current);
+      }
+      missClearTimerRef.current = window.setTimeout(() => {
+        setFlash((f) => (f === 'miss' ? 'none' : f));
+        setCheerText('');
+        setMissFeedback(null);
+        missClearTimerRef.current = null;
+      }, 1700);
+
+      setStreak(0);
+      setAttempts((a) => a + 1);
+      if (playSound) guitarSynth.playGentleMiss();
+    },
+    []
+  );
 
   // Register live microphone pitch handler
   useEffect(() => {
@@ -220,6 +588,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
         : ((reading.midi - cur.midi) % 12 + 12) % 12 === 0;
 
       if (isMatch && Math.abs(reading.cents) <= 40) {
+        missHoldRef.current = null;
         if (!holdRef.current || holdRef.current.midi !== reading.midi) {
           holdRef.current = { midi: reading.midi, start: now };
         } else if (now - holdRef.current.start >= 55) {
@@ -227,11 +596,23 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
         }
       } else {
         holdRef.current = null;
+        // On a stably held wrong note, show where it actually lands on the grid
+        if (Math.abs(reading.cents) <= 35 && now >= missCooldownRef.current) {
+          if (!missHoldRef.current || missHoldRef.current.midi !== reading.midi) {
+            missHoldRef.current = { midi: reading.midi, start: now };
+          } else if (now - missHoldRef.current.start >= 160) {
+            missCooldownRef.current = now + 1000;
+            missHoldRef.current = null;
+            handleWrongNote(reading.midi, undefined, false);
+          }
+        } else {
+          missHoldRef.current = null;
+        }
       }
     };
     onRegisterMicHandler(handler);
     return () => onRegisterMicHandler(null);
-  }, [phase, onRegisterMicHandler, handleCorrectHit]);
+  }, [phase, onRegisterMicHandler, handleCorrectHit, handleWrongNote]);
 
   // Countdown timer for timed sprints
   useEffect(() => {
@@ -264,8 +645,16 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
     setTotalReactionMs(0);
     setTimeLeft(durationSec);
     setFlash('none');
+    setCheerText('');
+    setMissFeedback(null);
     cooldownRef.current = 0;
+    missCooldownRef.current = 0;
     holdRef.current = null;
+    missHoldRef.current = null;
+    if (missClearTimerRef.current !== null) {
+      window.clearTimeout(missClearTimerRef.current);
+      missClearTimerRef.current = null;
+    }
     const first = pickNextTarget();
     setTarget(first);
     setPhase('playing');
@@ -296,7 +685,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
       ? midi === cur.midi
       : ((midi - cur.midi) % 12 + 12) % 12 === 0;
     if (isMatch) handleCorrectHit(cur);
-    else handleWrongNote();
+    else handleWrongNote(midi, { stringNumber: strNum, fret }, true);
   };
 
   const avgReaction = hits > 0 ? Math.round(totalReactionMs / hits) : null;
@@ -528,35 +917,68 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             />
           )}
 
-          {/* Main Target Display */}
+          {/* Main Target Display — original compact footprint, no figure outside the card */}
           <div
             className={`rounded-2xl border p-8 sm:p-10 text-center transition-colors duration-150 ${
               flash === 'hit'
                 ? 'bg-[#F3FAF7] border-[#0F6B4E]'
                 : flash === 'miss'
                 ? 'bg-[#FEF6F6] border-[#B91C1C]'
+                : target.fret === 0 && hintMode !== 'note'
+                ? 'bg-[#FFFEFB] border-[#D97706]/45'
                 : 'bg-white border-[#E5E2DC]'
             }`}
           >
             <p className="text-xs font-medium text-[#78716C] mb-2">
-              {hintMode === 'note'
+              {cheerText
+                ? cheerText
+                : hintMode === 'note'
                 ? 'Play this note anywhere on your selected strings'
-                : hintMode === 'position'
-                ? 'Play this exact string and fret'
-                : 'Play this note on your guitar'}
+                : target.fret === 0
+                ? 'Open string — let it ring with no finger!'
+                : `Press Fret ${target.fret} on String ${target.stringNumber}`}
             </p>
-            <div className="flex flex-wrap items-baseline justify-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
               {hintMode !== 'position' && (
                 <span className="font-serif text-6xl sm:text-7xl font-semibold text-[#1C1917] tracking-tight">
                   {target.label}
                 </span>
               )}
-              {hintMode !== 'note' && (
-                <span className="font-mono text-2xl sm:text-3xl font-semibold text-[#1D4ED8] tabular-nums">
-                  String {target.stringNumber} · {target.fret === 0 ? 'Open' : `Fret ${target.fret}`}
+              {hintMode !== 'note' && target.fret === 0 && (
+                <span
+                  className="inline-flex items-center gap-2 font-mono text-2xl sm:text-3xl font-bold tabular-nums"
+                  style={{ color: STRING_COLORS[target.stringNumber] }}
+                >
+                  <span
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-full border-4 bg-white"
+                    style={{ borderColor: STRING_COLORS[target.stringNumber] }}
+                    aria-hidden="true"
+                  />
+                  String {target.stringNumber} · Open
+                </span>
+              )}
+              {hintMode !== 'note' && target.fret > 0 && (
+                <span
+                  className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums"
+                  style={{ color: STRING_COLORS[target.stringNumber] }}
+                >
+                  String {target.stringNumber} · Fret {target.fret}
                 </span>
               )}
             </div>
+
+            {hintMode !== 'note' && (
+              <div className="mt-3">
+                <TargetNeckPreview
+                  targetId={target.id}
+                  stringNumber={target.stringNumber}
+                  fret={target.fret}
+                  accentColor={STRING_COLORS[target.stringNumber]}
+                  missSpots={missFeedback?.spots}
+                />
+              </div>
+            )}
+
             <div className="mt-5 flex items-center justify-center gap-2">
               <button
                 type="button"
@@ -568,7 +990,11 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTarget(pickNextTarget(target.midi))}
+                onClick={() => {
+                  setMissFeedback(null);
+                  setCheerText('');
+                  setTarget(pickNextTarget(target.midi));
+                }}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#57534E] hover:text-[#1C1917] cursor-pointer"
               >
                 Skip
@@ -576,51 +1002,144 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             </div>
           </div>
 
-          {/* Interactive Tap Fretboard */}
+          {/* Interactive Tap Fretboard — exact original compact size, nut divider + animal popping right on target */}
           <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 space-y-2 overflow-x-auto">
-            <p className="text-[11px] text-[#78716C]">
-              Tap any position below to check or play without a mic:
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#78716C]">
+              <span>Tap any position below to check or play without a mic:</span>
+              <span className="font-mono">
+                ○ Open (no finger) · ● Fret
+                {missFeedback && (
+                  <span className="ml-2 font-bold text-[#DC2626]">
+                    · × {missFeedback.label} played
+                  </span>
+                )}
+              </span>
+            </div>
             <div className="min-w-[520px] space-y-1">
               {/* Fret header */}
               <div
-                className="grid gap-1 text-[10px] font-mono text-[#78716C] text-center"
-                style={{ gridTemplateColumns: `56px repeat(${displayFrets.length}, minmax(36px, 1fr))` }}
+                className="grid gap-1 text-[10px] font-mono text-[#78716C] text-center items-center"
+                style={{
+                  gridTemplateColumns: `60px 44px repeat(${displayFrets.length - 1}, minmax(36px, 1fr))`,
+                }}
               >
                 <span />
-                {displayFrets.map((f) => (
-                  <span key={f}>{f === 0 ? 'Open' : `F${f}`}</span>
+                <span className="font-bold text-[#1C1917] border-r-[3px] border-[#1C1917] pr-1">
+                  ○ Open
+                </span>
+                {displayFrets.slice(1).map((f) => (
+                  <span key={f}>F{f}</span>
                 ))}
               </div>
               {([1, 2, 3, 4, 5, 6] as const).map((sn) => {
                 const info = GUITAR_STRINGS.find((s) => s.stringNumber === sn)!;
                 const enabled = selectedStrings.includes(sn);
+                const strColor = STRING_COLORS[sn];
+                const isOpenTarget =
+                  hintMode !== 'note' && target.stringNumber === sn && target.fret === 0;
                 return (
                   <div
                     key={sn}
                     className={`grid gap-1 items-center ${enabled ? '' : 'opacity-30'}`}
-                    style={{ gridTemplateColumns: `56px repeat(${displayFrets.length}, minmax(36px, 1fr))` }}
+                    style={{
+                      gridTemplateColumns: `60px 44px repeat(${displayFrets.length - 1}, minmax(36px, 1fr))`,
+                    }}
                   >
-                    <span className="text-[11px] font-mono font-semibold text-[#57534E] text-right pr-2">
+                    <span
+                      className="text-[11px] font-mono font-semibold text-right pr-2"
+                      style={{ color: enabled ? strColor : '#78716C' }}
+                    >
                       S{sn} ({info.name})
                     </span>
-                    {displayFrets.map((f) => {
+
+                    {/* Distinct Open-String Ring Button left of the thick Nut (compact h-8 size) */}
+                    <div className="flex justify-center border-r-[3px] border-[#1C1917] pr-1">
+                      {(() => {
+                        const isOpenMiss = Boolean(
+                          missFeedback?.spots.some(
+                            (sp) => sp.stringNumber === sn && sp.fret === 0
+                          )
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => handleTapFret(sn, 0)}
+                            title={`String ${sn} Open (${info.name})`}
+                            aria-label={`String ${sn} Open`}
+                            className={`relative w-8 h-8 rounded-full text-[11px] font-mono font-bold transition-colors cursor-pointer flex items-center justify-center ${
+                              isOpenTarget
+                                ? 'bg-white border-[3px] shadow-sm'
+                                : isOpenMiss
+                                ? 'bg-[#FEE2E2] border-2 border-[#DC2626] text-[#B91C1C]'
+                                : 'bg-[#FFFEFB] border-2 border-[#B8B1A3] text-[#44403C] hover:border-[#1C1917]'
+                            }`}
+                            style={
+                              isOpenTarget
+                                ? { borderColor: strColor, color: strColor }
+                                : undefined
+                            }
+                          >
+                            {isOpenTarget ? (
+                              <TargetAnimalBadge
+                                targetId={target.id}
+                                stringNumber={sn}
+                                accentColor={strColor}
+                                isOpen
+                              />
+                            ) : isOpenMiss ? (
+                              '×'
+                            ) : (
+                              info.name
+                            )}
+                          </button>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Fretted positions (exact h-8 height) */}
+                    {displayFrets.slice(1).map((f) => {
                       const isTargetSpot =
                         hintMode !== 'note' && target.stringNumber === sn && target.fret === f;
+                      const isMissSpot = Boolean(
+                        !isTargetSpot &&
+                          missFeedback?.spots.some(
+                            (sp) => sp.stringNumber === sn && sp.fret === f
+                          )
+                      );
                       return (
                         <button
                           key={f}
                           type="button"
                           onClick={() => handleTapFret(sn, f)}
-                          className={`h-8 rounded-md text-[11px] font-mono transition-colors cursor-pointer border ${
+                          title={`String ${sn} Fret ${f}`}
+                          aria-label={`String ${sn} Fret ${f}`}
+                          className={`relative h-8 rounded-md text-[11px] font-mono transition-colors cursor-pointer border flex items-center justify-center gap-1 ${
                             isTargetSpot
-                              ? 'bg-[#1D4ED8]/15 border-[#1D4ED8] text-[#1D4ED8] font-bold'
-                              : f === 0
-                              ? 'bg-[#F3F1EC] border-[#D6D3CD] text-[#57534E] hover:bg-[#E8E5DE]'
-                              : 'bg-[#FBFAF7] border-[#E5E2DC] text-[#57534E] hover:bg-[#EFECE6]'
+                              ? 'text-white border-[#1C1917] font-bold shadow-sm'
+                              : isMissSpot
+                              ? 'bg-[#FEE2E2] border-2 border-[#DC2626] text-[#B91C1C] font-bold'
+                              : 'bg-[#F5F2EB] border-[#DDD7CA] text-[#57534E] hover:bg-[#EAE5DA]'
                           }`}
+                          style={
+                            isTargetSpot ? { backgroundColor: strColor } : undefined
+                          }
                         >
-                          {hintMode === 'note' ? '' : f}
+                          {isMissSpot ? (
+                            `× ${f}`
+                          ) : hintMode === 'note' ? (
+                            ''
+                          ) : isTargetSpot ? (
+                            <>
+                              <TargetAnimalBadge
+                                targetId={target.id}
+                                stringNumber={sn}
+                                accentColor={strColor}
+                              />
+                              <span>{f}</span>
+                            </>
+                          ) : (
+                            f
+                          )}
                         </button>
                       );
                     })}

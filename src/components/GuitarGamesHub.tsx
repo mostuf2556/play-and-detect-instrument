@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Play, Trophy } from 'lucide-react';
+import { ArrowLeft, Gauge, Play, Trophy } from 'lucide-react';
 import { PitchReading } from '../types/music';
 import { SpectrumFrame } from '../audio/chordDetector';
 import { GuitarKidsGame } from './GuitarKidsGame';
@@ -75,16 +75,104 @@ function readHubStats(): HubStats {
 }
 
 interface GuitarGamesHubProps {
+  activeGame?: ActiveGuitarGameId;
+  onActiveGameChange?: (gameId: ActiveGuitarGameId) => void;
   micActive: boolean;
   micError: string | null;
   micPermission: 'prompt' | 'granted' | 'denied' | 'unsupported';
   latestPitch: PitchReading | null;
+  sensitivityScale?: number;
+  effectiveRmsThreshold?: number;
+  onSensitivityScaleChange?: (scale: number) => void;
   onStartMic: () => Promise<boolean>;
   onStopMic: () => void;
   onRegisterMicHandler: (handler: ((reading: PitchReading) => void) | null) => void;
   onRegisterSpectrumHandler: (handler: ((frame: SpectrumFrame) => void) | null) => void;
   onBackToPractice: () => void;
 }
+
+const SENSITIVITY_LEVELS: Array<{ id: string; label: string; scale: number; hint: string }> = [
+  { id: 'low', label: 'Low', scale: 0.65, hint: 'Noisy room / hard strum' },
+  { id: 'normal', label: 'Normal', scale: 1.0, hint: 'Balanced default' },
+  { id: 'high', label: 'High', scale: 1.6, hint: 'Acoustic / laptop mic' },
+  { id: 'very-high', label: 'Very High', scale: 2.4, hint: 'Soft play / quiet mic' },
+];
+
+const GameSensitivityBar: React.FC<{
+  sensitivityScale: number;
+  effectiveRmsThreshold: number;
+  onChange: (scale: number) => void;
+  compact?: boolean;
+}> = ({ sensitivityScale, effectiveRmsThreshold, onChange, compact = false }) => {
+  const [showSlider, setShowSlider] = useState(false);
+
+  return (
+    <div
+      className={`bg-white border border-[#E5E2DC] rounded-xl flex flex-wrap items-center justify-between gap-2.5 ${
+        compact ? 'px-3 py-2' : 'px-4 py-2.5'
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E]">
+          <Gauge className="w-3.5 h-3.5 text-[#0F6B4E]" />
+          Sensitivity
+        </span>
+        <div className="inline-flex p-0.5 bg-[#ECEAE4] rounded-lg gap-0.5">
+          {SENSITIVITY_LEVELS.map((lvl) => {
+            const active = Math.abs(sensitivityScale - lvl.scale) < 0.16;
+            return (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => onChange(lvl.scale)}
+                title={lvl.hint}
+                aria-pressed={active}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-white text-[#1C1917] shadow-sm'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono tabular-nums text-[#78716C]">
+        <span>
+          {sensitivityScale.toFixed(1)}× · {(effectiveRmsThreshold * 1000).toFixed(1)} mRMS
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowSlider((v) => !v)}
+          aria-expanded={showSlider}
+          className="px-2 py-1 rounded-md border border-[#D6D3CD] bg-[#FBFAF7] font-sans text-[11px] font-semibold text-[#1C1917] hover:bg-[#EFECE6] cursor-pointer"
+        >
+          {showSlider ? 'Hide' : 'Fine-tune'}
+        </button>
+      </div>
+
+      {showSlider && (
+        <div className="w-full pt-1.5 border-t border-[#F0EFEA] flex items-center gap-3">
+          <span className="text-[11px] text-[#78716C] shrink-0">Strict</span>
+          <input
+            type="range"
+            min={0.4}
+            max={3.0}
+            step={0.1}
+            value={sensitivityScale}
+            onChange={(e) => onChange(Number(e.target.value))}
+            aria-label="Game mic sensitivity scale"
+            className="flex-1 accent-[#0F6B4E] cursor-pointer"
+          />
+          <span className="text-[11px] text-[#78716C] shrink-0">Very sensitive</span>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const FretboardDropPreview: React.FC = () => (
   <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[#27201A]" aria-hidden="true">
@@ -212,17 +300,32 @@ const ChordTrainerPreview: React.FC = () => (
 );
 
 export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
+  activeGame: controlledActiveGame,
+  onActiveGameChange,
   micActive,
   micError,
   micPermission,
   latestPitch,
+  sensitivityScale = 1.0,
+  effectiveRmsThreshold = 0.015,
+  onSensitivityScaleChange,
   onStartMic,
   onStopMic,
   onRegisterMicHandler,
   onRegisterSpectrumHandler,
   onBackToPractice,
 }) => {
-  const [activeGame, setActiveGame] = useState<ActiveGuitarGameId>('hub');
+  const [internalActiveGame, setInternalActiveGame] = useState<ActiveGuitarGameId>('hub');
+  const activeGame = controlledActiveGame ?? internalActiveGame;
+  const setActiveGame = useCallback(
+    (next: ActiveGuitarGameId) => {
+      if (controlledActiveGame === undefined) {
+        setInternalActiveGame(next);
+      }
+      onActiveGameChange?.(next);
+    },
+    [controlledActiveGame, onActiveGameChange]
+  );
   const [stats, setStats] = useState<HubStats>(() => readHubStats());
 
   const clearAudioHandlers = useCallback(() => {
@@ -234,14 +337,14 @@ export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
     clearAudioHandlers();
     setStats(readHubStats());
     setActiveGame('hub');
-  }, [clearAudioHandlers]);
+  }, [clearAudioHandlers, setActiveGame]);
 
   const handleLaunchGame = useCallback(
     (gameId: Exclude<ActiveGuitarGameId, 'hub'>) => {
       clearAudioHandlers();
       setActiveGame(gameId);
     },
-    [clearAudioHandlers]
+    [clearAudioHandlers, setActiveGame]
   );
 
   useEffect(() => {
@@ -308,63 +411,88 @@ export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
     [stats]
   );
 
+  const sensitivityBar = onSensitivityScaleChange ? (
+    <div className="mb-4">
+      <GameSensitivityBar
+        sensitivityScale={sensitivityScale}
+        effectiveRmsThreshold={effectiveRmsThreshold}
+        onChange={onSensitivityScaleChange}
+        compact={activeGame !== 'hub'}
+      />
+    </div>
+  ) : null;
+
   if (activeGame === 'fretboard-drop') {
     return (
-      <GuitarKidsGame
-        micActive={micActive}
-        micError={micError}
-        micPermission={micPermission}
-        latestPitch={latestPitch}
-        onStartMic={onStartMic}
-        onStopMic={onStopMic}
-        onRegisterMicHandler={onRegisterMicHandler}
-        onRegisterSpectrumHandler={onRegisterSpectrumHandler}
-        onBackToPractice={handleReturnToHub}
-      />
+      <div>
+        {sensitivityBar}
+        <GuitarKidsGame
+          micActive={micActive}
+          micError={micError}
+          micPermission={micPermission}
+          latestPitch={latestPitch}
+          effectiveRmsThreshold={effectiveRmsThreshold}
+          onStartMic={onStartMic}
+          onStopMic={onStopMic}
+          onRegisterMicHandler={onRegisterMicHandler}
+          onRegisterSpectrumHandler={onRegisterSpectrumHandler}
+          onBackToPractice={handleReturnToHub}
+        />
+      </div>
     );
   }
 
   if (activeGame === 'sprint') {
     return (
-      <FretSprintGame
-        micActive={micActive}
-        micError={micError}
-        micPermission={micPermission}
-        latestPitch={latestPitch}
-        onStartMic={onStartMic}
-        onStopMic={onStopMic}
-        onRegisterMicHandler={onRegisterMicHandler}
-        onBackToHub={handleReturnToHub}
-      />
+      <div>
+        {sensitivityBar}
+        <FretSprintGame
+          micActive={micActive}
+          micError={micError}
+          micPermission={micPermission}
+          latestPitch={latestPitch}
+          onStartMic={onStartMic}
+          onStopMic={onStopMic}
+          onRegisterMicHandler={onRegisterMicHandler}
+          onBackToHub={handleReturnToHub}
+        />
+      </div>
     );
   }
 
   if (activeGame === 'memory') {
     return (
-      <FretMemoryGame
-        micActive={micActive}
-        micError={micError}
-        micPermission={micPermission}
-        latestPitch={latestPitch}
-        onStartMic={onStartMic}
-        onStopMic={onStopMic}
-        onRegisterMicHandler={onRegisterMicHandler}
-        onBackToHub={handleReturnToHub}
-      />
+      <div>
+        {sensitivityBar}
+        <FretMemoryGame
+          micActive={micActive}
+          micError={micError}
+          micPermission={micPermission}
+          latestPitch={latestPitch}
+          onStartMic={onStartMic}
+          onStopMic={onStopMic}
+          onRegisterMicHandler={onRegisterMicHandler}
+          onBackToHub={handleReturnToHub}
+        />
+      </div>
     );
   }
 
   if (activeGame === 'chords') {
     return (
-      <ChordTrainerGame
-        micActive={micActive}
-        micError={micError}
-        micPermission={micPermission}
-        onStartMic={onStartMic}
-        onStopMic={onStopMic}
-        onRegisterSpectrumHandler={onRegisterSpectrumHandler}
-        onBackToHub={handleReturnToHub}
-      />
+      <div>
+        {sensitivityBar}
+        <ChordTrainerGame
+          micActive={micActive}
+          micError={micError}
+          micPermission={micPermission}
+          effectiveRmsThreshold={effectiveRmsThreshold}
+          onStartMic={onStartMic}
+          onStopMic={onStopMic}
+          onRegisterSpectrumHandler={onRegisterSpectrumHandler}
+          onBackToHub={handleReturnToHub}
+        />
+      </div>
     );
   }
 
@@ -388,6 +516,8 @@ export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
           Back to Practice
         </button>
       </div>
+
+      {sensitivityBar}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {games.map((game) => (

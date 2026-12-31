@@ -32,6 +32,12 @@ interface PianoGrandStaffProps {
   onMeasurePointerDown?: (measure: number, e: React.PointerEvent<SVGElement>) => void;
   /** Optional user-selected chord override per measure (1-indexed) */
   measureChordOverrides?: Record<number, ChordOption>;
+  /** Optional handler to audition left-hand bass note(s) when clicked on the bass clef */
+  onPlayLeftHand?: (midis: number[], measure: number) => void;
+  /** True while demo Listen or steady-tempo Play & Detect playback is actively advancing */
+  isPlaying?: boolean;
+  /** Optional clock getter so switching to Piano mid-beat keeps exact playhead progress */
+  getActiveEventTiming?: () => { index: number; startAtMs: number; durMs: number } | null;
 }
 
 const LINE_GAP = 11;
@@ -142,8 +148,13 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   isBarSelectMode = false,
   onMeasurePointerDown,
   measureChordOverrides,
+  onPlayLeftHand,
+  isPlaying = false,
+  getActiveEventTiming,
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
+  const prevSystemIndexRef = useRef<number | null>(null);
+  const [playheadProgress, setPlayheadProgress] = React.useState(0);
 
   const trebleTopY = settings.showStringHints ? 56 : 44;
   const bassTopY = trebleTopY + STAFF_HEIGHT + STAFF_GAP;
@@ -261,10 +272,63 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   }, [song, currentIndex]);
 
   useEffect(() => {
-    if (settings.autoScroll && activeSystemRef.current) {
+    if (
+      prevSystemIndexRef.current !== null &&
+      prevSystemIndexRef.current !== activeSystemIndex &&
+      settings.autoScroll &&
+      activeSystemRef.current
+    ) {
       activeSystemRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+    prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, settings.autoScroll]);
+
+  // Smoothly sweep the Grand Staff progress line across the active event's duration
+  // so left-hand-only notes (e.g., broken chord / Alberti bass / held melody notes) are never skipped.
+  useEffect(() => {
+    if (!isPlaying || feedback.kind === 'complete') {
+      setPlayheadProgress(0);
+      return;
+    }
+    const ev = song.events[currentIndex];
+    if (!ev) {
+      setPlayheadProgress(0);
+      return;
+    }
+    const timing = getActiveEventTiming?.();
+    const useSharedTiming = timing && timing.index === currentIndex && timing.durMs > 0;
+    const msPerBeat = 60000 / Math.max(36, settings.bpm);
+    const durMs = Math.max(80, useSharedTiming ? timing.durMs : ev.beats * msPerBeat);
+    const startAt = useSharedTiming ? timing.startAtMs : performance.now();
+    setPlayheadProgress(Math.min(1, Math.max(0, (performance.now() - startAt) / durMs)));
+
+    let rafId = 0;
+    const tick = () => {
+      const elapsed = performance.now() - startAt;
+      const frac = Math.min(1, Math.max(0, elapsed / durMs));
+      setPlayheadProgress(frac);
+      if (frac < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isPlaying, currentIndex, settings.bpm, song, feedback.kind, getActiveEventTiming]);
+
+  const quarterBeatsPerMeasure =
+    song.timeSignature.beatsPerMeasure * (4 / song.timeSignature.beatUnit);
+  const isBrokenLhStyle =
+    settings.leftHandStyle === 'broken-arpeggio' ||
+    settings.leftHandStyle === 'alberti';
+
+  const activeBeatFraction = useMemo(() => {
+    const ev = song.events[currentIndex];
+    if (!ev || quarterBeatsPerMeasure <= 0) return 0;
+    const rawBeat = isPlaying
+      ? ev.beatStart + ev.beats * playheadProgress
+      : ev.beatStart;
+    return Math.min(1, Math.max(0, rawBeat / quarterBeatsPerMeasure));
+  }, [song.events, currentIndex, isPlaying, playheadProgress, quarterBeatsPerMeasure]);
 
   // Always present both hands clearly regardless of which hand drives cursor advancement
   const rhOpacity = 1;
@@ -643,10 +707,21 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     : feedback.kind === 'close-sharp' || feedback.kind === 'close-flat'
                     ? '#B45309'
                     : '#0F6B4E';
+                const mr = sys.measures.find((m) => m.measure === pe.event.measure);
+                let cursorX = pe.x;
+                if (isPlaying && mr) {
+                  if (!isBrokenLhStyle && pe.event.duration === 'whole') {
+                    cursorX =
+                      mr.usableStartX +
+                      (0.24 + 0.76 * playheadProgress) * mr.usableWidth;
+                  } else {
+                    cursorX = mr.usableStartX + activeBeatFraction * mr.usableWidth;
+                  }
+                }
                 return (
                   <g key={`gp-cur-${pe.event.id}`}>
                     <rect
-                      x={pe.x - 16}
+                      x={cursorX - 16}
                       y={trebleTopY - 14}
                       width={32}
                       height={bassTopY + STAFF_HEIGHT - (trebleTopY - 14) + 8}
@@ -658,16 +733,16 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       }
                     />
                     <line
-                      x1={pe.x}
+                      x1={cursorX}
                       y1={trebleTopY - 10}
-                      x2={pe.x}
+                      x2={cursorX}
                       y2={bassTopY + STAFF_HEIGHT + 6}
                       stroke={cursorColor}
                       strokeWidth={1.8}
                       opacity={0.75}
                     />
                     <polygon
-                      points={`${pe.x},${trebleTopY - 6} ${pe.x - 5.5},${trebleTopY - 14} ${pe.x + 5.5},${trebleTopY - 14}`}
+                      points={`${cursorX},${trebleTopY - 6} ${cursorX - 5.5},${trebleTopY - 14} ${cursorX + 5.5},${trebleTopY - 14}`}
                       fill={cursorColor}
                     />
                   </g>
@@ -678,21 +753,70 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
               <g opacity={lhOpacity}>
                 {sys.measures.map((mr) => {
                   const isActiveM = mr.measure === activeMeasure;
+                  let activeLhGroupIdx = -1;
+                  if (isActiveM && feedback.kind !== 'complete' && mr.lhNotes.length > 0) {
+                    if (isBrokenLhStyle) {
+                      activeLhGroupIdx = Math.min(
+                        mr.lhNotes.length - 1,
+                        Math.max(0, Math.floor((activeBeatFraction + 0.015) * mr.lhNotes.length))
+                      );
+                    } else {
+                      activeLhGroupIdx = 0;
+                    }
+                  }
                   return (
                     <g key={`lh-m-${mr.measure}`}>
-                      {mr.lhNotes.map((group, gi) => (
-                        <g key={`lh-g-${mr.measure}-${gi}`}>
+                      {mr.lhNotes.map((group, gi) => {
+                        const isActiveLhGroup = gi === activeLhGroupIdx;
+                        return (
+                        <g
+                          key={`lh-g-${mr.measure}-${gi}`}
+                          onClick={
+                            onPlayLeftHand
+                              ? () => onPlayLeftHand(group.midis, mr.measure)
+                              : undefined
+                          }
+                          className={onPlayLeftHand ? 'cursor-pointer' : undefined}
+                        >
+                          {onPlayLeftHand && (
+                            <rect
+                              x={group.x - 13}
+                              y={bassTopY - 8}
+                              width={26}
+                              height={STAFF_HEIGHT + 18}
+                              fill="transparent"
+                            />
+                          )}
                           {group.midis.map((midi) => {
                             const dIdx = midiToDiatonicIndex(midi);
                             const y = getBassY(dIdx, bassTopY);
                             const ledgers = getBassLedgers(dIdx, bassTopY);
                             const fill = settings.colorNotes
                               ? getNoteColorByMidi(midi)
+                              : isActiveLhGroup
+                              ? '#0F6B4E'
                               : isActiveM
                               ? '#1D4ED8'
                               : '#3B82F6';
                             return (
                               <g key={`lh-n-${midi}-${gi}`}>
+                                {isActiveLhGroup && (
+                                  <ellipse
+                                    cx={group.x}
+                                    cy={y}
+                                    rx={9.2}
+                                    ry={6.8}
+                                    transform={`rotate(-18 ${group.x} ${y})`}
+                                    fill={
+                                      settings.colorNotes
+                                        ? `${fill}22`
+                                        : 'rgba(15, 107, 78, 0.16)'
+                                    }
+                                    stroke={fill}
+                                    strokeWidth={1.1}
+                                    opacity={0.85}
+                                  />
+                                )}
                                 {ledgers.map((ly) => (
                                   <line
                                     key={ly}
@@ -728,7 +852,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                                       : '#FFFFFF'
                                   }
                                   stroke={fill}
-                                  strokeWidth={1.7}
+                                  strokeWidth={isActiveLhGroup ? 2.1 : 1.7}
                                 />
                               </g>
                             );
@@ -744,6 +868,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                               stroke={
                                 settings.colorNotes
                                   ? getNoteColorByMidi(group.midis[0])
+                                  : isActiveLhGroup
+                                  ? '#0F6B4E'
                                   : isActiveM
                                   ? '#1D4ED8'
                                   : '#3B82F6'
@@ -752,7 +878,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                             />
                           )}
                         </g>
-                      ))}
+                        );
+                      })}
 
                       {/* Small LH chord note-names hint below bass clef */}
                       <text

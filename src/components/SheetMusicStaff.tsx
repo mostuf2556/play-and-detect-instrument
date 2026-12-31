@@ -134,6 +134,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
   instrument = 'guitar',
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
+  const prevSystemIndexRef = useRef<number | null>(null);
 
   const minDiatonicIndex = useMemo(() => {
     let min = 30;
@@ -234,12 +235,18 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
   }, [song, currentIndex]);
 
   useEffect(() => {
-    if (settings.autoScroll && activeSystemRef.current) {
+    if (
+      prevSystemIndexRef.current !== null &&
+      prevSystemIndexRef.current !== activeSystemIndex &&
+      settings.autoScroll &&
+      activeSystemRef.current
+    ) {
       activeSystemRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
       });
     }
+    prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, settings.autoScroll]);
 
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {

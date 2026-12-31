@@ -56,6 +56,14 @@ interface SongsLibraryViewProps {
   activeSongId: string;
   completedCounts: Record<string, number>;
   hasCustomSongs: boolean;
+  initialViewMode?: SongViewMode;
+  initialCategory?: SongCategoryTab;
+  initialQuery?: string;
+  onFilterStateChange?: (state: {
+    viewMode: SongViewMode;
+    category: SongCategoryTab;
+    query: string;
+  }) => void;
   onSelectSong: (songId: string) => void;
   onOpenAddReplace: () => void;
   onOpenImportExport: (tab?: 'import' | 'export') => void;
@@ -69,6 +77,10 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
   activeSongId,
   completedCounts,
   hasCustomSongs,
+  initialViewMode,
+  initialCategory,
+  initialQuery,
+  onFilterStateChange,
   onSelectSong,
   onOpenAddReplace,
   onOpenImportExport,
@@ -76,11 +88,11 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
   onDeleteCustomSong,
   onClearCustomSongs,
 }) => {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<SongCategoryTab>('all');
+  const [query, setQuery] = useState(initialQuery ?? '');
+  const [category, setCategory] = useState<SongCategoryTab>(initialCategory ?? 'all');
   const [difficulty, setDifficulty] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SongSortMode>('popularity');
-  const [viewMode, setViewMode] = useState<SongViewMode>(loadViewMode);
+  const [viewMode, setViewMode] = useState<SongViewMode>(() => initialViewMode ?? loadViewMode());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
 
@@ -91,6 +103,10 @@ export const SongsLibraryView: React.FC<SongsLibraryViewProps> = ({
       // ignore quota errors
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    onFilterStateChange?.({ viewMode, category, query });
+  }, [viewMode, category, query, onFilterStateChange]);
 
   const counts = useMemo(() => {
     const c = { all: songs.length, rhyme: 0, classical: 0, folk: 0, study: 0, custom: 0 };
