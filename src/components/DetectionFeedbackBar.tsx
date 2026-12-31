@@ -148,10 +148,10 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
           playMode === 'wait'
             ? micActive
               ? 'Play note to advance'
-              : 'Tap instrument (mic off)'
+              : 'Tap instrument to practice'
             : micActive
             ? 'Tempo + Detecting'
-            : 'Tempo (mic off)',
+            : 'Tempo (on-screen)',
         className: 'bg-[#1D4ED8]/10 text-[#1E40AF]',
         icon: <Radio className="w-3.5 h-3.5 shrink-0 animate-pulse" />,
       };
@@ -323,36 +323,28 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
           <button
             type="button"
             onClick={onTogglePlayAlong}
-            disabled={!isPlayAlong && micBlocked}
             title={
-              !isPlayAlong && micBlocked
-                ? 'Live mic detection is disabled until microphone access is allowed. You can still use Listen and tap the on-screen instrument.'
+              micBlocked
+                ? 'Start practicing with the on-screen instrument (allow mic anytime to grade real sound)'
                 : playMode === 'wait'
-                ? 'Start mic and wait for you to play each note'
-                : 'Advance at tempo while grading live mic input'
+                ? 'Start Practice and wait for you to play each note'
+                : 'Start Practice at steady tempo while grading input'
             }
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isPlayAlong
                 ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                : micBlocked
-                ? 'bg-[#78716C] text-white'
                 : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
             }`}
           >
             {isPlayAlong ? (
               <>
                 <Square className="w-3 h-3 fill-current" />
-                Stop
-              </>
-            ) : micBlocked ? (
-              <>
-                <MicOff className="w-3.5 h-3.5" />
-                {micPermission === 'unsupported' ? 'Mic unavailable' : 'Mic blocked'}
+                Stop Practice
               </>
             ) : (
               <>
                 <Radio className="w-3.5 h-3.5" />
-                Play &amp; Detect
+                Start Practice
               </>
             )}
           </button>

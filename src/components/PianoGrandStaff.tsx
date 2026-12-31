@@ -154,6 +154,24 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
   const prevSystemIndexRef = useRef<number | null>(null);
+  const localNoteTimingRef = useRef<{ songId: string; index: number; startAtMs: number }>({
+    songId: '',
+    index: -1,
+    startAtMs: 0,
+  });
+  const monotonicCursorRef = useRef<{
+    songId: string;
+    measure: number;
+    lastIndex: number;
+    wasPlaying: boolean;
+    maxX: number;
+  }>({
+    songId: '',
+    measure: -1,
+    lastIndex: -1,
+    wasPlaying: false,
+    maxX: 0,
+  });
   const [playheadState, setPlayheadState] = React.useState<{
     index: number;
     startAtMs: number;
@@ -293,6 +311,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   // so left-hand-only notes (e.g., broken chord / Alberti bass / held melody notes) are never skipped.
   useEffect(() => {
     if (!isPlaying || isComplete) {
+      localNoteTimingRef.current = { songId: '', index: -1, startAtMs: 0 };
       setPlayheadState((prev) =>
         prev.index === -1 && prev.progress === 0
           ? prev
@@ -302,6 +321,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
     }
     const ev = song.events[currentIndex];
     if (!ev) {
+      localNoteTimingRef.current = { songId: '', index: -1, startAtMs: 0 };
       setPlayheadState((prev) =>
         prev.index === -1 && prev.progress === 0
           ? prev
@@ -313,7 +333,18 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
     const useSharedTiming = timing && timing.index === currentIndex && timing.durMs > 0;
     const msPerBeat = 60000 / Math.max(36, settings.bpm);
     const durMs = Math.max(80, useSharedTiming ? timing.durMs : ev.beats * msPerBeat);
-    const startAt = useSharedTiming ? timing.startAtMs : performance.now();
+    let startAt: number;
+    if (useSharedTiming) {
+      startAt = timing.startAtMs;
+    } else if (
+      localNoteTimingRef.current.songId === song.id &&
+      localNoteTimingRef.current.index === currentIndex
+    ) {
+      startAt = localNoteTimingRef.current.startAtMs;
+    } else {
+      startAt = performance.now();
+    }
+    localNoteTimingRef.current = { songId: song.id, index: currentIndex, startAtMs: startAt };
 
     let cancelled = false;
     let rafId = 0;
@@ -510,7 +541,11 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       onPointerDown={(e) => onMeasurePointerDown?.(mr.measure, e)}
                       className={onMeasurePointerDown ? 'cursor-pointer group' : undefined}
                     >
-                      <title>Click or drag across bars to loop from bar X to bar Y</title>
+                      <title>
+                        {isBarSelectMode
+                          ? 'Click or drag across bars to loop from bar X to bar Y'
+                          : `Click to jump to bar ${mr.measure} (use Loop → Select bars to loop)`}
+                      </title>
                       <rect
                         x={labelX - 4}
                         y={labelY - 12}
@@ -754,13 +789,38 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                 const mr = sys.measures.find((m) => m.measure === pe.event.measure);
                 let cursorX = pe.x;
                 if (isPlaying && mr) {
-                  if (!isBrokenLhStyle && pe.event.duration === 'whole') {
+                  if (pe.event.duration === 'whole') {
                     cursorX =
                       mr.usableStartX +
                       (0.24 + 0.76 * playheadProgress) * mr.usableWidth;
                   } else {
                     cursorX = mr.usableStartX + activeBeatFraction * mr.usableWidth;
                   }
+
+                  const mono = monotonicCursorRef.current;
+                  const sameContinuousRun =
+                    mono.wasPlaying &&
+                    mono.songId === song.id &&
+                    mono.measure === pe.event.measure &&
+                    currentIndex >= mono.lastIndex;
+                  if (sameContinuousRun) {
+                    cursorX = Math.max(mono.maxX, cursorX);
+                  }
+                  monotonicCursorRef.current = {
+                    songId: song.id,
+                    measure: pe.event.measure,
+                    lastIndex: currentIndex,
+                    wasPlaying: true,
+                    maxX: cursorX,
+                  };
+                } else {
+                  monotonicCursorRef.current = {
+                    songId: song.id,
+                    measure: pe.event.measure,
+                    lastIndex: currentIndex,
+                    wasPlaying: false,
+                    maxX: pe.x,
+                  };
                 }
                 return (
                   <g key={`gp-cur-${pe.event.id}`}>

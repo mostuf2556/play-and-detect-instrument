@@ -651,7 +651,6 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
     if (countAsMatch) {
       setJustMatched(true);
-      guitarSynth.playMatchedChime();
       setChanges((c) => c + 1);
       window.setTimeout(() => {
         setJustMatched(false);

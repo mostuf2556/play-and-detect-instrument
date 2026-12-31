@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Library, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Library, Radio, RotateCcw, Sparkles, X } from 'lucide-react';
 
 interface Particle {
   x: number;
@@ -34,6 +34,7 @@ interface FireworksOverlayProps {
   visible: boolean;
   songTitle: string;
   onDismiss: () => void;
+  onPractice?: () => void;
   onReplay: () => void;
   onBrowseSongs: () => void;
 }
@@ -42,6 +43,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
   visible,
   songTitle,
   onDismiss,
+  onPractice,
   onReplay,
   onBrowseSongs,
 }) => {
@@ -247,17 +249,34 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
           <p className="text-sm text-[#57534E] truncate">{songTitle}</p>
         </div>
 
-        <div className="flex items-center justify-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          {onPractice && (
+            <button
+              type="button"
+              onClick={() => {
+                onDismiss();
+                onPractice();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              Start Practice
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
               onDismiss();
               onReplay();
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              onPractice
+                ? 'border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+            }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Play again
+            Listen again
           </button>
           <button
             type="button"

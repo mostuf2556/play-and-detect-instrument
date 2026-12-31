@@ -125,7 +125,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
                 Interactive Piano Keyboard
               </h2>
               <p className="text-sm text-[#57534E] mt-0.5">
-                C2–C6 (left &amp; right hands) · Press any right-hand key to see matching left-hand options below
+                C2–C6 (left &amp; right hands) · Press any right-hand key to see matching left-hand options in the top menu
               </p>
             </>
           ) : (

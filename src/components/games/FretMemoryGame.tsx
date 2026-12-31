@@ -176,7 +176,6 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
         holdRef.current = null;
         setLitStep(expected);
         window.setTimeout(() => setLitStep(null), 260);
-        guitarSynth.playMatchedChime();
 
         if (idx + 1 >= seq.length) {
           const clearedRound = seq.length;
@@ -197,7 +196,6 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
           setStatusMessage(`Nice! Now play note ${idx + 2} of ${seq.length}`);
         }
       } else {
-        guitarSynth.playGentleMiss();
         setPhase('gameover');
         setStatusMessage(`Expected ${expected.label} (S${expected.stringNumber} · ${expected.fret === 0 ? 'Open' : `Fret ${expected.fret}`})`);
       }

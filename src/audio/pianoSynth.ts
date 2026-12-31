@@ -198,21 +198,7 @@ class StudioPianoSynth {
   }
 
   playMatchedChime(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.09);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.055, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-    osc.connect(gain);
-    gain.connect(this.getOutputNode(ctx));
-    osc.start(now);
-    osc.stop(now + 0.2);
+    // Non-song UI/feedback chimes are disabled.
   }
 }
 

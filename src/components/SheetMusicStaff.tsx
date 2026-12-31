@@ -403,7 +403,11 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     onPointerDown={(e) => onMeasurePointerDown?.(mr.measure, e)}
                     className={onMeasurePointerDown ? 'cursor-pointer group' : undefined}
                   >
-                    <title>Click or drag across bars to loop from bar X to bar Y</title>
+                    <title>
+                      {isBarSelectMode
+                        ? 'Click or drag across bars to loop from bar X to bar Y'
+                        : `Click to jump to bar ${mr.measure} (use Loop → Select bars to loop)`}
+                    </title>
                     <rect
                       x={labelX - 5}
                       y={labelY - 13}

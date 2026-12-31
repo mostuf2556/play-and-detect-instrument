@@ -267,7 +267,7 @@ const DEFAULT_SETTINGS: PracticeSettings = {
   fretboardScale: 1.0,
   bpm: 92,
   playbackVolume: 1.4,
-  playConfirmationTone: true,
+  playConfirmationTone: false,
 };
 
 function computeDetectionParams(s: PracticeSettings): {
@@ -323,8 +323,14 @@ function loadSettings(): PracticeSettings {
       typeof parsed.playbackVolume === 'number' && Number.isFinite(parsed.playbackVolume)
         ? Math.max(0, Math.min(3.0, parsed.playbackVolume))
         : DEFAULT_SETTINGS.playbackVolume;
-    // Always default to 'wait' on startup so practicing a song waits for each note by default
-    return { ...DEFAULT_SETTINGS, ...parsed, playbackVolume: safeVol, playMode: 'wait' };
+    // Always default to 'wait' on startup and keep non-song confirmation chimes disabled
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      playbackVolume: safeVol,
+      playMode: 'wait',
+      playConfirmationTone: false,
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -542,6 +548,8 @@ export default function App() {
   const [customChordId, setCustomChordId] = useState<string | null>(null);
   const [measureChordOverrides, setMeasureChordOverrides] = useState<Record<number, ChordOption>>({});
   const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
+  const [isLhMenuExpanded, setIsLhMenuExpanded] = useState(false);
+  const progressHighWaterRef = useRef<number>(0);
   // Top-level workspace isolation: Practice vs Songs vs Record Song vs Games
   const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game'>(
     () => initialUrlRef.current.mode ?? 'practice'
@@ -931,6 +939,7 @@ export default function App() {
       );
       if (nextIdx === -1 || nextIdx > bounds.lastPlayableIdx) {
         // Wrap cleanly back to start of loop and refresh statuses inside loop
+        progressHighWaterRef.current = 0;
         setNoteStatuses((prev) => {
           const updated = { ...prev };
           for (const ev of activeSong.events) {
@@ -990,9 +999,6 @@ export default function App() {
       const label = expectedMidis.map((m) => midiToNoteLabel(m).replace(/\d+$/, '')).join('+');
       const isTimedPlayAlong = isPlayAlongRef.current && activeSettings.playMode === 'free';
 
-      if (activeSettings.playConfirmationTone) {
-        pianoSynth.playMatchedChime();
-      }
       setPianoMatchedMidis(expectedMidis);
       setFeedback({
         kind: 'matched',
@@ -1205,11 +1211,6 @@ export default function App() {
             if (!playAlongMatchedIdsRef.current.has(ev.id)) {
               playAlongMatchedIdsRef.current.add(ev.id);
               setPlayAlongStats((prev) => ({ ...prev, matched: prev.matched + 1 }));
-              if (activeSettings.playConfirmationTone) {
-                if (isPiano) pianoSynth.playMatchedChime();
-                else if (isFlute) fluteSynth.playMatchedChime();
-                else guitarSynth.playMatchedChime();
-              }
             }
             setFeedback({
               kind: 'matched',
@@ -1226,11 +1227,6 @@ export default function App() {
                 matched: prev.matched + 1,
                 attempted: prev.attempted + 1,
               }));
-            }
-            if (activeSettings.playConfirmationTone) {
-              if (isPiano) pianoSynth.playMatchedChime();
-              else if (isFlute) fluteSynth.playMatchedChime();
-              else guitarSynth.playMatchedChime();
             }
             setFeedback({
               kind: 'matched',
@@ -1257,11 +1253,6 @@ export default function App() {
           const progress = Math.min(1, elapsed / Math.max(40, activeSettings.holdDurationMs));
 
           if (progress >= 1) {
-            if (activeSettings.playConfirmationTone) {
-              if (isPiano) pianoSynth.playMatchedChime();
-              else if (isFlute) fluteSynth.playMatchedChime();
-              else guitarSynth.playMatchedChime();
-            }
             if (isPlayAlongRef.current && !playAlongMatchedIdsRef.current.has(ev.id)) {
               playAlongMatchedIdsRef.current.add(ev.id);
               setPlayAlongStats((prev) => ({
@@ -1606,6 +1597,20 @@ export default function App() {
       e.preventDefault();
       e.stopPropagation();
       const clamped = Math.max(1, Math.min(measure, song.totalMeasures));
+      if (!isBarSelectMode) {
+        const idx = song.events.findIndex((ev) => ev.measure >= clamped && !ev.isRest);
+        if (idx !== -1) {
+          stopDemoPlayback();
+          progressHighWaterRef.current = 0;
+          setCurrentIndex(idx);
+          setCustomPianoRhMidi(null);
+          setCustomChordId(null);
+          holdStartRef.current = null;
+          pitchHistoryRef.current = [];
+          setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
+        }
+        return;
+      }
       barDragRef.current = {
         startMeasure: clamped,
         currentMeasure: clamped,
@@ -1615,7 +1620,7 @@ export default function App() {
       };
       setLoopDragPreview({ startMeasure: clamped, endMeasure: clamped });
     },
-    [song.totalMeasures]
+    [song, isBarSelectMode, stopDemoPlayback, micActive]
   );
 
   useEffect(() => {
@@ -1689,6 +1694,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     stopDemoPlayback();
+    progressHighWaterRef.current = 0;
     if (loopRef.current.enabled) {
       const bounds = getLoopEventBounds(
         song,
@@ -1716,8 +1722,9 @@ export default function App() {
     setShowFireworks(false);
   }, [song, micActive, stopDemoPlayback]);
 
-  const handleSongChange = (newSongId: string, autoPlay = true) => {
+  const handleSongChange = (newSongId: string, autoPlay = false) => {
     stopDemoPlayback();
+    progressHighWaterRef.current = 0;
     setShowFireworks(false);
     const existing = songs.find((s) => s.id === newSongId);
     if (!existing) return;
@@ -1842,6 +1849,7 @@ export default function App() {
     (imported: Song[]) => {
       if (imported.length === 0) return;
       stopDemoPlayback();
+      progressHighWaterRef.current = 0;
       const importedIds = new Set(imported.map((s) => s.id));
       setSongs((prev) => {
         // Protect built-in songs and avoid duplicate custom IDs
@@ -2336,51 +2344,67 @@ export default function App() {
     runPlaybackSequence(false);
   }, [isPlayingDemo, isPlayAlong, stopDemoPlayback, runPlaybackSequence]);
 
-  const handleTogglePlayAlong = useCallback(async () => {
-    if (isPlayAlong) {
+  const startPracticeSession = useCallback(
+    async (forceRestart = false) => {
       stopDemoPlayback();
-      stopMic();
-      return;
-    }
-    stopDemoPlayback();
-    playAlongMatchedIdsRef.current = new Set();
-    setPlayAlongStats({ matched: 0, attempted: 0 });
-    setIsPlayAlong(true);
-    isPlayAlongRef.current = true;
+      setShowFireworks(false);
+      playAlongMatchedIdsRef.current = new Set();
+      setPlayAlongStats({ matched: 0, attempted: 0 });
+      setIsPlayAlong(true);
+      isPlayAlongRef.current = true;
 
-    // Auto-request browser microphone permission (triggers native popup — no separate Start Mic step needed)
-    if (!micEngineRef.current?.isRunning()) {
-      const started = await startMic(true);
-      if (!started) {
-        setIsPlayAlong(false);
-        isPlayAlongRef.current = false;
+      if (
+        !micEngineRef.current?.isRunning() &&
+        micPermission !== 'denied' &&
+        micPermission !== 'unsupported'
+      ) {
+        await startMic(true);
+      }
+
+      cooldownUntilRef.current = 0;
+
+      if (settingsRef.current.playMode === 'free') {
+        if (forceRestart) {
+          progressHighWaterRef.current = 0;
+          setNoteStatuses({});
+          runPlaybackSequence(true, {
+            startIndexOverride: Math.max(0, getFirstPlayableIndex(song)),
+          });
+        } else {
+          runPlaybackSequence(true);
+        }
         return;
       }
-    }
 
-    cooldownUntilRef.current = 0;
-
-    // In Wait-for-note mode, hold the cursor on the target note so the user can actually practice & get live detection.
-    // In Steady-tempo mode, advance at BPM while grading live input simultaneously.
-    if (settingsRef.current.playMode === 'free') {
-      runPlaybackSequence(true);
-    } else {
       const hasLaterPlayable = getNextPlayableIndex(song, currentIndex) !== -1;
       const isAtSongEnd =
         !loopRef.current.enabled &&
         (feedback.kind === 'complete' ||
           currentIndex >= song.events.length - 1 ||
           !hasLaterPlayable);
-      if (feedback.kind === 'complete' || isAtSongEnd) {
+      if (forceRestart || feedback.kind === 'complete' || isAtSongEnd) {
+        progressHighWaterRef.current = 0;
         setNoteStatuses({});
         setCurrentIndex(Math.max(0, getFirstPlayableIndex(song)));
       } else if (song.events[currentIndex]?.isRest) {
         const nextPlayable = getNextPlayableIndex(song, currentIndex);
         setCurrentIndex(nextPlayable >= 0 ? nextPlayable : Math.max(0, getFirstPlayableIndex(song)));
       }
-      setFeedback({ kind: 'listening' });
+      setFeedback({
+        kind: micEngineRef.current?.isRunning() ? 'listening' : 'idle',
+      });
+    },
+    [stopDemoPlayback, micPermission, startMic, runPlaybackSequence, feedback.kind, song, currentIndex]
+  );
+
+  const handleTogglePlayAlong = useCallback(async () => {
+    if (isPlayAlong) {
+      stopDemoPlayback();
+      stopMic();
+      return;
     }
-  }, [isPlayAlong, stopDemoPlayback, stopMic, startMic, runPlaybackSequence, feedback.kind, song, currentIndex]);
+    await startPracticeSession(false);
+  }, [isPlayAlong, stopDemoPlayback, stopMic, startPracticeSession]);
 
   const handleSetPlayMode = useCallback(
     (nextMode: 'wait' | 'free') => {
@@ -2446,6 +2470,9 @@ export default function App() {
     stopDemoPlayback();
     const ev = song.events[index];
     if (!ev || ev.isRest) return;
+    if (index < currentIndex) {
+      progressHighWaterRef.current = 0;
+    }
     setCurrentIndex(index);
     setCustomPianoRhMidi(null);
     setCustomChordId(null);
@@ -2971,6 +2998,7 @@ export default function App() {
     stopDemoPlayback();
     const prevIdx = getPrevPlayableIndex(song, currentIndex);
     if (prevIdx !== -1) {
+      progressHighWaterRef.current = 0;
       setCurrentIndex(prevIdx);
       setCustomPianoRhMidi(null);
       setCustomChordId(null);
@@ -3146,10 +3174,29 @@ export default function App() {
     [settings.micSensitivity, settings.sensitivityScale]
   );
 
-  const progressPct =
+  const currentPlayableCount = useMemo(() => {
+    if (feedback.kind === 'complete') return playableEvents.length;
+    let count = 0;
+    for (let i = 0; i < currentIndex && i < song.events.length; i++) {
+      if (!song.events[i].isRest) count += 1;
+    }
+    return count;
+  }, [feedback.kind, currentIndex, song.events, playableEvents.length]);
+
+  const rawProgressCount = isPlayingDemo
+    ? currentPlayableCount
+    : Math.max(matchedCount, isPlayAlong ? currentPlayableCount : 0);
+  const rawProgressPct =
     playableEvents.length > 0
-      ? Math.round((matchedCount / playableEvents.length) * 100)
+      ? Math.min(100, Math.round((rawProgressCount / playableEvents.length) * 100))
       : 0;
+  if (rawProgressPct > progressHighWaterRef.current) {
+    progressHighWaterRef.current = rawProgressPct;
+  }
+  const progressPct =
+    feedback.kind === 'complete'
+      ? 100
+      : Math.max(rawProgressPct, progressHighWaterRef.current);
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#1C1917] flex flex-col">
@@ -3481,7 +3528,7 @@ export default function App() {
             onFilterStateChange={setSongsLibraryFilter}
             onSelectSong={(id) => {
               handleSwitchMode('practice');
-              handleSongChange(id, true);
+              handleSongChange(id, false);
             }}
             onOpenAddReplace={() => setIsReplaceModalOpen(true)}
             onOpenImportExport={(tab) => openImportExportModal(tab ?? 'import')}
@@ -3793,11 +3840,41 @@ export default function App() {
           )}
         </section>
 
+        {/* Piano Left-Hand Expandable Top Menu */}
+        {settings.instrument === 'piano' &&
+          workspaceLayout.panels.some((p) => p.id === 'lhOptions' && p.visible) && (
+            <LeftHandOptionsPanel
+              topMenu
+              expanded={isLhMenuExpanded}
+              onToggleExpand={() => setIsLhMenuExpanded((v) => !v)}
+              handPractice={settings.pianoHandPractice}
+              onSelectHandPractice={(mode) => {
+                pianoNoteLastSeenRef.current = {};
+                pianoChordHoldStartRef.current = null;
+                setPianoMatchedMidis([]);
+                setSettings((s) => ({ ...s, pianoHandPractice: mode }));
+              }}
+              rightHandMidi={activePianoRhMidi}
+              isCustomPress={customPianoRhMidi !== null}
+              keySignature={song.keySignature}
+              chordOptions={chordOptions}
+              selectedChordId={activeChord.id}
+              onSelectChord={handleSelectChordOption}
+              selectedStyle={settings.leftHandStyle}
+              onSelectStyle={handleSelectLeftHandStyle}
+              onAuditionOption={handleAuditionLeftHandOption}
+              onResetToSongNote={() => {
+                setCustomPianoRhMidi(null);
+                setCustomChordId(null);
+              }}
+            />
+          )}
+
         {/* Composable Practice Workspace Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {workspaceLayout.panels.map((panel) => {
             if (!panel.visible) return null;
-            if (panel.id === 'lhOptions' && settings.instrument !== 'piano') return null;
+            if (panel.id === 'lhOptions') return null;
 
             const colSpanClass =
               panel.span === 'half' ? 'lg:col-span-6' : 'lg:col-span-12';
@@ -3858,42 +3935,30 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleTogglePlayAlong}
-                  disabled={
-                    !isPlayAlong &&
-                    !micActive &&
-                    (micPermission === 'denied' || micPermission === 'unsupported')
-                  }
                   title={
                     !isPlayAlong &&
                     !micActive &&
                     (micPermission === 'denied' || micPermission === 'unsupported')
-                      ? 'Live mic detection is disabled until microphone access is allowed. You can still use Listen and tap the on-screen instrument.'
-                      : undefined
+                      ? 'Start practicing with the on-screen instrument (enable microphone anytime to grade real sound)'
+                      : isPlayAlong
+                      ? 'Stop active practice session'
+                      : 'Start practicing this song'
                   }
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isPlayAlong
                       ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                      : !micActive &&
-                        (micPermission === 'denied' || micPermission === 'unsupported')
-                      ? 'bg-[#78716C] text-white'
                       : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
                   }`}
                 >
                   {isPlayAlong ? (
                     <>
                       <Square className="w-3.5 h-3.5 fill-current" />
-                      Stop
-                    </>
-                  ) : !micActive &&
-                    (micPermission === 'denied' || micPermission === 'unsupported') ? (
-                    <>
-                      <MicOff className="w-3.5 h-3.5" />
-                      {micPermission === 'unsupported' ? 'Mic unavailable' : 'Mic blocked'}
+                      Stop Practice
                     </>
                   ) : (
                     <>
                       <Radio className="w-3.5 h-3.5" />
-                      Play &amp; Detect
+                      Start Practice
                     </>
                   )}
                 </button>
@@ -4321,8 +4386,8 @@ export default function App() {
                   : isBarSelectMode
                   ? 'Click or drag bar X to bar Y on the score'
                   : loop.enabled
-                  ? `Repeating m.${loopBounds.startMeasure}–m.${loopBounds.endMeasure} (${loopNoteCount} note${loopNoteCount === 1 ? '' : 's'}) · click m.X–m.Y to change`
-                  : `${song.totalMeasures} measures · click/drag m.X–m.Y to loop`}
+                  ? `Repeating m.${loopBounds.startMeasure}–m.${loopBounds.endMeasure} (${loopNoteCount} note${loopNoteCount === 1 ? '' : 's'}) · use Select bars to change`
+                  : `${song.totalMeasures} measures · click m.X to jump, or Select bars to loop`}
               </span>
             </div>
             )}
@@ -4729,17 +4794,6 @@ export default function App() {
 
             <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
               <span className="text-xs font-medium text-[#57534E]">
-                Play soft chime when a note matches
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.playConfirmationTone}
-                onChange={() => toggleSetting('playConfirmationTone')}
-                className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
-              />
-            </label>
-            <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
-              <span className="text-xs font-medium text-[#57534E]">
                 Auto-scroll active staff line
               </span>
               <input
@@ -4851,28 +4905,6 @@ export default function App() {
                     />
                   )}
                 </section>
-              );
-            }
-
-            if (panel.id === 'lhOptions') {
-              return (
-                <div key={panel.id} className={colSpanClass}>
-                  <LeftHandOptionsPanel
-                    rightHandMidi={activePianoRhMidi}
-                    isCustomPress={customPianoRhMidi !== null}
-                    keySignature={song.keySignature}
-                    chordOptions={chordOptions}
-                    selectedChordId={activeChord.id}
-                    onSelectChord={handleSelectChordOption}
-                    selectedStyle={settings.leftHandStyle}
-                    onSelectStyle={handleSelectLeftHandStyle}
-                    onAuditionOption={handleAuditionLeftHandOption}
-                    onResetToSongNote={() => {
-                      setCustomPianoRhMidi(null);
-                      setCustomChordId(null);
-                    }}
-                  />
-                </div>
               );
             }
 
@@ -5167,17 +5199,6 @@ export default function App() {
                       </div>
                     </div>
 
-                    <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
-                      <span className="text-xs font-medium text-[#57534E]">
-                        Play soft chime when a note matches
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={settings.playConfirmationTone}
-                        onChange={() => toggleSetting('playConfirmationTone')}
-                        className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
-                      />
-                    </label>
                     <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
                       <span className="text-xs font-medium text-[#57534E]">
                         Auto-scroll active staff line
@@ -5610,8 +5631,12 @@ export default function App() {
         visible={showFireworks && appMode === 'practice'}
         songTitle={song.title}
         onDismiss={() => setShowFireworks(false)}
+        onPractice={() => {
+          void startPracticeSession(true);
+        }}
         onReplay={() => {
           setShowFireworks(false);
+          progressHighWaterRef.current = 0;
           runPlaybackSequence(false, {
             startIndexOverride: Math.max(0, getFirstPlayableIndex(song)),
           });

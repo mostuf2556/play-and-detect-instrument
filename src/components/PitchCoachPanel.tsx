@@ -173,10 +173,10 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
             <MicOff className="w-4 h-4 shrink-0 text-[#78716C]" />
             <span>
               {instrument === 'flute'
-                ? 'Click Play & Detect to use your mic (permission prompts automatically), or click any note below.'
+                ? 'Click Start Practice to use your mic (permission prompts automatically), or click any note below.'
                 : instrument === 'piano'
-                ? 'Click Play & Detect to use your mic (permission prompts automatically), or press any key below.'
-                : 'Click Play & Detect to use your mic (permission prompts automatically), or click any fret below.'}
+                ? 'Click Start Practice to use your mic (permission prompts automatically), or press any key below.'
+                : 'Click Start Practice to use your mic (permission prompts automatically), or click any fret below.'}
             </span>
           </span>
           <button

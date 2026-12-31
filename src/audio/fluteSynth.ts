@@ -178,21 +178,7 @@ class StudioFluteSynth {
   }
 
   playMatchedChime(): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(1046.5, now); // C6 airy chime
-    osc.frequency.exponentialRampToValueAtTime(1318.5, now + 0.09); // E6
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.05, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-    osc.connect(gain);
-    gain.connect(this.getOutputNode(ctx));
-    osc.start(now);
-    osc.stop(now + 0.24);
+    // Non-song UI/feedback chimes are disabled.
   }
 }
 

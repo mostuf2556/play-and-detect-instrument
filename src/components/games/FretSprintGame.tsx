@@ -514,7 +514,6 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
         missClearTimerRef.current = null;
       }
       setMissFeedback(null);
-      guitarSynth.playMatchedChime();
 
       setFlash('hit');
       setCheerText(HIT_CHEERS[Math.floor(Math.random() * HIT_CHEERS.length)]);
@@ -539,7 +538,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
   );
 
   const handleWrongNote = useCallback(
-    (playedMidi: number, tappedSpot?: GridSpot, playSound = true) => {
+    (playedMidi: number, tappedSpot?: GridSpot) => {
       const label = midiToNoteLabel(playedMidi).replace('#', '♯');
       const spots = tappedSpot
         ? [tappedSpot]
@@ -565,7 +564,6 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
 
       setStreak(0);
       setAttempts((a) => a + 1);
-      if (playSound) guitarSynth.playGentleMiss();
     },
     []
   );
@@ -603,7 +601,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
           } else if (now - missHoldRef.current.start >= 160) {
             missCooldownRef.current = now + 1000;
             missHoldRef.current = null;
-            handleWrongNote(reading.midi, undefined, false);
+            handleWrongNote(reading.midi, undefined);
           }
         } else {
           missHoldRef.current = null;
@@ -685,7 +683,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
       ? midi === cur.midi
       : ((midi - cur.midi) % 12 + 12) % 12 === 0;
     if (isMatch) handleCorrectHit(cur);
-    else handleWrongNote(midi, { stringNumber: strNum, fret }, true);
+    else handleWrongNote(midi, { stringNumber: strNum, fret });
   };
 
   const avgReaction = hits > 0 ? Math.round(totalReactionMs / hits) : null;

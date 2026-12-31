@@ -1457,7 +1457,6 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       };
     });
 
-    guitarSynth.playCelebrationChime();
     setScreen('ROUND_SUMMARY');
     screenRef.current = 'ROUND_SUMMARY';
   }, []);
@@ -1489,9 +1488,6 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
     simRef.current.phase = 'HIT_BURST';
     simRef.current.hitTimer = 0;
     simRef.current.particles = allParticles;
-
-    guitarSynth.playMatchedChime();
-    guitarSynth.playJumpWhoosh();
 
     const nextStreak = streakRef.current + 1;
     streakRef.current = nextStreak;
@@ -1616,7 +1612,6 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           sim.fallProgress = 1;
           sim.phase = 'MISSED';
           sim.missTimer = 0;
-          guitarSynth.playRockBump();
 
           const tgt = currentTargetRef.current;
           if (tgt) {
@@ -1806,7 +1801,6 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         }
 
         const now = performance.now();
-        guitarSynth.playGentleMiss();
         setWrongFlash({ stringNumber, fret, until: now + 560 });
         setStatusLine({
           kind: 'wrong',
@@ -1834,7 +1828,6 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         const now = performance.now();
         if (!fromMic || now - wrongFlashAtRef.current > 480) {
           wrongFlashAtRef.current = now;
-          if (!fromMic) guitarSynth.playGentleMiss();
 
           const wrongPos = fromMic
             ? findBestPosForMidiOnStage(soundingMidi, def)
