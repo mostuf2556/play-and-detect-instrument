@@ -2001,13 +2001,23 @@ export default function App() {
         loopOverride?: LoopRange;
       }
     ) => {
+      if (demoTimerRef.current !== null) {
+        window.clearTimeout(demoTimerRef.current);
+        demoTimerRef.current = null;
+      }
       const targetSong = overrides?.songOverride ?? song;
       const activeLoop = overrides?.loopOverride ?? loopRef.current;
+      const firstPlayable = Math.max(0, getFirstPlayableIndex(targetSong));
+      const hasLaterPlayable = getNextPlayableIndex(targetSong, currentIndex) !== -1;
+      const isAtSongEnd =
+        feedback.kind === 'complete' ||
+        currentIndex >= targetSong.events.length - 1 ||
+        !hasLaterPlayable;
       let startIdx =
         overrides?.startIndexOverride !== undefined
           ? overrides.startIndexOverride
-          : feedback.kind === 'complete'
-          ? getFirstPlayableIndex(targetSong)
+          : isAtSongEnd
+          ? firstPlayable
           : currentIndex;
 
       if (activeLoop.enabled) {
@@ -2016,9 +2026,18 @@ export default function App() {
           activeLoop.startMeasure,
           activeLoop.endMeasure
         );
-        if (startIdx < bounds.startEventIdx || startIdx > bounds.endEventIdx) {
-          startIdx = bounds.startEventIdx;
+        if (
+          startIdx < bounds.startEventIdx ||
+          startIdx > bounds.endEventIdx ||
+          (overrides?.startIndexOverride === undefined &&
+            (feedback.kind === 'complete' || startIdx >= bounds.lastPlayableIdx))
+        ) {
+          startIdx = bounds.firstPlayableIdx;
         }
+      }
+
+      if (overrides?.startIndexOverride === undefined && (feedback.kind === 'complete' || (withDetection && isAtSongEnd))) {
+        setNoteStatuses({});
       }
 
       setShowFireworks(false);
@@ -2346,12 +2365,18 @@ export default function App() {
     if (settingsRef.current.playMode === 'free') {
       runPlaybackSequence(true);
     } else {
-      if (feedback.kind === 'complete') {
+      const hasLaterPlayable = getNextPlayableIndex(song, currentIndex) !== -1;
+      const isAtSongEnd =
+        !loopRef.current.enabled &&
+        (feedback.kind === 'complete' ||
+          currentIndex >= song.events.length - 1 ||
+          !hasLaterPlayable);
+      if (feedback.kind === 'complete' || isAtSongEnd) {
         setNoteStatuses({});
-        setCurrentIndex(getFirstPlayableIndex(song));
+        setCurrentIndex(Math.max(0, getFirstPlayableIndex(song)));
       } else if (song.events[currentIndex]?.isRest) {
         const nextPlayable = getNextPlayableIndex(song, currentIndex);
-        setCurrentIndex(nextPlayable >= 0 ? nextPlayable : getFirstPlayableIndex(song));
+        setCurrentIndex(nextPlayable >= 0 ? nextPlayable : Math.max(0, getFirstPlayableIndex(song)));
       }
       setFeedback({ kind: 'listening' });
     }

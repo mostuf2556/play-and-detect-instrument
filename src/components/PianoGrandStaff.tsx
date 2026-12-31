@@ -154,7 +154,11 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
 }) => {
   const activeSystemRef = useRef<HTMLDivElement | null>(null);
   const prevSystemIndexRef = useRef<number | null>(null);
-  const [playheadProgress, setPlayheadProgress] = React.useState(0);
+  const [playheadState, setPlayheadState] = React.useState<{
+    index: number;
+    startAtMs: number;
+    progress: number;
+  }>({ index: -1, startAtMs: 0, progress: 0 });
 
   const trebleTopY = settings.showStringHints ? 56 : 44;
   const bassTopY = trebleTopY + STAFF_HEIGHT + STAFF_GAP;
@@ -283,16 +287,26 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
     prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, settings.autoScroll]);
 
+  const isComplete = feedback.kind === 'complete';
+
   // Smoothly sweep the Grand Staff progress line across the active event's duration
   // so left-hand-only notes (e.g., broken chord / Alberti bass / held melody notes) are never skipped.
   useEffect(() => {
-    if (!isPlaying || feedback.kind === 'complete') {
-      setPlayheadProgress(0);
+    if (!isPlaying || isComplete) {
+      setPlayheadState((prev) =>
+        prev.index === -1 && prev.progress === 0
+          ? prev
+          : { index: -1, startAtMs: 0, progress: 0 }
+      );
       return;
     }
     const ev = song.events[currentIndex];
     if (!ev) {
-      setPlayheadProgress(0);
+      setPlayheadState((prev) =>
+        prev.index === -1 && prev.progress === 0
+          ? prev
+          : { index: -1, startAtMs: 0, progress: 0 }
+      );
       return;
     }
     const timing = getActiveEventTiming?.();
@@ -300,20 +314,50 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
     const msPerBeat = 60000 / Math.max(36, settings.bpm);
     const durMs = Math.max(80, useSharedTiming ? timing.durMs : ev.beats * msPerBeat);
     const startAt = useSharedTiming ? timing.startAtMs : performance.now();
-    setPlayheadProgress(Math.min(1, Math.max(0, (performance.now() - startAt) / durMs)));
 
+    let cancelled = false;
     let rafId = 0;
     const tick = () => {
+      if (cancelled) return;
       const elapsed = performance.now() - startAt;
       const frac = Math.min(1, Math.max(0, elapsed / durMs));
-      setPlayheadProgress(frac);
+      setPlayheadState((prev) =>
+        prev.index === currentIndex &&
+        prev.startAtMs === startAt &&
+        Math.abs(prev.progress - frac) < 0.0001
+          ? prev
+          : { index: currentIndex, startAtMs: startAt, progress: frac }
+      );
       if (frac < 1) {
         rafId = requestAnimationFrame(tick);
       }
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [isPlaying, currentIndex, settings.bpm, song, feedback.kind, getActiveEventTiming]);
+    tick();
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [isPlaying, isComplete, currentIndex, settings.bpm, song, getActiveEventTiming]);
+
+  const activeTiming = isPlaying && !isComplete ? getActiveEventTiming?.() ?? null : null;
+  let playheadProgress = 0;
+  if (isPlaying && !isComplete && song.events[currentIndex]) {
+    if (activeTiming && activeTiming.index === currentIndex && activeTiming.durMs > 0) {
+      if (
+        playheadState.index === currentIndex &&
+        playheadState.startAtMs === activeTiming.startAtMs
+      ) {
+        playheadProgress = playheadState.progress;
+      } else {
+        playheadProgress = Math.min(
+          1,
+          Math.max(0, (performance.now() - activeTiming.startAtMs) / activeTiming.durMs)
+        );
+      }
+    } else if (playheadState.index === currentIndex) {
+      playheadProgress = playheadState.progress;
+    }
+  }
 
   const quarterBeatsPerMeasure =
     song.timeSignature.beatsPerMeasure * (4 / song.timeSignature.beatUnit);
