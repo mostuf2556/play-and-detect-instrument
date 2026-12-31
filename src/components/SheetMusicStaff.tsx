@@ -712,32 +712,37 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 );
               })}
 
-              {/* Ghost detected note marker when user plays wrong pitch */}
-              {detectedMidi !== null &&
-                feedback.kind === 'wrong-note' &&
+              {/* Ghost detected note marker when user plays wrong/missed pitch */}
+              {feedback.kind === 'wrong-note' &&
                 sys.events.map((pe) => {
                   if (pe.index !== currentIndex) return null;
-                  const targetWrittenMidi = pe.event.writtenMidi ?? 60;
+                  const wrongMidi = detectedMidi ?? feedback.detectedMidi;
+                  if (wrongMidi === null || wrongMidi === undefined) return null;
                   // Map sounding detected pitch back to written pitch (+12 guitar 8vb; -12 soprano recorder 8va; concert pitch for Boehm flute)
                   const detectedWrittenMidi =
                     instrument === 'flute'
                       ? settings.fluteModel === 'yamaha-yrs24b'
-                        ? detectedMidi - 12
-                        : detectedMidi
-                      : settings.matchMode === 'guitar-8vb'
-                      ? detectedMidi + 12
-                      : targetWrittenMidi + (detectedMidi - (pe.event.soundingMidi ?? 48));
+                        ? wrongMidi - 12
+                        : wrongMidi
+                      : wrongMidi + 12;
                   const clampedMidi =
                     instrument === 'flute'
-                      ? Math.max(60, Math.min(86, detectedWrittenMidi))
-                      : Math.max(55, Math.min(79, detectedWrittenMidi));
+                      ? Math.max(55, Math.min(91, detectedWrittenMidi))
+                      : Math.max(50, Math.min(86, detectedWrittenMidi));
                   const ghostIdx = midiToWrittenDiatonicIndex(clampedMidi);
                   const ghostY = getNoteY(ghostIdx, staffTopY);
-                  const ghostX = pe.x + 22;
+                  const mr = sys.measures.find((m) => m.measure === pe.event.measure);
+                  const ghostX =
+                    mr && pe.x + 22 > mr.xEnd - 12
+                      ? Math.max(mr.xStart + 12, pe.x - 22)
+                      : pe.x + 22;
                   const ghostLedgers = getLedgerLinesY(ghostIdx, staffTopY);
+                  const rawPcName = NOTE_NAMES[((clampedMidi % 12) + 12) % 12] ?? '';
+                  const ghostHasSharp = rawPcName.includes('#');
+                  const ghostLabel = rawPcName.replace('#', '♯');
 
                   return (
-                    <g key={`ghost-${pe.event.id}`} opacity={0.9}>
+                    <g key={`ghost-${pe.event.id}`} opacity={0.94} style={{ pointerEvents: 'none' }}>
                       {ghostLedgers.map((ly) => (
                         <line
                           key={`g-ledger-${ly}`}
@@ -746,29 +751,40 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           x2={ghostX + 9}
                           y2={ly}
                           stroke="#B91C1C"
-                          strokeWidth={1.2}
+                          strokeWidth={1.25}
                         />
                       ))}
+                      {ghostHasSharp && (
+                        <text
+                          x={ghostX - 13}
+                          y={ghostY + 5}
+                          fontSize="15"
+                          fill="#B91C1C"
+                          fontFamily="Times New Roman, serif"
+                        >
+                          ♯
+                        </text>
+                      )}
                       <ellipse
                         cx={ghostX}
                         cy={ghostY}
                         rx={5.8}
                         ry={4.1}
                         transform={`rotate(-18 ${ghostX} ${ghostY})`}
-                        fill="rgba(185, 28, 28, 0.22)"
+                        fill="rgba(185, 28, 28, 0.24)"
                         stroke="#B91C1C"
-                        strokeWidth={1.5}
+                        strokeWidth={1.6}
                       />
                       <text
                         x={ghostX}
                         y={ghostY + (ghostY < pe.y ? -9 : 14)}
                         textAnchor="middle"
                         fontSize="10"
-                        fontWeight="600"
+                        fontWeight="700"
                         fontFamily="IBM Plex Mono, monospace"
                         fill="#B91C1C"
                       >
-                        {feedback.direction === 'higher' ? '↓' : '↑'}
+                        {`${ghostLabel} ${feedback.direction === 'higher' ? '↓' : '↑'}`}
                       </text>
                     </g>
                   );
@@ -849,6 +865,20 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         fill="#0F6B4E"
                       >
                         ✓
+                      </text>
+                    )}
+
+                    {/* Missed/skipped marker above note */}
+                    {status === 'skipped' && !ev.isRest && !isActive && (
+                      <text
+                        x={x}
+                        y={staffTopY - (settings.showStringHints ? 20 : 12)}
+                        textAnchor="middle"
+                        fontSize="11.5"
+                        fontWeight="700"
+                        fill="#B91C1C"
+                      >
+                        ×
                       </text>
                     )}
 

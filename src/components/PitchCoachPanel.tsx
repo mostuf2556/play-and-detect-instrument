@@ -95,7 +95,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Play again
+            Reset to start
           </button>
         </div>
       );

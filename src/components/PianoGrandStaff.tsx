@@ -24,6 +24,7 @@ interface PianoGrandStaffProps {
   noteStatuses: Record<string, NoteStatus>;
   feedback: FeedbackState;
   settings: PracticeSettings;
+  detectedMidi?: number | null;
   onSelectNote: (index: number) => void;
   loopRange?: LoopRange;
   loopSelectionPendingStart?: number | null;
@@ -141,6 +142,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   noteStatuses,
   feedback,
   settings,
+  detectedMidi = null,
   onSelectNote,
   loopRange,
   loopSelectionPendingStart = null,
@@ -1045,6 +1047,32 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         </text>
                       )}
 
+                      {status === 'matched' && !ev.isRest && !isActive && (
+                        <text
+                          x={x}
+                          y={trebleTopY - (settings.showStringHints ? 18 : 8)}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fontWeight="700"
+                          fill="#0F6B4E"
+                        >
+                          ✓
+                        </text>
+                      )}
+
+                      {status === 'skipped' && !ev.isRest && !isActive && (
+                        <text
+                          x={x}
+                          y={trebleTopY - (settings.showStringHints ? 18 : 8)}
+                          textAnchor="middle"
+                          fontSize="10.5"
+                          fontWeight="700"
+                          fill="#B91C1C"
+                        >
+                          ×
+                        </text>
+                      )}
+
                       {!ev.isRest && (
                         <>
                           {settings.showStringHints && melodyMidi !== null && (
@@ -1157,6 +1185,83 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                   );
                 })}
               </g>
+
+              {/* Ghost detected note marker when user plays wrong/missed pitch over the 5-line staves */}
+              {feedback.kind === 'wrong-note' &&
+                sys.events.map((pe) => {
+                  if (pe.index !== currentIndex) return null;
+                  const wrongMidi = detectedMidi ?? feedback.detectedMidi;
+                  if (wrongMidi === null || wrongMidi === undefined) return null;
+                  const useBassStaff =
+                    settings.pianoHandPractice === 'left'
+                      ? wrongMidi <= 64
+                      : wrongMidi < 60;
+                  const clampedMidi = useBassStaff
+                    ? Math.max(36, Math.min(64, wrongMidi))
+                    : Math.max(57, Math.min(88, wrongMidi));
+                  const ghostIdx = midiToDiatonicIndex(clampedMidi);
+                  const ghostY = useBassStaff
+                    ? getBassY(ghostIdx, bassTopY)
+                    : getTrebleY(ghostIdx, trebleTopY);
+                  const ghostLedgers = useBassStaff
+                    ? getBassLedgers(ghostIdx, bassTopY)
+                    : getTrebleLedgers(ghostIdx, trebleTopY);
+                  const mr = sys.measures.find((m) => m.measure === pe.event.measure);
+                  const ghostX =
+                    mr && pe.x + 20 > mr.xEnd - 12
+                      ? Math.max(mr.xStart + 12, pe.x - 20)
+                      : pe.x + 20;
+                  const arrow = feedback.direction === 'higher' ? '↓' : '↑';
+                  const wrongLabel = formatShortNoteName(wrongMidi);
+
+                  return (
+                    <g key={`gp-ghost-${pe.event.id}`} opacity={0.94} style={{ pointerEvents: 'none' }}>
+                      {ghostLedgers.map((ly) => (
+                        <line
+                          key={`gp-g-ledger-${ly}`}
+                          x1={ghostX - 9}
+                          y1={ly}
+                          x2={ghostX + 9}
+                          y2={ly}
+                          stroke="#B91C1C"
+                          strokeWidth={1.25}
+                        />
+                      ))}
+                      {midiHasSharp(clampedMidi) && (
+                        <text
+                          x={ghostX - 13}
+                          y={ghostY + 4.5}
+                          fontSize="14"
+                          fill="#B91C1C"
+                          fontFamily="Times New Roman, serif"
+                        >
+                          ♯
+                        </text>
+                      )}
+                      <ellipse
+                        cx={ghostX}
+                        cy={ghostY}
+                        rx={5.9}
+                        ry={4.1}
+                        transform={`rotate(-18 ${ghostX} ${ghostY})`}
+                        fill="rgba(185, 28, 28, 0.24)"
+                        stroke="#B91C1C"
+                        strokeWidth={1.6}
+                      />
+                      <text
+                        x={ghostX}
+                        y={ghostY + (ghostY < pe.y || useBassStaff ? -8 : 13)}
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="700"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="#B91C1C"
+                      >
+                        {`${wrongLabel} ${arrow}`}
+                      </text>
+                    </g>
+                  );
+                })}
 
               {/* Soft veil over non-looped measures */}
               {loopRange?.enabled &&

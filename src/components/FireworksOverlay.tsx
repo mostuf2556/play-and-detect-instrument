@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Library, Radio, RotateCcw, Sparkles, X } from 'lucide-react';
+import { Library, Play, Radio, RotateCcw, Sparkles, X } from 'lucide-react';
 
 interface Particle {
   x: number;
@@ -33,6 +33,7 @@ const BURST_COLORS = [
 interface FireworksOverlayProps {
   visible: boolean;
   songTitle: string;
+  completedMode?: 'practice' | 'listen';
   onDismiss: () => void;
   onPractice?: () => void;
   onReplay: () => void;
@@ -42,6 +43,7 @@ interface FireworksOverlayProps {
 export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
   visible,
   songTitle,
+  completedMode = 'listen',
   onDismiss,
   onPractice,
   onReplay,
@@ -241,7 +243,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
 
         <div className="space-y-1">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F6B4E]">
-            Song complete
+            {completedMode === 'practice' ? 'Practice complete' : 'Playback complete'}
           </p>
           <h2 className="font-serif text-2xl font-semibold text-[#1C1917] tracking-tight">
             Bravo!
@@ -259,8 +261,12 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
             >
-              <Radio className="w-3.5 h-3.5" />
-              Start Practice
+              {completedMode === 'practice' ? (
+                <RotateCcw className="w-3.5 h-3.5" />
+              ) : (
+                <Radio className="w-3.5 h-3.5" />
+              )}
+              {completedMode === 'practice' ? 'Practice again' : 'Start Practice'}
             </button>
           )}
           <button
@@ -275,8 +281,12 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
                 : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
             }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Listen again
+            {completedMode === 'practice' ? (
+              <Play className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
+            {completedMode === 'practice' ? 'Listen' : 'Listen again'}
           </button>
           <button
             type="button"

@@ -344,7 +344,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             ) : (
               <>
                 <Radio className="w-3.5 h-3.5" />
-                Start Practice
+                {feedback.kind === 'complete' ? 'Practice again' : 'Start Practice'}
               </>
             )}
           </button>

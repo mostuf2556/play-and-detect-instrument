@@ -509,6 +509,7 @@ export default function App() {
   const [latestPitch, setLatestPitch] = useState<PitchReading | null>(null);
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
   const [isPlayAlong, setIsPlayAlong] = useState(false);
+  const [completedMode, setCompletedMode] = useState<'practice' | 'listen'>('listen');
   const [showFireworks, setShowFireworks] = useState(false);
   const [playAlongGuideAudio, setPlayAlongGuideAudio] = useState(false);
   const [playAlongStats, setPlayAlongStats] = useState({ matched: 0, attempted: 0 });
@@ -957,7 +958,10 @@ export default function App() {
     }
 
     if (nextIdx === -1) {
+      setIsPlayAlong(false);
+      isPlayAlongRef.current = false;
       setFeedback({ kind: 'complete' });
+      setCompletedMode('practice');
       setShowFireworks(true);
       if (markCurrentAs === 'matched') {
         setCompletedCounts((prev) => {
@@ -2074,6 +2078,10 @@ export default function App() {
           setIsPlayingDemo(false);
           setIsPlayAlong(false);
           isPlayAlongRef.current = false;
+          if (withDetection) {
+            setFeedback({ kind: 'complete' });
+          }
+          setCompletedMode(withDetection ? 'practice' : 'listen');
           setShowFireworks(true);
           return;
         }
@@ -2168,6 +2176,10 @@ export default function App() {
             setIsPlayingDemo(false);
             setIsPlayAlong(false);
             isPlayAlongRef.current = false;
+            if (withDetection) {
+              setFeedback({ kind: 'complete' });
+            }
+            setCompletedMode(withDetection ? 'practice' : 'listen');
             setShowFireworks(true);
           }, durMs);
         }
@@ -3958,7 +3970,7 @@ export default function App() {
                   ) : (
                     <>
                       <Radio className="w-3.5 h-3.5" />
-                      Start Practice
+                      {feedback.kind === 'complete' ? 'Practice again' : 'Start Practice'}
                     </>
                   )}
                 </button>
@@ -4408,6 +4420,11 @@ export default function App() {
                 noteStatuses={noteStatuses}
                 feedback={feedback}
                 settings={settings}
+                detectedMidi={
+                  feedback.kind === 'wrong-note'
+                    ? feedback.detectedMidi
+                    : (latestPitch?.midi ?? null)
+                }
                 onSelectNote={handleSelectNote}
                 loopRange={loop}
                 loopSelectionPendingStart={pendingLoopStart}
@@ -4430,7 +4447,11 @@ export default function App() {
                 noteStatuses={noteStatuses}
                 feedback={feedback}
                 settings={settings}
-                detectedMidi={latestPitch?.midi ?? null}
+                detectedMidi={
+                  feedback.kind === 'wrong-note'
+                    ? feedback.detectedMidi
+                    : (latestPitch?.midi ?? null)
+                }
                 onSelectNote={handleSelectNote}
                 loopRange={loop}
                 loopSelectionPendingStart={pendingLoopStart}
@@ -4445,7 +4466,11 @@ export default function App() {
                 noteStatuses={noteStatuses}
                 feedback={feedback}
                 settings={settings}
-                detectedMidi={latestPitch?.midi ?? null}
+                detectedMidi={
+                  feedback.kind === 'wrong-note'
+                    ? feedback.detectedMidi
+                    : (latestPitch?.midi ?? null)
+                }
                 onSelectNote={handleSelectNote}
                 showStackedTabs={
                   settings.instrument === 'guitar' && settings.notationView === 'both'
@@ -5630,6 +5655,7 @@ export default function App() {
       <FireworksOverlay
         visible={showFireworks && appMode === 'practice'}
         songTitle={song.title}
+        completedMode={completedMode}
         onDismiss={() => setShowFireworks(false)}
         onPractice={() => {
           void startPracticeSession(true);
