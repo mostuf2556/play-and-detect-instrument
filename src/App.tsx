@@ -612,6 +612,7 @@ export default function App() {
   );
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
   const popupResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const isSongCompletedRef = useRef(false);
   // Direct bar-selection state for looping from bar X to bar Y
   const [pendingLoopStart, setPendingLoopStart] = useState<number | null>(null);
   const [isBarSelectMode, setIsBarSelectMode] = useState(false);
@@ -1028,6 +1029,7 @@ export default function App() {
   }, []);
 
   const advanceCursor = useCallback((markCurrentAs: NoteStatus) => {
+    if (isSongCompletedRef.current) return;
     const activeSong = songRef.current;
     const idx = currentIndexRef.current;
     const currentEv = activeSong.events[idx];
@@ -1071,6 +1073,11 @@ export default function App() {
     }
 
     if (nextIdx === -1) {
+      isSongCompletedRef.current = true;
+      if (demoTimerRef.current !== null) {
+        window.clearTimeout(demoTimerRef.current);
+        demoTimerRef.current = null;
+      }
       setIsPlayAlong(false);
       isPlayAlongRef.current = false;
       setFeedback({ kind: 'complete' });
@@ -1157,6 +1164,7 @@ export default function App() {
 
   const evaluatePianoChordSpectrum = useCallback(
     (frame: SpectrumFrame) => {
+      if (isSongCompletedRef.current) return;
       const now = frame.timestamp;
       if (now < cooldownUntilRef.current) return;
 
@@ -1221,6 +1229,7 @@ export default function App() {
 
   const evaluatePitchAgainstTarget = useCallback(
     (reading: PitchReading, isInstantPluck = false) => {
+      if (isSongCompletedRef.current) return;
       const now = performance.now();
       if (!isInstantPluck && now < cooldownUntilRef.current) return;
 
@@ -1599,7 +1608,8 @@ export default function App() {
       !micActive ||
       isPlayAlong ||
       isPlayingDemo ||
-      feedback.kind === 'complete'
+      feedback.kind === 'complete' ||
+      isSongCompletedRef.current
     ) {
       return;
     }
@@ -1849,12 +1859,14 @@ export default function App() {
     setLatestPitch(null);
     setFeedback(micActive ? { kind: 'listening' } : { kind: 'idle' });
     setShowFireworks(false);
+    isSongCompletedRef.current = false;
   }, [song, micActive, stopDemoPlayback]);
 
   const handleSongChange = (newSongId: string, autoPlay = false) => {
     stopDemoPlayback();
     progressHighWaterRef.current = 0;
     setShowFireworks(false);
+    isSongCompletedRef.current = false;
     const existing = songs.find((s) => s.id === newSongId);
     if (!existing) return;
 
@@ -2229,6 +2241,7 @@ export default function App() {
       }
 
       setShowFireworks(false);
+      isSongCompletedRef.current = false;
 
       if (withDetection) {
         playAlongMatchedIdsRef.current = new Set();
@@ -2251,6 +2264,11 @@ export default function App() {
         const activeSettings = settingsRef.current;
         const ev = activeSong.events[idx];
         if (!ev) {
+          isSongCompletedRef.current = true;
+          if (demoTimerRef.current !== null) {
+            window.clearTimeout(demoTimerRef.current);
+            demoTimerRef.current = null;
+          }
           setIsPlayingDemo(false);
           setIsPlayAlong(false);
           isPlayAlongRef.current = false;
@@ -2348,6 +2366,8 @@ export default function App() {
           demoTimerRef.current = window.setTimeout(() => stepEvent(nextIdx), durMs);
         } else {
           demoTimerRef.current = window.setTimeout(() => {
+            isSongCompletedRef.current = true;
+            demoTimerRef.current = null;
             playbackEventTimingRef.current = null;
             setIsPlayingDemo(false);
             setIsPlayAlong(false);
@@ -2550,6 +2570,7 @@ export default function App() {
     async (forceRestart = false) => {
       stopDemoPlayback();
       setShowFireworks(false);
+      isSongCompletedRef.current = false;
       playAlongMatchedIdsRef.current = new Set();
       setPlayAlongStats({ matched: 0, attempted: 0 });
       setIsPlayAlong(true);
@@ -2670,6 +2691,8 @@ export default function App() {
 
   const handleSelectNote = (index: number) => {
     stopDemoPlayback();
+    setShowFireworks(false);
+    isSongCompletedRef.current = false;
     const ev = song.events[index];
     if (!ev || ev.isRest) return;
     if (index < currentIndex) {
@@ -3202,6 +3225,8 @@ export default function App() {
 
   const handlePrev = useCallback(() => {
     stopDemoPlayback();
+    setShowFireworks(false);
+    isSongCompletedRef.current = false;
     const prevIdx = getPrevPlayableIndex(song, currentIndex);
     if (prevIdx !== -1) {
       progressHighWaterRef.current = 0;
@@ -3221,6 +3246,20 @@ export default function App() {
       prev.kind === 'complete' ? prev : micActive ? { kind: 'listening' } : { kind: 'idle' }
     );
   }, [advanceCursor, micActive, stopDemoPlayback]);
+
+  const handleDismissFireworks = useCallback(() => {
+    setShowFireworks(false);
+    if (demoTimerRef.current !== null) {
+      window.clearTimeout(demoTimerRef.current);
+      demoTimerRef.current = null;
+    }
+    pianoSynth.stopScheduled();
+    playbackEventTimingRef.current = null;
+    setIsPlayingDemo(false);
+    setIsPlayAlong(false);
+    isPlayAlongRef.current = false;
+    isSongCompletedRef.current = true;
+  }, []);
 
   // Keyboard shortcuts for hands-free desk practice (+ live piano keys in Piano mode)
   useEffect(() => {
@@ -3268,6 +3307,30 @@ export default function App() {
       } else if (e.key === 'r' || e.key === 'R') {
         handleReset();
       } else if (e.key === 'Escape') {
+        if (showFireworks) {
+          handleDismissFireworks();
+          return;
+        }
+        if (isFretboardPopup) {
+          setIsFretboardPopup(false);
+          return;
+        }
+        if (isReplaceModalOpen) {
+          setIsReplaceModalOpen(false);
+          return;
+        }
+        if (isImportExportOpen) {
+          setIsImportExportOpen(false);
+          return;
+        }
+        if (isLogModalOpen) {
+          setIsLogModalOpen(false);
+          return;
+        }
+        if (showHeaderColorsMenu) {
+          setShowHeaderColorsMenu(false);
+          return;
+        }
         setPendingLoopStart(null);
         setIsBarSelectMode(false);
       } else if (settingsRef.current.instrument === 'piano' && !e.repeat) {
@@ -3280,15 +3343,32 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleHearTarget, handleSkip, handlePrev, handleReset, handlePressPianoKey]);
+  }, [
+    handleHearTarget,
+    handleSkip,
+    handlePrev,
+    handleReset,
+    handlePressPianoKey,
+    showFireworks,
+    handleDismissFireworks,
+    isFretboardPopup,
+    isReplaceModalOpen,
+    isImportExportOpen,
+    isLogModalOpen,
+    showHeaderColorsMenu,
+  ]);
 
   const toggleSetting = (key: keyof PracticeSettings) => {
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const handlePopupPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button, input')) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if ((e.target as Element).closest?.('button, input, [role="button"]')) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
     dragOffsetRef.current = {
       dx: e.clientX - popupPos.x,
       dy: e.clientY - popupPos.y,
@@ -6305,7 +6385,11 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsFretboardPopup(false)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsFretboardPopup(false);
+                  }}
                   aria-label="Close instrument popup"
                   className="p-1 rounded-md text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                 >
@@ -6464,19 +6548,20 @@ export default function App() {
         visible={showFireworks && appMode === 'practice'}
         songTitle={song.title}
         completedMode={completedMode}
-        onDismiss={() => setShowFireworks(false)}
+        onDismiss={handleDismissFireworks}
         onPractice={() => {
+          handleDismissFireworks();
           void startPracticeSession(true);
         }}
         onReplay={() => {
-          setShowFireworks(false);
+          handleDismissFireworks();
           progressHighWaterRef.current = 0;
           runPlaybackSequence(false, {
             startIndexOverride: Math.max(0, getFirstPlayableIndex(song)),
           });
         }}
         onBrowseSongs={() => {
-          setShowFireworks(false);
+          handleDismissFireworks();
           handleSwitchMode('songs');
         }}
       />

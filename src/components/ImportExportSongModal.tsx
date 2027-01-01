@@ -103,6 +103,18 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
     }
   }, [stagedSongs.length]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const existingTitleKeys = useMemo(() => {
     const set = new Set<string>();
     for (const s of existingSongs) {
@@ -305,7 +317,11 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
             aria-label="Close import and export modal"
             className="p-1.5 rounded-lg text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] hover:text-[var(--cn-ink)] transition-colors cursor-pointer"
           >

@@ -50,17 +50,22 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
   onBrowseSongs,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   useEffect(() => {
     if (!visible) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onDismissRef.current();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
 
     const autoHideTimer = window.setTimeout(() => {
-      onDismiss();
+      onDismissRef.current();
     }, 6200);
 
     const prefersReduced =
@@ -84,12 +89,17 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
     }
 
     let rafId = 0;
-    let width = (canvas.width = window.innerWidth);
-    let height = (canvas.height = window.innerHeight);
-
-    const handleResize = () => {
+    const updateSize = () => {
+      if (!canvas) return;
       width = canvas.width = window.innerWidth;
       height = canvas.height = window.innerHeight;
+    };
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+    updateSize();
+
+    const handleResize = () => {
+      updateSize();
     };
     window.addEventListener('resize', handleResize);
 
@@ -97,19 +107,19 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
     const rockets: Rocket[] = [];
 
     const spawnBurst = (cx: number, cy: number, baseColor: string) => {
-      const count = 42 + Math.floor(Math.random() * 24);
+      const count = 48 + Math.floor(Math.random() * 24);
       const secondaryColor = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
-        const speed = 1.8 + Math.random() * 4.4;
+        const speed = 2.0 + Math.random() * 5.0;
         particles.push({
           x: cx,
           y: cy,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           alpha: 1,
-          decay: 0.012 + Math.random() * 0.012,
-          size: 2 + Math.random() * 2.4,
+          decay: 0.01 + Math.random() * 0.01,
+          size: 2.2 + Math.random() * 2.8,
           color: i % 3 === 0 ? secondaryColor : baseColor,
         });
       }
@@ -118,26 +128,30 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
     const launchRocket = (xFrac?: number) => {
       const color = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
       rockets.push({
-        x: width * (xFrac ?? 0.14 + Math.random() * 0.72),
-        y: height + 10,
-        vy: -(8.5 + Math.random() * 3.5),
-        targetY: height * (0.16 + Math.random() * 0.34),
+        x: (width || window.innerWidth) * (xFrac ?? 0.14 + Math.random() * 0.72),
+        y: (height || window.innerHeight) + 10,
+        vy: -(9.0 + Math.random() * 4.0),
+        targetY: (height || window.innerHeight) * (0.15 + Math.random() * 0.35),
         color,
       });
     };
 
-    // Immediate opening salvo so fireworks pop right away
-    spawnBurst(width * 0.28, height * 0.28, '#10B981');
-    spawnBurst(width * 0.72, height * 0.25, '#F59E0B');
-    launchRocket(0.5);
+    // Immediate opening salvo across multiple screen positions
+    const w = width || window.innerWidth;
+    const h = height || window.innerHeight;
+    spawnBurst(w * 0.25, h * 0.3, '#10B981');
+    spawnBurst(w * 0.75, h * 0.28, '#F59E0B');
+    spawnBurst(w * 0.5, h * 0.22, '#3B82F6');
+    launchRocket(0.35);
+    launchRocket(0.65);
 
-    const launchTimer1 = window.setTimeout(() => launchRocket(0.22), 380);
-    const launchTimer2 = window.setTimeout(() => launchRocket(0.78), 640);
+    const launchTimer1 = window.setTimeout(() => launchRocket(0.2), 320);
+    const launchTimer2 = window.setTimeout(() => launchRocket(0.8), 580);
     const interval = window.setInterval(() => {
-      if (rockets.length < 3 && particles.length < 380) {
+      if (rockets.length < 4 && particles.length < 450) {
         launchRocket();
       }
-    }, 680);
+    }, 600);
 
     const stopLaunchingTimer = window.setTimeout(() => {
       window.clearInterval(interval);
@@ -207,16 +221,18 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
       window.clearTimeout(stopLaunchingTimer);
       window.clearInterval(interval);
     };
-  }, [visible, onDismiss]);
+  }, [visible]);
 
   if (!visible) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
-      onClick={onDismiss}
-      role="status"
-      aria-live="polite"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onDismiss();
+      }}
+      role="dialog"
+      aria-modal="true"
       aria-label={`Finished ${songTitle}`}
     >
       <canvas
@@ -226,11 +242,16 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
       />
       <div
         onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
         className="relative z-10 w-full max-w-sm bg-[var(--cn-surface)]/95 backdrop-blur-md border border-[var(--cn-border)] rounded-2xl p-6 shadow-2xl text-center space-y-4"
       >
         <button
           type="button"
-          onClick={onDismiss}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss();
+          }}
           aria-label="Close celebration"
           className="absolute top-3 right-3 p-1.5 rounded-lg text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
         >
@@ -255,8 +276,9 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
           {onPractice && (
             <button
               type="button"
-              onClick={() => {
-                onDismiss();
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
                 onPractice();
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
@@ -271,8 +293,9 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
           )}
           <button
             type="button"
-            onClick={() => {
-              onDismiss();
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
               onReplay();
             }}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
@@ -290,8 +313,9 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onDismiss();
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
               onBrowseSongs();
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"

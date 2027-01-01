@@ -186,7 +186,11 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
             {onClose && (
               <button
                 type="button"
-                onClick={onClose}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
                 aria-label="Close diagnostic log"
                 className="p-1.5 rounded-lg text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] hover:text-[var(--cn-ink)] cursor-pointer"
               >
@@ -612,6 +616,18 @@ export const DiagnosticLogModal: React.FC<DiagnosticLogModalProps> = ({
   initialTab = 'all',
   onClose,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
   return (
     <div

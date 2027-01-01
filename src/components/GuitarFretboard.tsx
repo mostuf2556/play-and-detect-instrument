@@ -248,7 +248,11 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
           {onTogglePopup && (
             <button
               type="button"
-              onClick={onTogglePopup}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePopup();
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isPopup ? (

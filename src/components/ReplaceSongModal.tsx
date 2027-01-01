@@ -122,6 +122,19 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
     }
   }, [isOpen, activeSongId, activeProvider.id]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (submitting) handleCancelGeneration();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, submitting, onClose]);
+
   if (!isOpen) return null;
 
   const displayedModels =
@@ -270,7 +283,9 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
             )}
             <button
               type="button"
-              onClick={() => {
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
                 if (submitting) handleCancelGeneration();
                 onClose();
               }}
