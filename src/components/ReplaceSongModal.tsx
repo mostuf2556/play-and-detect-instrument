@@ -239,7 +239,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Replace song using AI provider"
@@ -247,13 +247,13 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white border border-[#E5E2DC] rounded-2xl shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#EFECE6]">
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--cn-border-subtle)]">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)]">
               Replace a song
             </h2>
-            <p className="text-xs text-[#78716C] mt-0.5">
+            <p className="text-xs text-[var(--cn-ink-muted)] mt-0.5">
               Unrestricted client-side search across OpenRouter, Gemini, OpenAI, Claude, DeepSeek, Groq, Mistral, or custom endpoints.
             </p>
           </div>
@@ -262,7 +262,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenFullLogs}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ScrollText className="w-3.5 h-3.5" />
                 Full log
@@ -275,7 +275,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 onClose();
               }}
               aria-label="Close modal"
-              className="p-1.5 rounded-lg text-[#57534E] hover:bg-[#F3F1EC] hover:text-[#1C1917] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] hover:text-[var(--cn-ink)] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -285,7 +285,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 space-y-5">
           {/* Provider selector */}
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-[#1C1917]">AI Provider</span>
+            <span className="text-xs font-semibold text-[var(--cn-ink)]">AI Provider</span>
             <div className="flex flex-wrap gap-1.5">
               {AI_PROVIDERS.map((provider) => {
                 const hasKey = Boolean(prefs.keys[provider.id]?.trim());
@@ -301,8 +301,8 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     disabled={submitting}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       isSelected
-                        ? 'bg-[#1C1917] text-white border-[#1C1917]'
-                        : 'bg-white text-[#44403C] border-[#D6D3CD] hover:bg-[#F3F1EC]'
+                        ? 'bg-[var(--cn-ink)] text-[var(--cn-canvas)] border-[var(--cn-ink)]'
+                        : 'bg-[var(--cn-surface)] text-[var(--cn-ink-2)] border-[var(--cn-border-strong)] hover:bg-[var(--cn-surface-well)]'
                     }`}
                   >
                     {provider.label}
@@ -314,12 +314,12 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
           </div>
 
           {/* Per-provider API key + optional Custom Base URL */}
-          <div className="space-y-3 p-3.5 rounded-xl bg-[#FBFAF7] border border-[#E5E2DC]">
+          <div className="space-y-3 p-3.5 rounded-xl bg-[var(--cn-surface-soft)] border border-[var(--cn-border)]">
             {activeProvider.id === 'custom' && (
               <div className="space-y-1">
                 <label
                   htmlFor="custom-base-url"
-                  className="text-xs font-semibold text-[#1C1917]"
+                  className="text-xs font-semibold text-[var(--cn-ink)]"
                 >
                   OpenAI-Compatible Base URL
                 </label>
@@ -331,7 +331,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     onPrefsChange((prev) => ({ ...prev, customBaseUrl: e.target.value }))
                   }
                   placeholder="https://api.x.ai/v1 or http://localhost:11434/v1"
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
                 />
               </div>
             )}
@@ -340,7 +340,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="provider-api-key"
-                  className="text-xs font-semibold text-[#1C1917]"
+                  className="text-xs font-semibold text-[var(--cn-ink)]"
                 >
                   {activeProvider.label} API key
                 </label>
@@ -353,7 +353,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                         keys: { ...prev.keys, [activeProvider.id]: '' },
                       }))
                     }
-                    className="inline-flex items-center gap-1 text-[11px] text-[#B91C1C] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--cn-danger)] hover:underline cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                     Clear key
@@ -374,18 +374,18 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                   placeholder={activeProvider.keyPlaceholder}
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full pr-10 pl-3 py-2 text-xs font-mono rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                  className="w-full pr-10 pl-3 py-2 text-xs font-mono rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((prev) => !prev)}
                   aria-label={showKey ? 'Hide API key' : 'Show API key'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] cursor-pointer"
                 >
                   {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#78716C]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--cn-ink-muted)]">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -393,7 +393,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     onChange={(e) =>
                       onPrefsChange((prev) => ({ ...prev, rememberKeys: e.target.checked }))
                     }
-                    className="accent-[#0F6B4E] w-3.5 h-3.5 cursor-pointer"
+                    className="accent-[var(--cn-accent)] w-3.5 h-3.5 cursor-pointer"
                   />
                   <span>Remember all provider keys in browser preferences</span>
                 </label>
@@ -402,7 +402,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     href={activeProvider.keyHelpUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#0F6B4E] hover:underline"
+                    className="text-[var(--cn-accent)] hover:underline"
                   >
                     Get API key
                   </a>
@@ -416,7 +416,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
             <div className="sm:col-span-2 space-y-2">
               <label
                 htmlFor="song-prompt-input"
-                className="block text-xs font-medium text-[#57534E]"
+                className="block text-xs font-medium text-[var(--cn-ink-2)]"
               >
                 New song title or melody request
               </label>
@@ -426,13 +426,13 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Any song, composer, scale, or custom melody..."
-                className="w-full px-3.5 py-2 text-sm rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                className="w-full px-3.5 py-2 text-sm rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
               />
             </div>
             <div className="space-y-2">
               <label
                 htmlFor="measures-select"
-                className="block text-xs font-medium text-[#57534E]"
+                className="block text-xs font-medium text-[var(--cn-ink-2)]"
               >
                 Target length
               </label>
@@ -441,7 +441,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 value={measures}
                 onChange={(e) => setMeasures(Number(e.target.value))}
                 disabled={submitting}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)]"
               >
                 <option value={4}>4 bars</option>
                 <option value={8}>8 bars</option>
@@ -457,7 +457,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#78716C] -mt-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--cn-ink-muted)] -mt-2">
             <span>Suggestions:</span>
             {QUICK_SONGS.map((sample, idx) => (
               <React.Fragment key={sample}>
@@ -465,7 +465,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setPrompt(sample)}
-                  className="hover:text-[#0F6B4E] hover:underline transition-colors cursor-pointer"
+                  className="hover:text-[var(--cn-accent)] hover:underline transition-colors cursor-pointer"
                 >
                   {sample.split(' (')[0]}
                 </button>
@@ -475,13 +475,13 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
 
           {/* Save destination (built-in songs are always preserved) */}
           <div className="space-y-1.5">
-            <span className="text-xs font-medium text-[#57534E]">
+            <span className="text-xs font-medium text-[var(--cn-ink-2)]">
               Save destination (built-in songs stay safe)
             </span>
             <select
               value={targetSongId}
               onChange={(e) => setTargetSongId(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917]"
+              className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)]"
             >
               <option value="add-new">Add as new custom song (keep all built-ins)</option>
               {songs
@@ -499,7 +499,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="provider-model-select"
-                className="text-xs font-medium text-[#57534E]"
+                className="text-xs font-medium text-[var(--cn-ink-2)]"
               >
                 Model{' '}
                 {activeProvider.id === 'openrouter'
@@ -516,7 +516,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
               </label>
               {activeProvider.id === 'openrouter' && (
                 <div className="flex items-center gap-3">
-                  <label className="inline-flex items-center gap-1.5 text-[11px] text-[#57534E] cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--cn-ink-2)] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={prefs.freeOnlyOnOpenRouter}
@@ -526,7 +526,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                           freeOnlyOnOpenRouter: e.target.checked,
                         }))
                       }
-                      className="accent-[#0F6B4E] w-3.5 h-3.5 cursor-pointer"
+                      className="accent-[var(--cn-accent)] w-3.5 h-3.5 cursor-pointer"
                     />
                     <span>Filter list to free</span>
                   </label>
@@ -534,7 +534,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     type="button"
                     onClick={() => loadOpenRouterModels(true)}
                     disabled={loadingModels || submitting}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#57534E] hover:text-[#1C1917] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3 h-3 ${loadingModels ? 'animate-spin' : ''}`} />
                     Refresh
@@ -549,7 +549,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                 value={modelSearch}
                 onChange={(e) => setModelSearch(e.target.value)}
                 placeholder="Filter models by name or ID..."
-                className="w-full px-3 py-1.5 text-xs rounded-lg border border-[#E5E2DC] bg-[#FBFAF7] text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                className="w-full px-3 py-1.5 text-xs rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
               />
             )}
 
@@ -566,7 +566,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                   }
                 }}
                 disabled={submitting}
-                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] disabled:opacity-60"
+                className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] disabled:opacity-60"
               >
                 <option value="">— Select preset or type custom ID below —</option>
                 {displayedModels.map((m) => (
@@ -589,23 +589,23 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
               }
               placeholder="Or type any model ID..."
               disabled={submitting}
-              className="w-full px-3 py-1.5 text-xs font-mono rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+              className="w-full px-3 py-1.5 text-xs font-mono rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
             />
 
             {activeProvider.id === 'openrouter' && (
               <div className="space-y-2 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#57534E]">
+                  <span className="text-[11px] font-medium text-[var(--cn-ink-2)]">
                     Search strategy (parallel waves + sequential fallback)
                   </span>
                   {raceMode !== 'single' && (
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[#57534E]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--cn-ink-2)]">
                       <span>Parallel</span>
                       <select
                         value={concurrency}
                         onChange={(e) => setConcurrency(Number(e.target.value))}
                         disabled={submitting}
-                        className="px-1.5 py-0.5 text-xs font-mono rounded border border-[#D6D3CD] bg-white text-[#1C1917]"
+                        className="px-1.5 py-0.5 text-xs font-mono rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)]"
                       >
                         <option value={2}>2</option>
                         <option value={4}>4</option>
@@ -615,7 +615,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     </label>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--cn-surface-muted)] rounded-lg">
                   {(
                     [
                       [
@@ -633,15 +633,15 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                       onClick={() => setRaceMode(mode)}
                       className={`px-2 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                         raceMode === mode
-                          ? 'bg-white text-[#1C1917] shadow-sm'
-                          : 'text-[#57534E] hover:text-[#1C1917]'
+                          ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                          : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                       }`}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] text-[#78716C]">
+                <p className="text-[11px] text-[var(--cn-ink-muted)]">
                   {raceMode === 'all-free'
                     ? 'Tries every live free OpenRouter model (skips 403/429/empty/invalid responses without stopping early).'
                     : raceMode === 'all-models'
@@ -654,14 +654,14 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
 
           {/* Live wave attempt progress */}
           {submitting && attemptList.length > 0 && (
-            <div className="rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] p-3 space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-medium text-[#57534E]">
+            <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-medium text-[var(--cn-ink-2)]">
                 <span>
                   {waveInfo
                     ? `Wave ${waveInfo.wave} of ${waveInfo.totalWaves} · ${attemptList.length}/${waveInfo.totalModels} tried`
                     : 'Model attempts'}
                 </span>
-                <span className="font-mono tabular-nums text-[#0F6B4E]">
+                <span className="font-mono tabular-nums text-[var(--cn-accent)]">
                   {activeProvider.id === 'openrouter' && raceMode !== 'single'
                     ? `Racing ${concurrency} in parallel`
                     : 'Requesting…'}
@@ -673,16 +673,16 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     key={item.model}
                     className="flex items-center justify-between gap-2 text-[11px] font-mono"
                   >
-                    <span className="truncate text-[#1C1917]">{item.model}</span>
+                    <span className="truncate text-[var(--cn-ink)]">{item.model}</span>
                     <span
                       className={`whitespace-nowrap shrink-0 flex items-center gap-1 ${
                         item.status === 'succeeded'
-                          ? 'text-[#0F6B4E] font-semibold'
+                          ? 'text-[var(--cn-accent)] font-semibold'
                           : item.status === 'running'
-                          ? 'text-[#1D4ED8]'
+                          ? 'text-[var(--cn-accent-2)]'
                           : item.status === 'failed'
-                          ? 'text-[#B91C1C]'
-                          : 'text-[#78716C]'
+                          ? 'text-[var(--cn-danger)]'
+                          : 'text-[var(--cn-ink-muted)]'
                       }`}
                     >
                       {item.status === 'running' && <Loader2 className="w-3 h-3 animate-spin" />}
@@ -698,9 +698,9 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
           {/* Full error + stack trace + failure report */}
           {errorDetail && (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-2">
+              <div className="p-3.5 rounded-xl bg-[var(--cn-danger-soft)] border border-[var(--cn-danger)]/35 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="text-xs font-semibold text-[#991B1B] break-words">
+                  <div className="text-xs font-semibold text-[var(--cn-danger)] break-words">
                     {errorDetail.message}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -708,7 +708,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                       <button
                         type="button"
                         onClick={onOpenFullLogs}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <ScrollText className="w-3 h-3" />
                         Full log
@@ -717,7 +717,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyError}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--cn-danger)]/40 bg-[var(--cn-surface)] text-[var(--cn-danger)] hover:bg-[var(--cn-danger-soft)] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {copiedError ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                       {copiedError ? 'Copied report' : 'Copy full error'}
@@ -725,7 +725,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                   </div>
                 </div>
                 {errorDetail.stack && (
-                  <pre className="p-2.5 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
+                  <pre className="p-2.5 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
                     {errorDetail.stack}
                   </pre>
                 )}
@@ -741,7 +741,7 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#EFECE6]">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--cn-border-subtle)]">
             <button
               type="button"
               onClick={() => {
@@ -751,14 +751,14 @@ export const ReplaceSongModal: React.FC<ReplaceSongModalProps> = ({
                   onClose();
                 }
               }}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
             >
               {submitting ? 'Stop trying' : 'Cancel'}
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer disabled:opacity-60"
             >
               {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {submitting ? 'Searching models…' : 'Replace song'}

@@ -29,13 +29,13 @@ import {
 import { estimateBpmFromNotes } from '../services/recordingService';
 import {
   InstrumentMode,
-  NATURAL_NOTE_COLOR_LEGEND,
   NOTE_NAMES,
   PitchReading,
   RecordedNote,
   RecordedTake,
   SongIdentificationResult,
   getNoteColorByMidi,
+  getNoteColorLegend,
   midiToNoteLabel,
 } from '../types/music';
 
@@ -88,6 +88,7 @@ interface RecordingStudioProps {
   onDeleteTake: (takeId: string) => void;
   onIdentify: () => void;
   onOpenLogs: () => void;
+  isDarkTheme?: boolean;
 }
 
 const LETTER_TO_INDEX: Record<string, number> = {
@@ -119,9 +120,9 @@ function formatTimer(ms: number): string {
 }
 
 const CONFIDENCE_STYLES: Record<'High' | 'Medium' | 'Low', string> = {
-  High: 'bg-[#0F6B4E]/12 text-[#0F6B4E]',
-  Medium: 'bg-[#B45309]/12 text-[#92400E]',
-  Low: 'bg-[#57534E]/12 text-[#57534E]',
+  High: 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]',
+  Medium: 'bg-[var(--cn-warn-soft)] text-[var(--cn-warn)]',
+  Low: 'bg-[var(--cn-surface-muted)] text-[var(--cn-ink-2)]',
 };
 
 export const RecordingStudio: React.FC<RecordingStudioProps> = ({
@@ -171,6 +172,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
   onDeleteTake,
   onIdentify,
   onOpenLogs,
+  isDarkTheme = false,
 }) => {
   const openRouterKey = aiPrefs.keys.openrouter ?? '';
   const openRouterModel = aiPrefs.models.openrouter ?? 'openrouter/auto:free';
@@ -394,23 +396,23 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
   };
 
   return (
-    <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-6">
+    <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-6">
       {/* Header + Primary Record / Play / Download MIDI Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#EFECE6]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[var(--cn-border-subtle)]">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] tracking-tight">
+            <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[var(--cn-ink)] tracking-tight">
               Record to MIDI &amp; Identify
             </h2>
             {isRecording && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#B91C1C]/10 text-[#B91C1C] font-mono text-[11px] font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#B91C1C] animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] font-mono text-[11px] font-semibold">
+                <span className="w-2 h-2 rounded-full bg-[var(--cn-danger)] animate-pulse" />
                 REC {formatTimer(elapsedMs)}
               </span>
             )}
           </div>
-          <p className="text-xs text-[#57534E]">
-            Press <strong className="text-[#1C1917]">Record</strong> to auto-start your microphone and generate live MIDI + sheet music locally (no AI). Click any note to edit or remove mistakes.
+          <p className="text-xs text-[var(--cn-ink-2)]">
+            Press <strong className="text-[var(--cn-ink)]">Record</strong> to auto-start your microphone and generate live MIDI + sheet music locally (no AI). Click any note to edit or remove mistakes.
           </p>
         </div>
 
@@ -421,8 +423,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
             disabled={isStartingMic}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-70 ${
               isRecording
-                ? 'bg-[#B91C1C] text-white hover:bg-[#991B1B]'
-                : 'bg-[#1C1917] text-white hover:bg-[#292524]'
+                ? 'bg-[var(--cn-danger)] text-white hover:opacity-90'
+                : 'bg-[var(--cn-ink)] text-[var(--cn-canvas)] hover:opacity-90'
             }`}
           >
             {isStartingMic ? (
@@ -449,8 +451,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
             disabled={recordedNotes.length === 0 || isRecording}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 ${
               isPlayingBack
-                ? 'border-[#1D4ED8] bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4]'
+                ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2)] text-white hover:opacity-90'
+                : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)]'
             }`}
           >
             {isPlayingBack ? (
@@ -470,7 +472,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
             type="button"
             onClick={handleDownloadCurrentMidi}
             disabled={!generatedMidi || isRecording}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#0F6B4E]/30 bg-[#0F6B4E]/8 text-[#0F6B4E] hover:bg-[#0F6B4E]/15 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-accent)]/35 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] hover:opacity-90 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Download .mid
@@ -480,7 +482,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
             type="button"
             onClick={() => onOpenOnStaff()}
             disabled={recordedNotes.length === 0 || isRecording}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" />
             Open on staff
@@ -493,7 +495,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               onClear();
             }}
             disabled={recordedNotes.length === 0 && !isRecording}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#57534E] hover:text-[#1C1917] hover:bg-[#F8F7F4] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Clear
@@ -513,48 +515,48 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
       {/* Live Microphone Status & Signal Level Meter */}
       {(isRecording || micActive) && (
         <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border ${
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-[var(--cn-ink)] ${
             isRecording
-              ? 'bg-[#FEF2F2]/60 border-[#FECACA]/80 text-[#1C1917]'
-              : 'bg-[#F0FDF4]/70 border-[#BBF7D0] text-[#1C1917]'
+              ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]/35'
+              : 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]/35'
           }`}
         >
           <>
               <div className="flex items-center gap-2.5 min-w-0">
                 <Mic
                   className={`w-4 h-4 shrink-0 ${
-                    isRecording ? 'text-[#B91C1C]' : 'text-[#0F6B4E]'
+                    isRecording ? 'text-[var(--cn-danger)]' : 'text-[var(--cn-accent)]'
                   }`}
                 />
-                <div className="w-36 sm:w-44 h-2.5 rounded-full bg-[#E5E2DC] relative overflow-hidden shrink-0">
+                <div className="w-36 sm:w-44 h-2.5 rounded-full bg-[var(--cn-border)] relative overflow-hidden shrink-0">
                   <div
                     className={`h-full transition-[width] duration-75 ${
-                      rmsLevel >= effectiveGate ? 'bg-[#0F6B4E]' : 'bg-[#A8A29E]'
+                      rmsLevel >= effectiveGate ? 'bg-[var(--cn-accent)]' : 'bg-[var(--cn-ink-subtle)]'
                     }`}
                     style={{ width: `${meterPct}%` }}
                   />
                   <div
                     title="Noise gate threshold"
-                    className="absolute top-0 bottom-0 w-0.5 bg-[#1C1917]/60"
+                    className="absolute top-0 bottom-0 w-0.5 bg-[var(--cn-ink)]/60"
                     style={{ left: `${gatePct}%` }}
                   />
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-[#57534E] whitespace-nowrap">
+                <span className="text-[11px] font-mono tabular-nums text-[var(--cn-ink-2)] whitespace-nowrap">
                   {(rmsLevel * 1000).toFixed(0)} mRMS
                 </span>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
                 {latestPitch ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white border border-[#D6D3CD] font-mono font-semibold text-[#0F6B4E]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] font-mono font-semibold text-[var(--cn-accent)]">
                     <span>{latestPitch.label.replace('#', '♯')}</span>
-                    <span className="text-[#78716C] font-normal">MIDI {latestPitch.midi}</span>
-                    <span className="text-[#A8A29E] font-normal">
+                    <span className="text-[var(--cn-ink-muted)] font-normal">MIDI {latestPitch.midi}</span>
+                    <span className="text-[var(--cn-ink-subtle)] font-normal">
                       {latestPitch.frequency.toFixed(0)} Hz
                     </span>
                   </span>
                 ) : (
-                  <span className="text-[#78716C]">
+                  <span className="text-[var(--cn-ink-muted)]">
                     {isRecording
                       ? micActive
                         ? 'Listening for notes… play or hum clearly'
@@ -569,11 +571,11 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
 
       {/* Live Musical Representation: Staff Strip + Pitch Contour Roll */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#78716C]">
-          <span className="font-medium text-[#44403C]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
+          <span className="font-medium text-[var(--cn-ink-2)]">
             Live notation preview ({recordedNotes.length} note{recordedNotes.length === 1 ? '' : 's'})
             {displayOctaveShift === 12 && recordedNotes.length > 0 && (
-              <span className="ml-2 text-[#78716C] font-normal">
+              <span className="ml-2 text-[var(--cn-ink-muted)] font-normal">
                 · Treble <em className="font-serif">8vb</em> (true concert MIDI shown below)
               </span>
             )}
@@ -584,8 +586,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               onClick={onToggleColorNotes}
               className={`px-2.5 py-1 rounded-md border font-sans text-xs font-medium transition-colors cursor-pointer ${
                 colorNotes
-                  ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                  : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                  ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)]'
               }`}
             >
               Colors
@@ -596,8 +598,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               aria-pressed={autoScroll}
               className={`px-2.5 py-1 rounded-md border font-sans text-xs font-medium transition-colors cursor-pointer ${
                 autoScroll
-                  ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                  : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                  ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)]'
               }`}
             >
               Auto-scroll
@@ -614,7 +616,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
         {/* 1) Live Scrolling Treble Staff */}
         <div
           ref={staffScrollRef}
-          className="w-full overflow-x-auto rounded-xl border border-[#EFECE6] bg-[#FBFAF7] p-2"
+          className="w-full overflow-x-auto rounded-xl border border-[var(--cn-border-subtle)] bg-[var(--cn-staff-paper)] p-2"
         >
           <svg
             viewBox={`0 0 ${staffWidth} 142`}
@@ -630,7 +632,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 y1={trebleTopY + line * lineGap}
                 x2={staffWidth - 16}
                 y2={trebleTopY + line * lineGap}
-                stroke="#292524"
+                stroke="var(--cn-staff-line)"
                 strokeWidth={1.05}
               />
             ))}
@@ -638,7 +640,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               x={22}
               y={trebleTopY + 38}
               fontSize="58"
-              fill="#1C1917"
+              fill="var(--cn-note-ink)"
               fontFamily="Times New Roman, Georgia, serif"
             >
               𝄞
@@ -650,7 +652,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 fontSize="12"
                 fontStyle="italic"
                 fontWeight="700"
-                fill="#57534E"
+                fill="var(--cn-ink-2)"
                 fontFamily="Times New Roman, Georgia, serif"
               >
                 8
@@ -662,7 +664,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 x={92}
                 y={trebleTopY + staffHeight / 2 + 4}
                 fontSize="12"
-                fill="#78716C"
+                fill="var(--cn-ink-muted)"
                 fontFamily="Plus Jakarta Sans, sans-serif"
               >
                 {isRecording
@@ -679,12 +681,12 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               const y = trebleTopY + (38 - clampedIdx) * step;
               const isPlaying = n.id === activePlaybackNoteId;
               const isSelected = n.id === selectedNoteId;
-              const pitchColor = colorNotes ? getNoteColorByMidi(n.midi) : null;
+              const pitchColor = colorNotes ? getNoteColorByMidi(n.midi, isDarkTheme) : null;
               const color = isPlaying
-                ? '#1D4ED8'
+                ? 'var(--cn-accent-2)'
                 : isSelected
-                ? '#B91C1C'
-                : pitchColor ?? '#0F6B4E';
+                ? 'var(--cn-danger)'
+                : pitchColor ?? 'var(--cn-accent)';
 
               const ledgers: number[] = [];
               for (let idx = 28; idx >= clampedIdx; idx -= 2) {
@@ -707,8 +709,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       width={32}
                       height={124}
                       rx={6}
-                      fill={isPlaying ? 'rgba(29, 78, 216, 0.1)' : 'rgba(185, 28, 28, 0.08)'}
-                      stroke={isSelected && !isPlaying ? 'rgba(185, 28, 28, 0.4)' : 'none'}
+                      fill={isPlaying ? 'rgba(59, 130, 246, 0.14)' : 'rgba(239, 68, 68, 0.12)'}
+                      stroke={isSelected && !isPlaying ? 'rgba(239, 68, 68, 0.45)' : 'none'}
                       strokeWidth={1}
                     />
                   )}
@@ -757,7 +759,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     fontSize="10"
                     fontWeight={isPlaying || isSelected ? '700' : '600'}
                     fontFamily="IBM Plex Mono, monospace"
-                    fill={isPlaying ? '#1D4ED8' : isSelected ? '#B91C1C' : '#1C1917'}
+                    fill={isPlaying ? 'var(--cn-accent-2)' : isSelected ? 'var(--cn-danger)' : 'var(--cn-note-ink)'}
                   >
                     {n.label}
                   </text>
@@ -767,7 +769,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     textAnchor="middle"
                     fontSize="8.5"
                     fontFamily="IBM Plex Mono, monospace"
-                    fill={isPlaying ? '#1D4ED8' : isSelected ? '#B91C1C' : '#78716C'}
+                    fill={isPlaying ? 'var(--cn-accent-2)' : isSelected ? 'var(--cn-danger)' : 'var(--cn-ink-muted)'}
                   >
                     m{n.midi}
                   </text>
@@ -781,7 +783,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
         {recordedNotes.length > 0 && (
           <div
             ref={rollScrollRef}
-            className="w-full overflow-x-auto rounded-xl border border-[#EFECE6] bg-white p-2"
+            className="w-full overflow-x-auto rounded-xl border border-[var(--cn-border-subtle)] bg-[var(--cn-surface)] p-2"
           >
             <svg
               viewBox={`0 0 ${rollWidth} 96`}
@@ -797,7 +799,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                   y1={f * 84 + 6}
                   x2={rollWidth}
                   y2={f * 84 + 6}
-                  stroke="#EFECE6"
+                  stroke="var(--cn-border-subtle)"
                   strokeWidth={1}
                 />
               ))}
@@ -806,13 +808,13 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 const x = ((sec * 1000) / totalDurationMs) * (rollWidth - 20) + 10;
                 return (
                   <g key={sec}>
-                    <line x1={x} y1={0} x2={x} y2={82} stroke="#F5F3EE" strokeWidth={1} />
+                    <line x1={x} y1={0} x2={x} y2={82} stroke="var(--cn-border-subtle)" strokeWidth={1} />
                     <text
                       x={x + 2}
                       y={92}
                       fontSize="8.5"
                       fontFamily="IBM Plex Mono, monospace"
-                      fill="#A8A29E"
+                      fill="var(--cn-ink-subtle)"
                     >
                       {sec}s
                     </text>
@@ -842,12 +844,12 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       rx={4}
                       fill={
                         isPlaying
-                          ? '#1D4ED8'
+                          ? 'var(--cn-accent-2)'
                           : isSelected
-                          ? '#B91C1C'
+                          ? 'var(--cn-danger)'
                           : colorNotes
-                          ? getNoteColorByMidi(n.midi)
-                          : '#0F6B4E'
+                          ? getNoteColorByMidi(n.midi, isDarkTheme)
+                          : 'var(--cn-accent)'
                       }
                       opacity={isPlaying || isSelected ? 1 : 0.88}
                     />
@@ -881,7 +883,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     10
                   }
                   y2={84}
-                  stroke={isRecording ? '#B91C1C' : '#1D4ED8'}
+                  stroke={isRecording ? 'var(--cn-danger)' : 'var(--cn-accent-2)'}
                   strokeWidth={2}
                 />
               )}
@@ -891,14 +893,14 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
 
         {/* 3) Auto-Generated MIDI Editor & Export Panel (Deterministic, Zero AI) */}
         {generatedMidi && (
-          <div className="rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] p-3.5 space-y-3">
+          <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Music className="w-4 h-4 text-[#0F6B4E] shrink-0" />
-                <span className="font-semibold text-[#1C1917]">
+                <Music className="w-4 h-4 text-[var(--cn-accent)] shrink-0" />
+                <span className="font-semibold text-[var(--cn-ink)]">
                   Auto-generated MIDI editor
                 </span>
-                <span className="font-mono text-[11px] text-[#57534E]">
+                <span className="font-mono text-[11px] text-[var(--cn-ink-2)]">
                   Key: {generatedMidi.detectedKey} · ~{generatedMidi.bpm} BPM ·{' '}
                   {generatedMidi.events.length} events · {generatedMidi.byteLength} bytes
                 </span>
@@ -909,7 +911,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                   type="button"
                   onClick={onUndoEdit}
                   disabled={!canUndoEdit || isRecording}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] disabled:opacity-40 cursor-pointer"
                   title="Undo last MIDI edit (Ctrl+Z)"
                 >
                   <Undo2 className="w-3 h-3" />
@@ -920,7 +922,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     type="button"
                     onClick={onTrimShortNotes}
                     disabled={isRecording}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] hover:opacity-90 disabled:opacity-40 cursor-pointer"
                     title="Remove accidental notes shorter than 150ms"
                   >
                     <Scissors className="w-3 h-3" />
@@ -931,7 +933,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                   type="button"
                   onClick={onCompactGaps}
                   disabled={recordedNotes.length < 2 || isRecording}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] disabled:opacity-40 cursor-pointer"
                   title="Tighten empty silence gaps left after removing notes"
                 >
                   Close gaps
@@ -939,11 +941,11 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyMidi}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                 >
                   {copiedMidi ? (
                     <>
-                      <Check className="w-3 h-3 text-[#0F6B4E]" />
+                      <Check className="w-3 h-3 text-[var(--cn-accent)]" />
                       Copied
                     </>
                   ) : (
@@ -956,7 +958,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadCurrentMidi}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] cursor-pointer"
                 >
                   <Download className="w-3 h-3" />
                   Export .mid
@@ -971,14 +973,14 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 if (!orig) return null;
                 const isPlaying = orig.id === activePlaybackNoteId;
                 const isSelected = orig.id === selectedNoteId;
-                const chipColor = colorNotes ? getNoteColorByMidi(ev.midi) : null;
+                const chipColor = colorNotes ? getNoteColorByMidi(ev.midi, isDarkTheme) : null;
                 return (
                   <div
                     key={orig.id}
                     style={
                       !isPlaying && !isSelected && chipColor
                         ? {
-                            backgroundColor: `${chipColor}14`,
+                            backgroundColor: `${chipColor}18`,
                             borderColor: `${chipColor}66`,
                             color: chipColor,
                           }
@@ -986,12 +988,12 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     }
                     className={`inline-flex items-center rounded border font-mono text-[11px] transition-colors ${
                       isPlaying
-                        ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white font-semibold'
+                        ? 'bg-[var(--cn-accent-2)] border-[var(--cn-accent-2)] text-white font-semibold'
                         : isSelected
-                        ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#991B1B] font-semibold'
+                        ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)] text-[var(--cn-danger)] font-semibold'
                         : chipColor
                         ? 'font-semibold'
-                        : 'bg-white border-[#E5E2DC] text-[#1C1917] hover:border-[#0F6B4E]'
+                        : 'bg-[var(--cn-surface)] border-[var(--cn-border)] text-[var(--cn-ink)] hover:border-[var(--cn-accent)]'
                     }`}
                   >
                     <button
@@ -1006,8 +1008,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                           isPlaying
                             ? 'text-white/80'
                             : isSelected
-                            ? 'text-[#B91C1C]/75'
-                            : 'text-[#78716C]'
+                            ? 'text-[var(--cn-danger)]/80'
+                            : 'text-[var(--cn-ink-muted)]'
                         }
                       >
                         ({ev.midi})
@@ -1023,8 +1025,8 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                           isPlaying
                             ? 'text-white/80 hover:text-white'
                             : isSelected
-                            ? 'text-[#B91C1C] hover:text-[#7F1D1D]'
-                            : 'text-[#A8A29E] hover:text-[#B91C1C]'
+                            ? 'text-[var(--cn-danger)] hover:opacity-80'
+                            : 'text-[var(--cn-ink-subtle)] hover:text-[var(--cn-danger)]'
                         }`}
                       >
                         <X className="w-3 h-3" />
@@ -1037,12 +1039,12 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
 
             {/* Selected Note Inline Inspector Bar */}
             {selectedNote && !isRecording ? (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[#E5E2DC] text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-[var(--cn-border)] text-xs">
                 <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
-                  <span className="px-2 py-0.5 rounded bg-[#B91C1C]/10 text-[#B91C1C] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] font-bold">
                     #{selectedNoteIndex + 1} {selectedNote.label}
                   </span>
-                  <span className="text-[#57534E]">
+                  <span className="text-[var(--cn-ink-2)]">
                     MIDI {selectedNote.midi} · {(selectedNote.startMs / 1000).toFixed(2)}s ·{' '}
                     {selectedNote.durationMs}ms
                   </span>
@@ -1052,20 +1054,20 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => onAuditionNote(selectedNote.midi)}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     Hear
                   </button>
-                  <div className="inline-flex items-center rounded border border-[#D6D3CD] bg-white overflow-hidden">
-                    <span className="px-1.5 text-[10px] text-[#78716C] border-r border-[#EFECE6]">
+                  <div className="inline-flex items-center rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] overflow-hidden">
+                    <span className="px-1.5 text-[10px] text-[var(--cn-ink-muted)] border-r border-[var(--cn-border-subtle)]">
                       Pitch
                     </span>
                     <button
                       type="button"
                       onClick={() => onNudgeNotePitch(selectedNote.id, -12)}
                       title="Down one octave"
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] cursor-pointer"
                     >
                       -Oct
                     </button>
@@ -1073,7 +1075,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       type="button"
                       onClick={() => onNudgeNotePitch(selectedNote.id, -1)}
                       title="Down one semitone (ArrowDown)"
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] border-l border-[#EFECE6] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] border-l border-[var(--cn-border-subtle)] cursor-pointer"
                     >
                       -1
                     </button>
@@ -1081,7 +1083,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       type="button"
                       onClick={() => onNudgeNotePitch(selectedNote.id, 1)}
                       title="Up one semitone (ArrowUp)"
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] border-l border-[#EFECE6] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] border-l border-[var(--cn-border-subtle)] cursor-pointer"
                     >
                       +1
                     </button>
@@ -1089,26 +1091,26 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       type="button"
                       onClick={() => onNudgeNotePitch(selectedNote.id, 12)}
                       title="Up one octave"
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] border-l border-[#EFECE6] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] border-l border-[var(--cn-border-subtle)] cursor-pointer"
                     >
                       +Oct
                     </button>
                   </div>
-                  <div className="inline-flex items-center rounded border border-[#D6D3CD] bg-white overflow-hidden">
-                    <span className="px-1.5 text-[10px] text-[#78716C] border-r border-[#EFECE6]">
+                  <div className="inline-flex items-center rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] overflow-hidden">
+                    <span className="px-1.5 text-[10px] text-[var(--cn-ink-muted)] border-r border-[var(--cn-border-subtle)]">
                       Len
                     </span>
                     <button
                       type="button"
                       onClick={() => onNudgeNoteDuration(selectedNote.id, -100)}
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] cursor-pointer"
                     >
                       -100ms
                     </button>
                     <button
                       type="button"
                       onClick={() => onNudgeNoteDuration(selectedNote.id, 100)}
-                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[#F3F1EC] border-l border-[#EFECE6] cursor-pointer"
+                      className="px-1.5 py-1 text-[11px] font-mono hover:bg-[var(--cn-surface-well)] border-l border-[var(--cn-border-subtle)] cursor-pointer"
                     >
                       +100ms
                     </button>
@@ -1116,7 +1118,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteWithAdvance(selectedNote.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[#B91C1C] text-white hover:bg-[#991B1B] cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded bg-[var(--cn-danger)] text-white hover:opacity-90 cursor-pointer"
                     title="Delete selected note (Delete / Backspace)"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -1126,22 +1128,22 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               </div>
             ) : (
               !isRecording && (
-                <p className="text-[11px] text-[#78716C]">
-                  Click any note on the staff, timeline, or chip list to edit pitch/length, or press <strong className="text-[#44403C]">×</strong> to remove accidental notes. Keyboard: <span className="font-mono">←/→</span> select · <span className="font-mono">↑/↓</span> pitch · <span className="font-mono">Del</span> remove · <span className="font-mono">Ctrl+Z</span> undo.
+                <p className="text-[11px] text-[var(--cn-ink-muted)]">
+                  Click any note on the staff, timeline, or chip list to edit pitch/length, or press <strong className="text-[var(--cn-ink-2)]">×</strong> to remove accidental notes. Keyboard: <span className="font-mono">←/→</span> select · <span className="font-mono">↑/↓</span> pitch · <span className="font-mono">Del</span> remove · <span className="font-mono">Ctrl+Z</span> undo.
                 </p>
               )
             )}
             {colorNotes && (
-              <div className="pt-2 border-t border-[#EFECE6] flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
-                <span className="font-semibold text-[#57534E]">Note colors:</span>
-                {NATURAL_NOTE_COLOR_LEGEND.map((item) => (
-                  <span key={item.note} className="inline-flex items-center gap-1 font-mono font-semibold text-[#1C1917]">
+              <div className="pt-2 border-t border-[var(--cn-border-subtle)] flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+                <span className="font-semibold text-[var(--cn-ink-2)]">Note colors:</span>
+                {getNoteColorLegend(isDarkTheme).map((item) => (
+                  <span key={item.note} className="inline-flex items-center gap-1 font-mono font-semibold text-[var(--cn-ink)]">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: item.color }}
                     />
                     {item.note}
-                    <span className="font-sans font-normal text-[#78716C]">{item.solfege}</span>
+                    <span className="font-sans font-normal text-[var(--cn-ink-muted)]">{item.solfege}</span>
                   </span>
                 ))}
               </div>
@@ -1151,10 +1153,10 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
       </div>
 
       {/* Save Take + Identify Song Name from MIDI with OpenRouter */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-4 border-t border-[#EFECE6]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 pt-4 border-t border-[var(--cn-border-subtle)]">
         {/* Save / Store Recording */}
         <div className="lg:col-span-5 space-y-2.5">
-          <label htmlFor="take-name-input" className="text-xs font-semibold text-[#1C1917] block">
+          <label htmlFor="take-name-input" className="text-xs font-semibold text-[var(--cn-ink)] block">
             Store recording locally
           </label>
           <div className="flex flex-wrap items-center gap-2">
@@ -1174,14 +1176,14 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                         : 'Melody sketch'
                     }`
               }
-              className="flex-1 min-w-[160px] px-3 py-2 text-xs rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/25 focus:border-[#0F6B4E]"
+              className="flex-1 min-w-[160px] px-3 py-2 text-xs rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/25 focus:border-[var(--cn-accent)]"
             />
             {loadedTake && (
               <button
                 type="button"
                 onClick={handleUpdateSaved}
                 disabled={recordedNotes.length === 0 || isRecording}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold rounded-lg border border-[#0F6B4E] text-[#0F6B4E] bg-white hover:bg-[#ECFDF5] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-accent)] text-[var(--cn-accent)] bg-[var(--cn-surface)] hover:bg-[var(--cn-accent-soft)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {updatedSavedNotice ? (
                   <>
@@ -1197,25 +1199,25 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               type="button"
               onClick={handleSave}
               disabled={recordedNotes.length === 0 || isRecording}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               {loadedTake ? 'Save copy' : 'Save take'}
             </button>
           </div>
-          <p className="text-[11px] text-[#78716C]">
+          <p className="text-[11px] text-[var(--cn-ink-muted)]">
             Saves directly in your browser so you can replay, edit, export .mid, or open it on the main staff anytime.
           </p>
         </div>
 
         {/* Identify Song Name from MIDI with OpenRouter AI */}
-        <div className="lg:col-span-7 lg:border-l lg:border-[#EFECE6] lg:pl-5 space-y-3">
+        <div className="lg:col-span-7 lg:border-l lg:border-[var(--cn-border-subtle)] lg:pl-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="text-xs font-semibold text-[#1C1917] block">
+              <span className="text-xs font-semibold text-[var(--cn-ink)] block">
                 Identify song name from MIDI (OpenRouter)
               </span>
-              <span className="text-[11px] text-[#78716C]">
+              <span className="text-[11px] text-[var(--cn-ink-muted)]">
                 Sends your edited MIDI only to match a familiar song name &amp; artist.
               </span>
             </div>
@@ -1223,7 +1225,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setShowKeyConfig((v) => !v)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer"
               >
                 <Settings2 className="w-3.5 h-3.5" />
                 {showKeyConfig ? 'Hide key' : 'Key & model'}
@@ -1232,7 +1234,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 type="button"
                 onClick={onIdentify}
                 disabled={recordedNotes.length < 3 || isRecording || isIdentifying}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#1D4ED8] text-white hover:bg-[#1E40AF] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-accent-2)] text-white hover:opacity-90 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isIdentifying ? (
                   <>
@@ -1250,9 +1252,9 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
           </div>
 
           {showKeyConfig && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[#FBFAF7] border border-[#EFECE6]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--cn-surface-soft)] border border-[var(--cn-border-subtle)]">
               <div className="space-y-1">
-                <label htmlFor="rec-or-key" className="text-[11px] font-medium text-[#57534E] block">
+                <label htmlFor="rec-or-key" className="text-[11px] font-medium text-[var(--cn-ink-2)] block">
                   OpenRouter API key
                 </label>
                 <input
@@ -1266,11 +1268,11 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     })
                   }
                   placeholder="sk-or-v1-..."
-                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8]"
+                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent-2)]/25 focus:border-[var(--cn-accent-2)]"
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor="rec-or-model" className="text-[11px] font-medium text-[#57534E] block">
+                <label htmlFor="rec-or-model" className="text-[11px] font-medium text-[var(--cn-ink-2)] block">
                   OpenRouter model
                 </label>
                 <select
@@ -1282,7 +1284,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       models: { ...aiPrefs.models, openrouter: e.target.value },
                     })
                   }
-                  className="w-full px-2.5 py-1.5 text-xs rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/25 focus:border-[#1D4ED8] cursor-pointer"
+                  className="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent-2)]/25 focus:border-[var(--cn-accent-2)] cursor-pointer"
                 >
                   {openRouterPresets.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1298,11 +1300,11 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
           )}
 
           {identifyStatus && isIdentifying && (
-            <p className="text-xs text-[#1D4ED8] font-medium">{identifyStatus}</p>
+            <p className="text-xs text-[var(--cn-accent-2)] font-medium">{identifyStatus}</p>
           )}
 
           {identifyError && (
-            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[var(--cn-danger-soft)] border border-[var(--cn-danger)]/35 text-xs text-[var(--cn-danger)]">
               <span className="break-words min-w-0 flex-1">{identifyError}</span>
               <button
                 type="button"
@@ -1316,36 +1318,36 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
           )}
 
           {currentIdentification && !isIdentifying && (
-            <div className="rounded-xl border border-[#DBEAFE] bg-[#EFF6FF]/70 p-3.5 space-y-2.5">
+            <div className="rounded-xl border border-[var(--cn-accent-2)]/35 bg-[var(--cn-accent-2-soft)] p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <div className="font-serif text-base font-bold text-[#1C1917]">
+                  <div className="font-serif text-base font-bold text-[var(--cn-ink)]">
                     {currentIdentification.bestGuess}
                   </div>
-                  <div className="text-xs text-[#57534E]">
+                  <div className="text-xs text-[var(--cn-ink-2)]">
                     {currentIdentification.artist} · {currentIdentification.keySignature} · ~
                     {currentIdentification.estimatedBpm} BPM
                   </div>
                 </div>
-                <span className="font-mono text-[10px] text-[#1D4ED8] truncate max-w-[200px]">
+                <span className="font-mono text-[10px] text-[var(--cn-accent-2)] truncate max-w-[200px]">
                   {currentIdentification.model}
                 </span>
               </div>
-              <p className="text-xs text-[#44403C] leading-relaxed">
+              <p className="text-xs text-[var(--cn-ink-2)] leading-relaxed">
                 {currentIdentification.summary}
               </p>
               {currentIdentification.candidates.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-[#DBEAFE]">
+                <div className="space-y-1.5 pt-1 border-t border-[var(--cn-accent-2)]/25">
                   {currentIdentification.candidates.map((c, idx) => (
                     <div
                       key={`${c.title}-${idx}`}
                       className="flex flex-wrap items-start justify-between gap-2 text-xs"
                     >
                       <div className="min-w-0 flex-1">
-                        <span className="font-semibold text-[#1C1917]">{c.title}</span>
-                        <span className="text-[#57534E]"> — {c.artist}</span>
+                        <span className="font-semibold text-[var(--cn-ink)]">{c.title}</span>
+                        <span className="text-[var(--cn-ink-2)]"> — {c.artist}</span>
                         {c.reasoning && (
-                          <p className="text-[11px] text-[#57534E]">{c.reasoning}</p>
+                          <p className="text-[11px] text-[var(--cn-ink-2)]">{c.reasoning}</p>
                         )}
                       </div>
                       <span
@@ -1364,11 +1366,11 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
 
       {/* Saved Recordings Library */}
       {savedTakes.length > 0 && (
-        <div className="pt-4 border-t border-[#EFECE6] space-y-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-[#78716C]">
+        <div className="pt-4 border-t border-[var(--cn-border-subtle)] space-y-2.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--cn-ink-muted)]">
             Saved Recordings ({savedTakes.length})
           </h3>
-          <div className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] bg-[#FBFAF7] overflow-hidden">
+          <div className="divide-y divide-[var(--cn-border-subtle)] rounded-xl border border-[var(--cn-border-subtle)] bg-[var(--cn-surface-soft)] overflow-hidden">
             {savedTakes.map((take) => {
               const last = take.notes[take.notes.length - 1];
               const durMs = last ? last.startMs + last.durationMs : 0;
@@ -1377,29 +1379,29 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                 <div
                   key={take.id}
                   className={`flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 ${
-                    isLoaded ? 'bg-[#0F6B4E]/6' : ''
+                    isLoaded ? 'bg-[var(--cn-accent-soft)]' : ''
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[#1C1917] truncate">
+                      <span className="text-sm font-semibold text-[var(--cn-ink)] truncate">
                         {take.name}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#ECEAE4] text-[#44403C] text-[10px] font-medium capitalize">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--cn-surface-muted)] text-[var(--cn-ink-2)] text-[10px] font-medium capitalize">
                         {take.instrument}
                       </span>
                       {isLoaded && (
-                        <span className="text-[10px] font-semibold text-[#0F6B4E]">
+                        <span className="text-[10px] font-semibold text-[var(--cn-accent)]">
                           Loaded
                         </span>
                       )}
                       {take.identification?.bestGuess && (
-                        <span className="text-[11px] font-medium text-[#1D4ED8] truncate">
+                        <span className="text-[11px] font-medium text-[var(--cn-accent-2)] truncate">
                           AI: {take.identification.bestGuess}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-[#78716C] font-mono tabular-nums mt-0.5">
+                    <div className="text-[11px] text-[var(--cn-ink-muted)] font-mono tabular-nums mt-0.5">
                       {take.notes.length} notes · {formatTimer(durMs)} ·{' '}
                       {midiToNoteLabel(take.notes[0]?.midi ?? 60)}… ·{' '}
                       {new Date(take.createdAt).toLocaleDateString()}
@@ -1410,28 +1412,28 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                     <button
                       type="button"
                       onClick={() => onPlayTake(take)}
-                      className="px-2.5 py-1 text-xs font-semibold rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                     >
                       Play
                     </button>
                     <button
                       type="button"
                       onClick={() => onLoadTake(take)}
-                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                     >
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDownloadTakeMidi(take)}
-                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                     >
                       .mid
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenOnStaff(take)}
-                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[#D6D3CD] bg-white text-[#0F6B4E] hover:bg-[#ECFDF5] cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-accent)] hover:bg-[var(--cn-accent-soft)] cursor-pointer"
                     >
                       Staff
                     </button>
@@ -1439,7 +1441,7 @@ export const RecordingStudio: React.FC<RecordingStudioProps> = ({
                       type="button"
                       onClick={() => onDeleteTake(take.id)}
                       aria-label={`Delete ${take.name}`}
-                      className="p-1.5 rounded-md text-[#78716C] hover:text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
+                      className="p-1.5 rounded-md text-[var(--cn-ink-muted)] hover:text-[var(--cn-danger)] hover:bg-[var(--cn-danger-soft)] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

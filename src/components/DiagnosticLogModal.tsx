@@ -159,17 +159,17 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
 
   return (
     <div
-      className={`w-full flex flex-col bg-white border border-[#E5E2DC] rounded-2xl overflow-hidden ${
+      className={`w-full flex flex-col bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl overflow-hidden ${
         compact ? 'shadow-[0_1px_2px_rgba(28,25,23,0.04)]' : 'max-w-5xl max-h-[92vh] shadow-2xl'
       }`}
     >
         {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-[#EFECE6] bg-[#FBFAF7]">
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-[var(--cn-border-subtle)] bg-[var(--cn-surface-soft)]">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)]">
               Full Diagnostic Log
             </h2>
-            <p className="text-xs text-[#78716C] mt-0.5">
+            <p className="text-xs text-[var(--cn-ink-muted)] mt-0.5">
               Client events, server/upstream metadata, full network requests &amp; responses, and stack traces. API keys are automatically redacted before logging or copying.
             </p>
           </div>
@@ -178,7 +178,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
               <button
                 type="button"
                 onClick={onPopOut}
-                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
               >
                 Open popup
               </button>
@@ -188,7 +188,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close diagnostic log"
-                className="p-1.5 rounded-lg text-[#57534E] hover:bg-[#ECEAE4] hover:text-[#1C1917] cursor-pointer"
+                className="p-1.5 rounded-lg text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] hover:text-[var(--cn-ink)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -197,8 +197,8 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
         </div>
 
         {/* Actions Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[#EFECE6] bg-white">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-[var(--cn-border-subtle)] bg-[var(--cn-surface)]">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--cn-surface-muted)] rounded-lg">
             {(
               [
                 ['all', `All (${counts.all})`],
@@ -214,10 +214,10 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                 onClick={() => setTab(key)}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === key
-                    ? 'bg-white text-[#1C1917] shadow-sm'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
                     : key === 'errors' && counts.errors > 0
-                    ? 'text-[#B91C1C] hover:text-[#991B1B]'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'text-[var(--cn-danger)] hover:opacity-85'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {label}
@@ -229,7 +229,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
             <button
               type="button"
               onClick={() => handleCopy('md', formatDiagnosticReportMarkdown())}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {copiedId === 'md' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedId === 'md' ? 'Copied report' : 'Copy full report'}
@@ -237,15 +237,15 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
             <button
               type="button"
               onClick={() => handleCopy('json', JSON.stringify(buildDiagnosticBundle(), null, 2))}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {copiedId === 'json' ? <Check className="w-3.5 h-3.5 text-[#0F6B4E]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedId === 'json' ? <Check className="w-3.5 h-3.5 text-[var(--cn-accent)]" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedId === 'json' ? 'Copied JSON' : 'Copy JSON'}
             </button>
             <button
               type="button"
               onClick={handleDownloadJson}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Download
@@ -253,7 +253,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
             <button
               type="button"
               onClick={clearDiagnosticLogs}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#57534E] hover:bg-[#FEF2F2] hover:text-[#B91C1C] hover:border-[#FECACA] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-danger-soft)] hover:text-[var(--cn-danger)] hover:border-[var(--cn-danger)]/40 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Clear
@@ -262,19 +262,19 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
         </div>
 
         {/* Search & Server Mode Notice */}
-        <div className="px-5 py-2.5 border-b border-[#EFECE6] bg-[#FBFAF7] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-2.5 border-b border-[var(--cn-border-subtle)] bg-[var(--cn-surface-soft)] flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter logs, URLs, model names, status codes, or response text..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
             />
           </div>
           {tab === 'network' && (
-            <div className="flex items-center gap-1 p-0.5 bg-[#ECEAE4] rounded-md">
+            <div className="flex items-center gap-1 p-0.5 bg-[var(--cn-surface-muted)] rounded-md">
               {(
                 [
                   ['all', `All (${counts.network})`],
@@ -288,8 +288,8 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                   onClick={() => setNetFilter(mode)}
                   className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
                     netFilter === mode
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   {label}
@@ -298,17 +298,17 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
             </div>
           )}
           {tab === 'server' && (
-            <span className="text-[11px] text-[#57534E]">
+            <span className="text-[11px] text-[var(--cn-ink-2)]">
               Client-only app (no backend server) — showing upstream AI API server headers &amp; responses.
             </span>
           )}
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8F7F4]">
+        <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[var(--cn-canvas)]">
           {tab === 'network' ? (
             filteredRecords.length === 0 ? (
-              <div className="py-12 text-center text-xs text-[#78716C]">
+              <div className="py-12 text-center text-xs text-[var(--cn-ink-muted)]">
                 No network records recorded yet. Trigger a song search or model refresh to inspect separate linked request and response records.
               </div>
             ) : (
@@ -322,12 +322,12 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                 return (
                   <div
                     key={rec.id}
-                    className={`rounded-xl border bg-white p-3.5 space-y-2.5 text-xs ${
+                    className={`rounded-xl border bg-[var(--cn-surface)] p-3.5 space-y-2.5 text-xs ${
                       isReq
-                        ? 'border-[#BFDBFE]'
+                        ? 'border-[var(--cn-accent-2)]/40'
                         : isError
-                        ? 'border-[#FECACA]'
-                        : 'border-[#BBF7D0]'
+                        ? 'border-[var(--cn-danger)]/45'
+                        : 'border-[var(--cn-accent)]/40'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -336,20 +336,20 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                           <span
                             className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
                               isReq
-                                ? 'bg-[#DBEAFE] text-[#1E40AF]'
+                                ? 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
                                 : isError
-                                ? 'bg-[#FEE2E2] text-[#991B1B]'
-                                : 'bg-[#D1FAE5] text-[#065F46]'
+                                ? 'bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]'
+                                : 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
                             }`}
                           >
                             {isReq ? 'REQ →' : 'RES ←'}
                           </span>
-                          <span className="font-semibold text-[#1C1917] break-all">
-                            <span className="text-[#57534E] mr-1">{method}</span>
+                          <span className="font-semibold text-[var(--cn-ink)] break-all">
+                            <span className="text-[var(--cn-ink-2)] mr-1">{method}</span>
                             {url}
                           </span>
                         </div>
-                        <div className="text-[11px] text-[#78716C] font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <div className="text-[11px] text-[var(--cn-ink-muted)] font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span>id: {rec.id}</span>
                           <span aria-hidden="true">·</span>
                           <span>pair: {rec.correlationId}</span>
@@ -370,23 +370,23 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                           {rec.model && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="text-[#1C1917]">{rec.model}</span>
+                              <span className="text-[var(--cn-ink)]">{rec.model}</span>
                             </>
                           )}
                           {isReq && !rec.pairedRecordId && (
-                            <span className="text-[#1D4ED8] font-semibold">· awaiting response…</span>
+                            <span className="text-[var(--cn-accent-2)] font-semibold">· awaiting response…</span>
                           )}
                           {rec.response && (
                             <span
                               className={`font-semibold ${
-                                rec.response.ok ? 'text-[#0F6B4E]' : 'text-[#B91C1C]'
+                                rec.response.ok ? 'text-[var(--cn-accent)]' : 'text-[var(--cn-danger)]'
                               }`}
                             >
                               · HTTP {rec.response.status} {rec.response.statusText} ({rec.response.bodyByteLength} B)
                             </span>
                           )}
                           {rec.error && (
-                            <span className="font-semibold text-[#B91C1C]">
+                            <span className="font-semibold text-[var(--cn-danger)]">
                               · {rec.error.name}: {rec.error.message}
                             </span>
                           )}
@@ -397,10 +397,10 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopy(rec.id, formatNetworkRecordText(rec))}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap cursor-pointer"
                         >
                           {copiedId === rec.id ? (
-                            <Check className="w-3 h-3 text-[#0F6B4E]" />
+                            <Check className="w-3 h-3 text-[var(--cn-accent)]" />
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
@@ -418,10 +418,10 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                             onClick={() =>
                               handleCopy(`pair-${rec.id}`, formatNetworkExchangeText(linkedEx))
                             }
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap cursor-pointer"
                           >
                             {copiedId === `pair-${rec.id}` ? (
-                              <Check className="w-3 h-3 text-[#0F6B4E]" />
+                              <Check className="w-3 h-3 text-[var(--cn-accent)]" />
                             ) : (
                               <Copy className="w-3 h-3" />
                             )}
@@ -433,15 +433,15 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
 
                     {isReq && rec.request && (
                       <details className="text-[11px]">
-                        <summary className="cursor-pointer font-medium text-[#1E40AF] hover:underline">
+                        <summary className="cursor-pointer font-medium text-[var(--cn-accent-2)] hover:underline">
                           Request headers &amp; body
                         </summary>
                         <div className="mt-2 space-y-2">
-                          <pre className="p-2.5 rounded-lg bg-[#F8F7F4] border border-[#E5E2DC] font-mono text-[10px] text-[#1C1917] overflow-x-auto whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
+                          <pre className="p-2.5 rounded-lg bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink)] overflow-x-auto whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
                             {formatJsonPretty(rec.request.headers)}
                           </pre>
                           {rec.request.body !== null && rec.request.body !== undefined && (
-                            <pre className="p-2.5 rounded-lg bg-[#F8F7F4] border border-[#E5E2DC] font-mono text-[10px] text-[#1C1917] overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
+                            <pre className="p-2.5 rounded-lg bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink)] overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto">
                               {formatJsonPretty(rec.request.body)}
                             </pre>
                           )}
@@ -451,15 +451,15 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
 
                     {rec.response && (
                       <details open={!rec.response.ok} className="text-[11px]">
-                        <summary className="cursor-pointer font-medium text-[#44403C] hover:text-[#1C1917]">
+                        <summary className="cursor-pointer font-medium text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]">
                           Response headers &amp; full body ({rec.response.bodyByteLength} bytes
                           {rec.response.truncated ? ', truncated' : ''})
                         </summary>
                         <div className="mt-2 space-y-2">
-                          <pre className="p-2.5 rounded-lg bg-[#F8F7F4] border border-[#E5E2DC] font-mono text-[10px] text-[#44403C] overflow-x-auto whitespace-pre-wrap break-all max-h-36 overflow-y-auto">
+                          <pre className="p-2.5 rounded-lg bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink-2)] overflow-x-auto whitespace-pre-wrap break-all max-h-36 overflow-y-auto">
                             {formatJsonPretty(rec.response.headers)}
                           </pre>
-                          <pre className="p-2.5 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-72 overflow-y-auto select-all">
+                          <pre className="p-2.5 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-72 overflow-y-auto select-all">
                             {rec.response.bodyRaw || '(empty body)'}
                           </pre>
                         </div>
@@ -468,7 +468,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
 
                     {rec.error && (
                       <div className="space-y-1.5">
-                        <div className="text-[11px] font-semibold text-[#991B1B]">
+                        <div className="text-[11px] font-semibold text-[var(--cn-danger)]">
                           {rec.error.name}: {rec.error.message}
                           {rec.error.isCorsOrNetwork
                             ? ' (possible CORS / offline / DNS failure)'
@@ -477,7 +477,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                             : ''}
                         </div>
                         {rec.error.stack && (
-                          <pre className="p-2.5 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
+                          <pre className="p-2.5 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
                             {rec.error.stack}
                           </pre>
                         )}
@@ -488,7 +488,7 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
               })
             )
           ) : filteredLogs.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#78716C]">
+            <div className="py-12 text-center text-xs text-[var(--cn-ink-muted)]">
               No matching log entries.
             </div>
           ) : (
@@ -509,12 +509,12 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
               return (
                 <div
                   key={entry.id}
-                  className={`rounded-xl border bg-white p-3 space-y-2 text-xs ${
+                  className={`rounded-xl border bg-[var(--cn-surface)] p-3 space-y-2 text-xs ${
                     entry.level === 'error'
-                      ? 'border-[#FECACA]'
+                      ? 'border-[var(--cn-danger)]/45'
                       : entry.level === 'warn'
-                      ? 'border-[#FDE68A]'
-                      : 'border-[#E5E2DC]'
+                      ? 'border-[var(--cn-warn)]/45'
+                      : 'border-[var(--cn-border)]'
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -523,32 +523,32 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                         <span
                           className={`font-semibold ${
                             entry.source === 'server'
-                              ? 'text-[#1D4ED8]'
+                              ? 'text-[var(--cn-accent-2)]'
                               : entry.source === 'network'
-                              ? 'text-[#0F6B4E]'
-                              : 'text-[#57534E]'
+                              ? 'text-[var(--cn-accent)]'
+                              : 'text-[var(--cn-ink-2)]'
                           }`}
                         >
                           {entry.source}
                         </span>
-                        <span aria-hidden="true" className="text-[#D6D3CD]">·</span>
+                        <span aria-hidden="true" className="text-[var(--cn-border-strong)]">·</span>
                         <span
                           className={`font-semibold ${
                             entry.level === 'error'
-                              ? 'text-[#B91C1C]'
+                              ? 'text-[var(--cn-danger)]'
                               : entry.level === 'warn'
-                              ? 'text-[#B45309]'
-                              : 'text-[#78716C]'
+                              ? 'text-[var(--cn-warn)]'
+                              : 'text-[var(--cn-ink-muted)]'
                           }`}
                         >
                           {entry.level}
                         </span>
-                        <span aria-hidden="true" className="text-[#D6D3CD]">·</span>
-                        <span className="text-[#78716C] normal-case">{entry.category}</span>
-                        <span aria-hidden="true" className="text-[#D6D3CD]">·</span>
-                        <span className="text-[#78716C] normal-case">{entry.timestamp}</span>
+                        <span aria-hidden="true" className="text-[var(--cn-border-strong)]">·</span>
+                        <span className="text-[var(--cn-ink-muted)] normal-case">{entry.category}</span>
+                        <span aria-hidden="true" className="text-[var(--cn-border-strong)]">·</span>
+                        <span className="text-[var(--cn-ink-muted)] normal-case">{entry.timestamp}</span>
                       </div>
-                      <div className="text-xs text-[#1C1917] break-words font-medium">
+                      <div className="text-xs text-[var(--cn-ink)] break-words font-medium">
                         {entry.message}
                       </div>
                     </div>
@@ -556,10 +556,10 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopy(entry.id, copyPayload)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       {copiedId === entry.id ? (
-                        <Check className="w-3 h-3 text-[#0F6B4E]" />
+                        <Check className="w-3 h-3 text-[var(--cn-accent)]" />
                       ) : (
                         <Copy className="w-3 h-3" />
                       )}
@@ -572,17 +572,17 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
                   </div>
 
                   {entry.details !== undefined && (
-                    <pre className="p-2 rounded-lg bg-[#F8F7F4] border border-[#E5E2DC] font-mono text-[10px] text-[#44403C] overflow-x-auto whitespace-pre-wrap break-all max-h-36 overflow-y-auto">
+                    <pre className="p-2 rounded-lg bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink-2)] overflow-x-auto whitespace-pre-wrap break-all max-h-36 overflow-y-auto">
                       {formatJsonPretty(entry.details)}
                     </pre>
                   )}
 
                   {entry.stack && (
                     <details open={entry.level === 'error'} className="text-[10px]">
-                      <summary className="cursor-pointer font-medium text-[#B91C1C]">
+                      <summary className="cursor-pointer font-medium text-[var(--cn-danger)]">
                         Stack trace
                       </summary>
-                      <pre className="mt-1 p-2.5 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
+                      <pre className="mt-1 p-2.5 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-48 overflow-y-auto select-all">
                         {entry.stack}
                       </pre>
                     </details>
@@ -590,10 +590,10 @@ export const DiagnosticLogPanel: React.FC<DiagnosticLogPanelProps> = ({
 
                   {linkedEx && (
                     <details className="text-[10px]">
-                      <summary className="cursor-pointer font-medium text-[#0F6B4E]">
+                      <summary className="cursor-pointer font-medium text-[var(--cn-accent)]">
                         Linked network request &amp; full response ({linkedEx.durationMs}ms)
                       </summary>
-                      <pre className="mt-1 p-2.5 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-72 overflow-y-auto select-all">
+                      <pre className="mt-1 p-2.5 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-72 overflow-y-auto select-all">
                         {formatNetworkExchangeText(linkedEx)}
                       </pre>
                     </details>
@@ -615,7 +615,7 @@ export const DiagnosticLogModal: React.FC<DiagnosticLogModalProps> = ({
   if (!isOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-[#1C1917]/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-black/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Full diagnostic log viewer"

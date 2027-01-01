@@ -219,8 +219,8 @@ const TargetNeckPreview: React.FC<{
         width={visibleFrets * fretGap}
         height={5 * rowGap + 14}
         rx={6}
-        fill="#F5F2EB"
-        stroke="#DDD7CA"
+        fill="var(--cn-surface-muted)"
+        stroke="var(--cn-border)"
         strokeWidth={1.2}
       />
       {/* Fret wires & labels */}
@@ -234,7 +234,7 @@ const TargetNeckPreview: React.FC<{
               y1={topY - 7}
               x2={fx}
               y2={topY + 5 * rowGap + 7}
-              stroke="#CFC8B9"
+              stroke="var(--cn-border-strong)"
               strokeWidth={1.5}
             />
             <text
@@ -244,7 +244,7 @@ const TargetNeckPreview: React.FC<{
               fontSize={9.5}
               fontFamily="monospace"
               fontWeight={fret === fretNum ? 700 : 500}
-              fill={fret === fretNum ? accentColor : '#78716C'}
+              fill={fret === fretNum ? accentColor : 'var(--cn-ink-muted)'}
             >
               F{fretNum}
             </text>
@@ -259,7 +259,7 @@ const TargetNeckPreview: React.FC<{
         fontSize={9.5}
         fontFamily="monospace"
         fontWeight={isOpen ? 700 : 500}
-        fill={isOpen ? accentColor : '#78716C'}
+        fill={isOpen ? accentColor : 'var(--cn-ink-muted)'}
       >
         Open
       </text>
@@ -269,7 +269,7 @@ const TargetNeckPreview: React.FC<{
         y1={topY - 9}
         x2={nutX}
         y2={topY + 5 * rowGap + 9}
-        stroke="#1C1917"
+        stroke="var(--cn-ink)"
         strokeWidth={startFret === 1 ? 5 : 2}
         strokeLinecap="round"
       />
@@ -284,8 +284,8 @@ const TargetNeckPreview: React.FC<{
               y1={y}
               x2={nutX + visibleFrets * fretGap}
               y2={y}
-              stroke={isTarget ? accentColor : '#A8A29E'}
-              strokeOpacity={isTarget ? 1 : 0.45}
+              stroke={isTarget ? accentColor : 'var(--cn-ink-subtle)'}
+              strokeOpacity={isTarget ? 1 : 0.55}
               strokeWidth={isTarget ? 2.6 : 0.9 + (sn - 1) * 0.22}
             />
           </g>
@@ -701,27 +701,27 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
         <button
           type="button"
           onClick={onBackToHub}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           All Games
         </button>
-        <div className="flex items-center gap-3 text-xs text-[#57534E] tabular-nums">
-          <span>Best 30s: <strong className="text-[#1C1917]">{save.bestScore30}</strong></span>
+        <div className="flex items-center gap-3 text-xs text-[var(--cn-ink-2)] tabular-nums">
+          <span>Best 30s: <strong className="text-[var(--cn-ink)]">{save.bestScore30}</strong></span>
           <span aria-hidden="true">·</span>
-          <span>Best 60s: <strong className="text-[#1C1917]">{save.bestScore60}</strong></span>
+          <span>Best 60s: <strong className="text-[var(--cn-ink)]">{save.bestScore60}</strong></span>
           <span aria-hidden="true">·</span>
-          <span>Best streak: <strong className="text-[#0F6B4E]">{save.bestStreak}</strong></span>
+          <span>Best streak: <strong className="text-[var(--cn-accent)]">{save.bestStreak}</strong></span>
         </div>
       </div>
 
       {phase === 'menu' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="space-y-1.5 max-w-xl">
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--cn-ink)]">
               String &amp; Fret Sprint
             </h2>
-            <p className="text-sm text-[#57534E] leading-relaxed">
+            <p className="text-sm text-[var(--cn-ink-2)] leading-relaxed">
               Build instant fretboard reflexes. Play each requested note on your real guitar (mic auto-detects) or tap the fretboard below before time runs out.
             </p>
           </div>
@@ -729,7 +729,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
             {/* Strings selector */}
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#57534E]">Strings to practice</span>
+              <span className="text-xs font-semibold text-[var(--cn-ink-2)]">Strings to practice</span>
               <div className="flex flex-wrap gap-1.5">
                 {([6, 5, 4, 3, 2, 1] as const).map((sn) => {
                   const info = GUITAR_STRINGS.find((s) => s.stringNumber === sn)!;
@@ -741,8 +741,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                       onClick={() => toggleString(sn)}
                       className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#1C1917] border-[#1C1917] text-white'
-                          : 'bg-[#FBFAF7] border-[#D6D3CD] text-[#57534E] hover:text-[#1C1917]'
+                          ? 'bg-[var(--cn-accent-2)] border-[var(--cn-accent-2)] text-white'
+                          : 'bg-[var(--cn-surface-soft)] border-[var(--cn-border-strong)] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                       }`}
                     >
                       S{sn} · {info.name}
@@ -754,8 +754,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
 
             {/* Fret range */}
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#57534E]">Fret range</span>
-              <div className="inline-flex p-1 bg-[#ECEAE4] rounded-lg">
+              <span className="text-xs font-semibold text-[var(--cn-ink-2)]">Fret range</span>
+              <div className="inline-flex p-1 bg-[var(--cn-surface-well)] rounded-lg">
                 {([3, 5, 7, 12] as const).map((f) => (
                   <button
                     key={f}
@@ -763,8 +763,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                     onClick={() => setMaxFret(f)}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                       maxFret === f
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                        ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     0–{f}
@@ -775,8 +775,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
 
             {/* Hint mode */}
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#57534E]">Prompt hints</span>
-              <div className="inline-flex flex-wrap p-1 bg-[#ECEAE4] rounded-lg">
+              <span className="text-xs font-semibold text-[var(--cn-ink-2)]">Prompt hints</span>
+              <div className="inline-flex flex-wrap p-1 bg-[var(--cn-surface-well)] rounded-lg">
                 {(
                   [
                     ['full', 'Note + Spot'],
@@ -790,8 +790,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                     onClick={() => setHintMode(m)}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                       hintMode === m
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                        ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     {label}
@@ -802,9 +802,9 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
 
             {/* Round timer */}
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-[#57534E]">Round duration</span>
+              <span className="text-xs font-semibold text-[var(--cn-ink-2)]">Round duration</span>
               <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex p-1 bg-[#ECEAE4] rounded-lg">
+                <div className="inline-flex p-1 bg-[var(--cn-surface-well)] rounded-lg">
                   {(
                     [
                       [30, '30 sec'],
@@ -818,20 +818,20 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                       onClick={() => setDurationSec(val)}
                       className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                         durationSec === val
-                          ? 'bg-white text-[#1C1917] shadow-sm'
-                          : 'text-[#57534E] hover:text-[#1C1917]'
+                          ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                          : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                       }`}
                     >
                       {label}
                     </button>
                   ))}
                 </div>
-                <label className="inline-flex items-center gap-1.5 text-xs text-[#57534E] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs text-[var(--cn-ink-2)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={exactOctave}
                     onChange={(e) => setExactOctave(e.target.checked)}
-                    className="accent-[#0F6B4E]"
+                    className="accent-[var(--cn-accent)]"
                   />
                   Exact octave
                 </label>
@@ -843,7 +843,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             <button
               type="button"
               onClick={startGame}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               Start Sprint
@@ -855,29 +855,29 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
       {phase === 'playing' && target && (
         <div className="space-y-4">
           {/* HUD strip */}
-          <div className="bg-white border border-[#E5E2DC] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-5 text-sm tabular-nums">
               {durationSec > 0 && (
-                <div className="inline-flex items-center gap-1.5 font-mono font-bold text-[#1C1917]">
-                  <Timer className={`w-4 h-4 ${timeLeft <= 10 ? 'text-[#B91C1C]' : 'text-[#1D4ED8]'}`} />
-                  <span className={timeLeft <= 10 ? 'text-[#B91C1C]' : ''}>{timeLeft}s</span>
+                <div className="inline-flex items-center gap-1.5 font-mono font-bold text-[var(--cn-ink)]">
+                  <Timer className={`w-4 h-4 ${timeLeft <= 10 ? 'text-[var(--cn-danger)]' : 'text-[var(--cn-accent-2)]'}`} />
+                  <span className={timeLeft <= 10 ? 'text-[var(--cn-danger)]' : ''}>{timeLeft}s</span>
                 </div>
               )}
               <div>
-                <span className="text-xs text-[#78716C] mr-1.5">Score</span>
-                <strong className="font-mono text-[#1C1917]">{score}</strong>
+                <span className="text-xs text-[var(--cn-ink-muted)] mr-1.5">Score</span>
+                <strong className="font-mono text-[var(--cn-ink)]">{score}</strong>
               </div>
               <div className="inline-flex items-center gap-1">
-                <Flame className={`w-4 h-4 ${streak >= 4 ? 'text-[#D97706]' : 'text-[#A8A29E]'}`} />
-                <strong className="font-mono text-[#1C1917]">{streak}</strong>
+                <Flame className={`w-4 h-4 ${streak >= 4 ? 'text-[var(--cn-warn)]' : 'text-[var(--cn-ink-subtle)]'}`} />
+                <strong className="font-mono text-[var(--cn-ink)]">{streak}</strong>
               </div>
               <div>
-                <span className="text-xs text-[#78716C] mr-1.5">Hits</span>
-                <strong className="font-mono text-[#0F6B4E]">{hits}</strong>
+                <span className="text-xs text-[var(--cn-ink-muted)] mr-1.5">Hits</span>
+                <strong className="font-mono text-[var(--cn-accent)]">{hits}</strong>
               </div>
               <div>
-                <span className="text-xs text-[#78716C] mr-1.5">Heard</span>
-                <strong className="font-mono text-[#1C1917]">
+                <span className="text-xs text-[var(--cn-ink-muted)] mr-1.5">Heard</span>
+                <strong className="font-mono text-[var(--cn-ink)]">
                   {latestPitch ? latestPitch.label.replace('#', '♯') : '—'}
                 </strong>
               </div>
@@ -889,8 +889,8 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                 onClick={() => (micActive ? onStopMic() : onStartMic())}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                   micActive
-                    ? 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E]'
-                    : 'border-[#D6D3CD] bg-white text-[#57534E]'
+                    ? 'border-[var(--cn-accent)]/45 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)]'
                 }`}
               >
                 {micActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -899,7 +899,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
               <button
                 type="button"
                 onClick={() => setPhase('summary')}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
               >
                 Finish
               </button>
@@ -919,15 +919,15 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
           <div
             className={`rounded-2xl border p-8 sm:p-10 text-center transition-colors duration-150 ${
               flash === 'hit'
-                ? 'bg-[#F3FAF7] border-[#0F6B4E]'
+                ? 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]'
                 : flash === 'miss'
-                ? 'bg-[#FEF6F6] border-[#B91C1C]'
+                ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]'
                 : target.fret === 0 && hintMode !== 'note'
-                ? 'bg-[#FFFEFB] border-[#D97706]/45'
-                : 'bg-white border-[#E5E2DC]'
+                ? 'bg-[var(--cn-surface-soft)] border-[var(--cn-warn)]/50'
+                : 'bg-[var(--cn-surface)] border-[var(--cn-border)]'
             }`}
           >
-            <p className="text-xs font-medium text-[#78716C] mb-2">
+            <p className="text-xs font-medium text-[var(--cn-ink-muted)] mb-2">
               {cheerText
                 ? cheerText
                 : hintMode === 'note'
@@ -938,7 +938,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
               {hintMode !== 'position' && (
-                <span className="font-serif text-6xl sm:text-7xl font-semibold text-[#1C1917] tracking-tight">
+                <span className="font-serif text-6xl sm:text-7xl font-semibold text-[var(--cn-ink)] tracking-tight">
                   {target.label}
                 </span>
               )}
@@ -948,7 +948,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                   style={{ color: STRING_COLORS[target.stringNumber] }}
                 >
                   <span
-                    className="inline-flex items-center justify-center w-8 h-8 rounded-full border-4 bg-white"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-full border-4 bg-[var(--cn-surface)]"
                     style={{ borderColor: STRING_COLORS[target.stringNumber] }}
                     aria-hidden="true"
                   />
@@ -981,7 +981,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
               <button
                 type="button"
                 onClick={() => guitarSynth.playMidi(target.midi, 1.0, 0.25)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#EFECE6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 Hear pitch
@@ -993,7 +993,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                   setCheerText('');
                   setTarget(pickNextTarget(target.midi));
                 }}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer"
               >
                 Skip
               </button>
@@ -1001,13 +1001,13 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
           </div>
 
           {/* Interactive Tap Fretboard — exact original compact size, nut divider + animal popping right on target */}
-          <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 space-y-2 overflow-x-auto">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#78716C]">
+          <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-4 space-y-2 overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--cn-ink-muted)]">
               <span>Tap any position below to check or play without a mic:</span>
               <span className="font-mono">
                 ○ Open (no finger) · ● Fret
                 {missFeedback && (
-                  <span className="ml-2 font-bold text-[#DC2626]">
+                  <span className="ml-2 font-bold text-[var(--cn-danger)]">
                     · × {missFeedback.label} played
                   </span>
                 )}
@@ -1016,13 +1016,13 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             <div className="min-w-[520px] space-y-1">
               {/* Fret header */}
               <div
-                className="grid gap-1 text-[10px] font-mono text-[#78716C] text-center items-center"
+                className="grid gap-1 text-[10px] font-mono text-[var(--cn-ink-muted)] text-center items-center"
                 style={{
                   gridTemplateColumns: `60px 44px repeat(${displayFrets.length - 1}, minmax(36px, 1fr))`,
                 }}
               >
                 <span />
-                <span className="font-bold text-[#1C1917] border-r-[3px] border-[#1C1917] pr-1">
+                <span className="font-bold text-[var(--cn-ink)] border-r-[3px] border-[var(--cn-ink)] pr-1">
                   ○ Open
                 </span>
                 {displayFrets.slice(1).map((f) => (
@@ -1045,13 +1045,13 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                   >
                     <span
                       className="text-[11px] font-mono font-semibold text-right pr-2"
-                      style={{ color: enabled ? strColor : '#78716C' }}
+                      style={{ color: enabled ? strColor : 'var(--cn-ink-muted)' }}
                     >
                       S{sn} ({info.name})
                     </span>
 
                     {/* Distinct Open-String Ring Button left of the thick Nut (compact h-8 size) */}
-                    <div className="flex justify-center border-r-[3px] border-[#1C1917] pr-1">
+                    <div className="flex justify-center border-r-[3px] border-[var(--cn-ink)] pr-1">
                       {(() => {
                         const isOpenMiss = Boolean(
                           missFeedback?.spots.some(
@@ -1066,10 +1066,10 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                             aria-label={`String ${sn} Open`}
                             className={`relative w-8 h-8 rounded-full text-[11px] font-mono font-bold transition-colors cursor-pointer flex items-center justify-center ${
                               isOpenTarget
-                                ? 'bg-white border-[3px] shadow-sm'
+                                ? 'bg-[var(--cn-surface)] border-[3px] shadow-sm'
                                 : isOpenMiss
-                                ? 'bg-[#FEE2E2] border-2 border-[#DC2626] text-[#B91C1C]'
-                                : 'bg-[#FFFEFB] border-2 border-[#B8B1A3] text-[#44403C] hover:border-[#1C1917]'
+                                ? 'bg-[var(--cn-danger-soft)] border-2 border-[var(--cn-danger)] text-[var(--cn-danger)]'
+                                : 'bg-[var(--cn-surface-soft)] border-2 border-[var(--cn-border-strong)] text-[var(--cn-ink-2)] hover:border-[var(--cn-ink)]'
                             }`}
                             style={
                               isOpenTarget
@@ -1113,10 +1113,10 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
                           aria-label={`String ${sn} Fret ${f}`}
                           className={`relative h-8 rounded-md text-[11px] font-mono transition-colors cursor-pointer border flex items-center justify-center gap-1 ${
                             isTargetSpot
-                              ? 'text-white border-[#1C1917] font-bold shadow-sm'
+                              ? 'text-white border-[var(--cn-ink)] font-bold shadow-sm'
                               : isMissSpot
-                              ? 'bg-[#FEE2E2] border-2 border-[#DC2626] text-[#B91C1C] font-bold'
-                              : 'bg-[#F5F2EB] border-[#DDD7CA] text-[#57534E] hover:bg-[#EAE5DA]'
+                              ? 'bg-[var(--cn-danger-soft)] border-2 border-[var(--cn-danger)] text-[var(--cn-danger)] font-bold'
+                              : 'bg-[var(--cn-surface-muted)] border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)]'
                           }`}
                           style={
                             isTargetSpot ? { backgroundColor: strColor } : undefined
@@ -1150,39 +1150,39 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
       )}
 
       {phase === 'summary' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-8 text-center space-y-6 max-w-xl mx-auto">
-          <Trophy className="w-10 h-10 text-[#D97706] mx-auto" />
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-8 text-center space-y-6 max-w-xl mx-auto">
+          <Trophy className="w-10 h-10 text-[var(--cn-warn)] mx-auto" />
           <div className="space-y-1">
-            <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">Sprint Complete</h2>
-            <p className="text-sm text-[#57534E]">
+            <h2 className="font-serif text-3xl font-semibold text-[var(--cn-ink)]">Sprint Complete</h2>
+            <p className="text-sm text-[var(--cn-ink-2)]">
               {durationSec === 0 ? 'Endless session' : `${durationSec}-second sprint`} · Frets 0–{maxFret}
             </p>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 border-y border-[#EFECE6] tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 border-y border-[var(--cn-border-subtle)] tabular-nums">
             <div>
-              <div className="font-mono text-2xl font-bold text-[#1C1917]">{score}</div>
-              <div className="text-xs text-[#78716C]">Score</div>
+              <div className="font-mono text-2xl font-bold text-[var(--cn-ink)]">{score}</div>
+              <div className="text-xs text-[var(--cn-ink-muted)]">Score</div>
             </div>
             <div>
-              <div className="font-mono text-2xl font-bold text-[#0F6B4E]">{hits}</div>
-              <div className="text-xs text-[#78716C]">Hits</div>
+              <div className="font-mono text-2xl font-bold text-[var(--cn-accent)]">{hits}</div>
+              <div className="text-xs text-[var(--cn-ink-muted)]">Hits</div>
             </div>
             <div>
-              <div className="font-mono text-2xl font-bold text-[#1C1917]">{accuracy}%</div>
-              <div className="text-xs text-[#78716C]">Accuracy</div>
+              <div className="font-mono text-2xl font-bold text-[var(--cn-ink)]">{accuracy}%</div>
+              <div className="text-xs text-[var(--cn-ink-muted)]">Accuracy</div>
             </div>
             <div>
-              <div className="font-mono text-2xl font-bold text-[#1D4ED8]">
+              <div className="font-mono text-2xl font-bold text-[var(--cn-accent-2)]">
                 {avgReaction !== null ? `${avgReaction}ms` : '—'}
               </div>
-              <div className="text-xs text-[#78716C]">Avg speed</div>
+              <div className="text-xs text-[var(--cn-ink-muted)]">Avg speed</div>
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={startGame}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               Play Again
@@ -1190,7 +1190,7 @@ export const FretSprintGame: React.FC<FretSprintGameProps> = ({
             <button
               type="button"
               onClick={() => setPhase('menu')}
-              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
             >
               Settings
             </button>

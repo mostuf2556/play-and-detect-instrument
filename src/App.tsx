@@ -14,6 +14,8 @@ import {
   ChevronsDown,
   Circle,
   Gamepad2,
+  Gauge,
+  Globe,
   GripHorizontal,
   LayoutGrid,
   Library,
@@ -21,6 +23,8 @@ import {
   Mic,
   MicOff,
   Minus,
+  Moon,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -28,10 +32,12 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  Rows2,
   ScrollText,
   SkipForward,
   SlidersHorizontal,
   Square,
+  Sun,
   Upload,
   Volume2,
   X,
@@ -41,6 +47,15 @@ import { guitarSynth } from './audio/guitarSynth';
 import { pianoSynth } from './audio/pianoSynth';
 import { evaluateChordSpectrum, SpectrumFrame } from './audio/chordDetector';
 import { MicrophonePitchEngine } from './audio/pitchDetector';
+import {
+  applyOctaveShiftToSong,
+  clampOctaveShift,
+  formatOctaveShift,
+  loadSongOctaveShifts,
+  MAX_OCTAVE_SHIFT,
+  MIN_OCTAVE_SHIFT,
+  saveSongOctaveShifts,
+} from './music/octaveShift';
 import { DetectionFeedbackBar } from './components/DetectionFeedbackBar';
 import { DiagnosticLogModal, DiagnosticLogPanel } from './components/DiagnosticLogModal';
 import { FireworksOverlay } from './components/FireworksOverlay';
@@ -59,6 +74,7 @@ import { ReplaceSongModal } from './components/ReplaceSongModal';
 import { SheetMusicStaff } from './components/SheetMusicStaff';
 import { SongsLibraryView } from './components/SongsLibraryView';
 import { SongSearchReportPanel } from './components/SongSearchReportPanel';
+import { TunerDetectionParams, TunerView } from './components/TunerView';
 import {
   estimateBpmFromNotes,
   identifyRecordingWithOpenRouter,
@@ -101,6 +117,7 @@ import {
 import { ActiveGuitarGameId } from './components/GuitarGamesHub';
 import {
   UrlSongCategory,
+  UrlSongRegion,
   UrlSongViewMode,
   readUrlState,
   writeUrlState,
@@ -115,7 +132,6 @@ import {
   FluteModel,
   FeedbackState,
   LoopRange,
-  NATURAL_NOTE_COLOR_LEGEND,
   NoteStatus,
   PitchReading,
   PracticePanelId,
@@ -124,13 +140,16 @@ import {
   RecordedTake,
   Song,
   SongIdentificationResult,
+  SongRegion,
+  ThemeMode,
   WorkspaceLayoutMode,
   WorkspaceLayoutState,
+  getNoteColorLegend,
   midiToNoteLabel,
 } from './types/music';
 
 const STORAGE_KEY = 'corda-note-settings-v1';
-const LAYOUT_KEY = 'corda-note-layout-v1';
+const LAYOUT_KEY = 'corda-note-layout-v2';
 const COMPLETED_KEY = 'corda-note-completed-v1';
 const SONGS_KEY = 'corda-note-songs-v1';
 const AI_PREFS_KEY = 'corda-note-ai-prefs-v1';
@@ -166,8 +185,8 @@ function createLayoutPreset(mode: WorkspaceLayoutMode): WorkspaceLayoutState {
       mode: 'split',
       panels: [
         { id: 'detection', visible: true, span: 'full' },
-        { id: 'score', visible: true, span: 'half' },
-        { id: 'instrument', visible: true, span: 'half' },
+        { id: 'score', visible: true, span: 'full' },
+        { id: 'instrument', visible: false, span: 'half' },
         { id: 'lhOptions', visible: true, span: 'full' },
         { id: 'coach', visible: false, span: 'full' },
         { id: 'tips', visible: false, span: 'full' },
@@ -182,20 +201,20 @@ function createLayoutPreset(mode: WorkspaceLayoutMode): WorkspaceLayoutState {
         { id: 'score', visible: true, span: 'full' },
         { id: 'detection', visible: true, span: 'full' },
         { id: 'coach', visible: true, span: 'full' },
-        { id: 'instrument', visible: true, span: 'full' },
+        { id: 'instrument', visible: false, span: 'full' },
         { id: 'lhOptions', visible: true, span: 'full' },
         { id: 'tips', visible: true, span: 'full' },
         { id: 'logs', visible: true, span: 'full' },
       ],
     };
   }
-  // 'compact' — Score bar + Detection feedback bar + Instrument pressings together
+  // 'compact' — Score bar + Detection feedback bar; instrument opens as an optional popup
   return {
     mode: 'compact',
     panels: [
       { id: 'score', visible: true, span: 'full' },
       { id: 'detection', visible: true, span: 'full' },
-      { id: 'instrument', visible: true, span: 'full' },
+      { id: 'instrument', visible: false, span: 'full' },
       { id: 'lhOptions', visible: true, span: 'full' },
       { id: 'coach', visible: false, span: 'full' },
       { id: 'tips', visible: false, span: 'full' },
@@ -247,6 +266,7 @@ function loadLayout(): WorkspaceLayoutState {
 }
 
 const DEFAULT_SETTINGS: PracticeSettings = {
+  theme: 'light',
   instrument: 'guitar',
   fluteModel: 'yamaha-yrs24b',
   pianoHandPractice: 'both',
@@ -319,6 +339,10 @@ function loadSettings(): PracticeSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<PracticeSettings>;
+    const safeTheme: ThemeMode =
+      parsed.theme === 'dark' || parsed.theme === 'dark-blue' || parsed.theme === 'light'
+        ? parsed.theme
+        : DEFAULT_SETTINGS.theme;
     const safeVol =
       typeof parsed.playbackVolume === 'number' && Number.isFinite(parsed.playbackVolume)
         ? Math.max(0, Math.min(3.0, parsed.playbackVolume))
@@ -327,6 +351,7 @@ function loadSettings(): PracticeSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      theme: safeTheme,
       playbackVolume: safeVol,
       playMode: 'wait',
       playConfirmationTone: false,
@@ -460,11 +485,66 @@ export default function App() {
   const [showSongActions, setShowSongActions] = useState(false);
   const [showLayoutControls, setShowLayoutControls] = useState(false);
   const [showScoreDisplayOptions, setShowScoreDisplayOptions] = useState(false);
+  const [showHeaderColorsMenu, setShowHeaderColorsMenu] = useState(false);
+  const [mobileDualView, setMobileDualView] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('corda-note-mobile-dual-v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-mobile-dual-v1', mobileDualView ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [mobileDualView]);
+  const [minimizedMenus, setMinimizedMenus] = useState<{
+    header: boolean;
+    songHeader: boolean;
+    scoreToolbar: boolean;
+  }>(() => {
+    const fallback = { header: false, songHeader: false, scoreToolbar: false };
+    if (typeof window === 'undefined') return fallback;
+    try {
+      const raw = window.localStorage.getItem('corda-note-minimized-menus-v1');
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw) as Partial<typeof fallback>;
+      return {
+        header: Boolean(parsed.header),
+        songHeader: Boolean(parsed.songHeader),
+        scoreToolbar: Boolean(parsed.scoreToolbar),
+      };
+    } catch {
+      return fallback;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-minimized-menus-v1', JSON.stringify(minimizedMenus));
+    } catch {
+      // ignore storage errors
+    }
+  }, [minimizedMenus]);
+  const toggleMenuMinimized = useCallback((key: 'header' | 'songHeader' | 'scoreToolbar') => {
+    setMinimizedMenus((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
   const [showLoopControls, setShowLoopControls] = useState(false);
   const [activeToolsTab, setActiveToolsTab] = useState<'coach' | 'settings' | 'tips' | 'logs' | null>(null);
-  const song = useMemo(
+  const [songOctaveShifts, setSongOctaveShifts] = useState<Record<string, number>>(
+    loadSongOctaveShifts
+  );
+  const rawSong = useMemo(
     () => songs.find((s) => s.id === selectedSongId) ?? songs[0],
     [songs, selectedSongId]
+  );
+  const currentOctaveShift = clampOctaveShift(songOctaveShifts[rawSong.id] ?? 0);
+  const song = useMemo(
+    () => applyOctaveShiftToSong(rawSong, currentOctaveShift),
+    [rawSong, currentOctaveShift]
   );
 
   const [settings, setSettings] = useState<PracticeSettings>(() => {
@@ -472,6 +552,7 @@ export default function App() {
     const u = initialUrlRef.current;
     return {
       ...base,
+      ...(u.theme ? { theme: u.theme } : {}),
       ...(u.instrument ? { instrument: u.instrument } : {}),
       ...(u.fluteModel ? { fluteModel: u.fluteModel } : {}),
       ...(u.bpm !== undefined ? { bpm: u.bpm } : {}),
@@ -479,6 +560,7 @@ export default function App() {
       ...(u.colorNotes !== undefined ? { colorNotes: u.colorNotes } : {}),
     };
   });
+  const isDarkTheme = settings.theme !== 'light';
   const [aiPrefs, setAiPrefs] = useState<AiProviderPrefs>(loadAiPrefs);
   const [completedCounts, setCompletedCounts] =
     useState<Record<string, number>>(loadCompletedSongs);
@@ -551,8 +633,8 @@ export default function App() {
   const [lastPressedPianoMidi, setLastPressedPianoMidi] = useState<number | null>(null);
   const [isLhMenuExpanded, setIsLhMenuExpanded] = useState(false);
   const progressHighWaterRef = useRef<number>(0);
-  // Top-level workspace isolation: Practice vs Songs vs Record Song vs Games
-  const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game'>(
+  // Top-level workspace isolation: Practice vs Songs vs Record Song vs Games vs Tuner
+  const [appMode, setAppMode] = useState<'practice' | 'songs' | 'record' | 'game' | 'tuner'>(
     () => initialUrlRef.current.mode ?? 'practice'
   );
   const [activeGameId, setActiveGameId] = useState<ActiveGuitarGameId>(
@@ -561,12 +643,15 @@ export default function App() {
   const [songsLibraryFilter, setSongsLibraryFilter] = useState<{
     viewMode: UrlSongViewMode;
     category: UrlSongCategory;
+    region: UrlSongRegion;
     query: string;
   }>(() => ({
     viewMode: initialUrlRef.current.songsView ?? 'grid',
     category: initialUrlRef.current.songsCategory ?? 'all',
+    region: initialUrlRef.current.songsRegion ?? 'all',
     query: initialUrlRef.current.songsQuery ?? '',
   }));
+  const [practiceRegionFilter, setPracticeRegionFilter] = useState<UrlSongRegion>('all');
   const [showRecordInputPad, setShowRecordInputPad] = useState(false);
   // Recording Studio state (live note capture, playback, persistence, OpenRouter ID)
   const [isRecording, setIsRecording] = useState(false);
@@ -626,6 +711,17 @@ export default function App() {
     },
     []
   );
+  const tunerMicHandlerRef = useRef<((reading: PitchReading) => void) | null>(null);
+  const registerTunerMicHandler = useCallback(
+    (handler: ((reading: PitchReading) => void) | null) => {
+      tunerMicHandlerRef.current = handler;
+    },
+    []
+  );
+  const tunerParamsRef = useRef<TunerDetectionParams | null>(null);
+  const registerTunerParams = useCallback((params: TunerDetectionParams | null) => {
+    tunerParamsRef.current = params;
+  }, []);
 
   useEffect(() => {
     appModeRef.current = appMode;
@@ -644,6 +740,17 @@ export default function App() {
     pianoSynth.setMasterVolume(settings.playbackVolume);
     fluteSynth.setMasterVolume(settings.playbackVolume);
   }, [settings.playbackVolume]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.classList.remove('dark', 'theme-dark', 'theme-dark-blue');
+    if (settings.theme === 'dark') {
+      root.classList.add('dark', 'theme-dark');
+    } else if (settings.theme === 'dark-blue') {
+      root.classList.add('dark', 'theme-dark-blue');
+    }
+  }, [settings.theme]);
 
   useEffect(() => {
     try {
@@ -777,6 +884,7 @@ export default function App() {
   const micEngineRef = useRef<MicrophonePitchEngine | null>(null);
   const settingsRef = useRef(settings);
   const songRef = useRef(song);
+  const songOctaveShiftsRef = useRef(songOctaveShifts);
   const currentIndexRef = useRef(currentIndex);
   const loopRef = useRef(loop);
   const pitchHistoryRef = useRef<number[]>([]);
@@ -823,6 +931,11 @@ export default function App() {
   useEffect(() => {
     songRef.current = song;
   }, [song]);
+
+  useEffect(() => {
+    songOctaveShiftsRef.current = songOctaveShifts;
+    saveSongOctaveShifts(songOctaveShifts);
+  }, [songOctaveShifts]);
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
@@ -1346,6 +1459,8 @@ export default function App() {
           if (reading) {
             if (isRecordingRef.current) {
               appendRecordedNote(reading.midi, 'mic', 280);
+            } else if (appModeRef.current === 'tuner') {
+              tunerMicHandlerRef.current?.(reading);
             } else if (appModeRef.current === 'game') {
               gameMicHandlerRef.current?.(reading);
             } else if (appModeRef.current !== 'record') {
@@ -1368,6 +1483,15 @@ export default function App() {
         },
         () => {
           const base = computeDetectionParams(settingsRef.current);
+          if (appModeRef.current === 'tuner' && tunerParamsRef.current) {
+            return {
+              rmsThreshold: Math.max(0.003, base.rmsThreshold * 0.8),
+              yinThreshold: tunerParamsRef.current.yinThreshold,
+              referencePitchHz: tunerParamsRef.current.referencePitchHz,
+              minFreqHz: tunerParamsRef.current.minFreqHz,
+              maxFreqHz: tunerParamsRef.current.maxFreqHz,
+            };
+          }
           const referencePitchHz =
             appModeRef.current !== 'game' && settingsRef.current.instrument === 'flute'
               ? getWindReferenceHz(settingsRef.current.fluteModel)
@@ -1387,6 +1511,7 @@ export default function App() {
             gameSpectrumHandlerRef.current?.(frame);
           } else if (
             appModeRef.current !== 'record' &&
+            appModeRef.current !== 'tuner' &&
             settingsRef.current.instrument === 'piano'
           ) {
             evaluatePianoChordSpectrum(frame);
@@ -1745,8 +1870,10 @@ export default function App() {
       endMeasure: nextSong.totalMeasures,
     };
     const nextBpm = Math.max(36, Math.min(220, nextSong.defaultBpm || 92));
-    // Keep refs synced immediately so instant playback reads the new song & tempo
-    songRef.current = nextSong;
+    const nextShift = clampOctaveShift(songOctaveShiftsRef.current[nextSong.id] ?? 0);
+    const shiftedNextSong = applyOctaveShiftToSong(nextSong, nextShift);
+    // Keep refs synced immediately so instant playback reads the new song, octave shift & tempo
+    songRef.current = shiftedNextSong;
     loopRef.current = nextLoop;
     settingsRef.current = { ...settingsRef.current, bpm: nextBpm };
 
@@ -1941,6 +2068,13 @@ export default function App() {
         setCurrentIndex(fallback.events.length > 0 ? getFirstPlayableIndex(fallback) : 0);
         setNoteStatuses({});
       }
+      setSongOctaveShifts((prev) => {
+        if (!(songId in prev)) return prev;
+        const next = { ...prev };
+        delete next[songId];
+        songOctaveShiftsRef.current = next;
+        return next;
+      });
       if (target) {
         setReplaceNotice(`Removed "${target.title}" from custom songs.`);
       }
@@ -1953,6 +2087,28 @@ export default function App() {
     setSettings((s) => ({ ...s, bpm: clamped }));
     settingsRef.current = { ...settingsRef.current, bpm: clamped };
   }, []);
+
+  const handleShiftSongOctave = useCallback(
+    (nextOctave: number) => {
+      const clamped = clampOctaveShift(nextOctave);
+      const id = rawSong.id;
+      setSongOctaveShifts((prev) => {
+        const next = { ...prev };
+        if (clamped === 0) {
+          delete next[id];
+        } else {
+          next[id] = clamped;
+        }
+        songOctaveShiftsRef.current = next;
+        return next;
+      });
+      songRef.current = applyOctaveShiftToSong(rawSong, clamped);
+      setCustomPianoRhMidi(null);
+      setCustomChordId(null);
+      setMeasureChordOverrides({});
+    },
+    [rawSong]
+  );
 
   const openImportExportModal = useCallback((tab: 'import' | 'export' = 'import') => {
     setImportExportTab(tab);
@@ -1972,6 +2128,26 @@ export default function App() {
       ),
     []
   );
+  const practiceRegionCounts = useMemo(() => {
+    const counts = new Map<UrlSongRegion, number>();
+    for (const s of builtInOrdered) {
+      const r: UrlSongRegion = s.region ?? 'International';
+      counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+    for (const s of customSongs) {
+      const r: UrlSongRegion = s.region ?? 'Custom';
+      counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+    return counts;
+  }, [builtInOrdered, customSongs]);
+  const filteredBuiltInForPicker = useMemo(() => {
+    if (practiceRegionFilter === 'all') return builtInOrdered;
+    return builtInOrdered.filter((s) => (s.region ?? 'International') === practiceRegionFilter);
+  }, [builtInOrdered, practiceRegionFilter]);
+  const filteredCustomForPicker = useMemo(() => {
+    if (practiceRegionFilter === 'all') return customSongs;
+    return customSongs.filter((s) => (s.region ?? 'Custom') === practiceRegionFilter);
+  }, [customSongs, practiceRegionFilter]);
   const activeSongAccent = useMemo(() => {
     const idx = Math.max(0, songs.findIndex((s) => s.id === song.id));
     return getSongAccentColor(song, idx);
@@ -2213,15 +2389,19 @@ export default function App() {
       if (shouldAutoPlay) pendingAutoPlayRef.current = null;
       const loadedFirstIdx = getFirstPlayableIndex(cached);
       const loadedLoop = resolveHydratedLoop(cached);
+      const shiftedCached = applyOctaveShiftToSong(
+        cached,
+        clampOctaveShift(songOctaveShiftsRef.current[cached.id] ?? 0)
+      );
       setSongs((prev) => prev.map((s) => (s.id === cached.id ? cached : s)));
-      songRef.current = cached;
+      songRef.current = shiftedCached;
       loopRef.current = loadedLoop;
       setLoop(loadedLoop);
       setCurrentIndex(loadedFirstIdx);
       setIsLoadingSong(false);
-      if (shouldAutoPlay && cached.events.length > 0) {
+      if (shouldAutoPlay && shiftedCached.events.length > 0) {
         runPlaybackSequence(false, {
-          songOverride: cached,
+          songOverride: shiftedCached,
           startIndexOverride: Math.max(0, loadedFirstIdx),
           loopOverride: loadedLoop,
         });
@@ -2237,14 +2417,18 @@ export default function App() {
         if (shouldAutoPlay) pendingAutoPlayRef.current = null;
         const loadedFirstIdx = getFirstPlayableIndex(loaded);
         const loadedLoop = resolveHydratedLoop(loaded);
+        const shiftedLoaded = applyOctaveShiftToSong(
+          loaded,
+          clampOctaveShift(songOctaveShiftsRef.current[loaded.id] ?? 0)
+        );
         setSongs((prev) => prev.map((s) => (s.id === loaded.id ? loaded : s)));
-        songRef.current = loaded;
+        songRef.current = shiftedLoaded;
         loopRef.current = loadedLoop;
         setLoop(loadedLoop);
         setCurrentIndex(loadedFirstIdx);
-        if (shouldAutoPlay && loaded.events.length > 0) {
+        if (shouldAutoPlay && shiftedLoaded.events.length > 0) {
           runPlaybackSequence(false, {
-            songOverride: loaded,
+            songOverride: shiftedLoaded,
             startIndexOverride: Math.max(0, loadedFirstIdx),
             loopOverride: loadedLoop,
           });
@@ -2274,6 +2458,7 @@ export default function App() {
     writeUrlState(
       {
         mode: appMode,
+        theme: settings.theme,
         songId: selectedSongId,
         defaultSongId: SONG_LIBRARY[0].id,
         instrument: settings.instrument,
@@ -2288,6 +2473,7 @@ export default function App() {
         gameId: activeGameId,
         songsView: songsLibraryFilter.viewMode,
         songsCategory: songsLibraryFilter.category,
+        songsRegion: songsLibraryFilter.region,
         songsQuery: songsLibraryFilter.query,
       },
       shouldPush ? 'push' : 'replace'
@@ -2296,6 +2482,7 @@ export default function App() {
     appMode,
     activeGameId,
     selectedSongId,
+    settings.theme,
     settings.instrument,
     settings.fluteModel,
     settings.bpm,
@@ -2307,6 +2494,7 @@ export default function App() {
     loop.endMeasure,
     songsLibraryFilter.viewMode,
     songsLibraryFilter.category,
+    songsLibraryFilter.region,
     songsLibraryFilter.query,
   ]);
 
@@ -2324,11 +2512,12 @@ export default function App() {
       );
       setSettings((prev) => ({
         ...prev,
+        ...(u.theme ? { theme: u.theme } : {}),
         instrument: u.instrument ?? 'guitar',
         ...(u.fluteModel ? { fluteModel: u.fluteModel } : {}),
         ...(u.bpm !== undefined ? { bpm: u.bpm } : {}),
         autoScroll: u.autoScroll ?? true,
-        colorNotes: u.colorNotes ?? true,
+        colorNotes: u.colorNotes ?? false,
       }));
       if (u.loopStart !== undefined && u.loopEnd !== undefined) {
         setLoop({ enabled: true, startMeasure: u.loopStart, endMeasure: u.loopEnd });
@@ -2339,6 +2528,7 @@ export default function App() {
         setSongsLibraryFilter({
           viewMode: u.songsView ?? 'grid',
           category: u.songsCategory ?? 'all',
+          region: u.songsRegion ?? 'all',
           query: u.songsQuery ?? '',
         });
       }
@@ -2933,7 +3123,7 @@ export default function App() {
   );
 
   const handleSwitchMode = useCallback(
-    (nextMode: 'practice' | 'songs' | 'record' | 'game') => {
+    (nextMode: 'practice' | 'songs' | 'record' | 'game' | 'tuner') => {
       if (nextMode === appModeRef.current) return;
       stopDemoPlayback();
       stopRecordingPlayback();
@@ -2947,6 +3137,10 @@ export default function App() {
       if (appModeRef.current === 'game' && nextMode !== 'game') {
         gameMicHandlerRef.current = null;
         gameSpectrumHandlerRef.current = null;
+      }
+      if (appModeRef.current === 'tuner' && nextMode !== 'tuner') {
+        tunerMicHandlerRef.current = null;
+        tunerParamsRef.current = null;
       }
       if (nextMode !== 'practice') {
         setIsFretboardPopup(false);
@@ -3043,8 +3237,12 @@ export default function App() {
       ) {
         return;
       }
-      if (appModeRef.current === 'game' || appModeRef.current === 'songs') {
-        // Keep Games and Songs library isolated from Practice shortcuts & piano hotkeys
+      if (
+        appModeRef.current === 'game' ||
+        appModeRef.current === 'songs' ||
+        appModeRef.current === 'tuner'
+      ) {
+        // Keep Games, Songs library, and Tuner isolated from Practice shortcuts & piano hotkeys
         return;
       }
       if (appModeRef.current === 'record') {
@@ -3211,21 +3409,58 @@ export default function App() {
       : Math.max(rawProgressPct, progressHighWaterRef.current);
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1917] flex flex-col">
+    <div className="min-h-screen bg-[var(--cn-canvas)] text-[var(--cn-ink)] flex flex-col">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="w-full border-b border-[#E5E2DC] bg-[#F8F7F4]/95 sticky top-0 z-30 backdrop-blur-sm">
+      <header className="w-full border-b border-[var(--cn-border)] bg-[var(--cn-header-bg)] sticky top-0 z-30 backdrop-blur-sm">
+        {minimizedMenus.header ? (
+          <div className="max-w-[1200px] mx-auto px-3 sm:px-5 h-8 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode('practice')}
+                className="font-serif text-sm font-semibold tracking-tight text-[var(--cn-ink)] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Corda Note
+              </button>
+              <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)] capitalize truncate">
+                {appMode} · {settings.instrument}
+              </span>
+              {micActive && (
+                <button
+                  type="button"
+                  onClick={stopMic}
+                  title="Microphone is active — click to mute"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--cn-danger)] animate-pulse" />
+                  Mic
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleMenuMinimized('header')}
+              aria-expanded={false}
+              title="Show top navigation menu"
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ChevronDown className="w-3 h-3" />
+              Show menu
+            </button>
+          </div>
+        ) : (
         <div className="max-w-[1200px] mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-2 sm:gap-4 overflow-x-auto">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => handleSwitchMode('practice')}
-              className="font-serif text-base sm:text-lg font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
+              className="font-serif text-base sm:text-lg font-semibold tracking-tight text-[var(--cn-ink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               Corda Note
             </button>
             {appMode !== 'game' && (
               <div
-                className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md shrink-0"
+                className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md shrink-0"
                 role="group"
                 aria-label="Choose instrument"
               >
@@ -3257,8 +3492,8 @@ export default function App() {
                     }}
                     className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       settings.instrument === inst
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                        ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     {label}
@@ -3269,7 +3504,7 @@ export default function App() {
           </div>
 
           <nav
-            className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md shrink-0"
+            className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md shrink-0"
             aria-label="Workspace mode"
           >
             <button
@@ -3277,8 +3512,8 @@ export default function App() {
               onClick={() => handleSwitchMode('practice')}
               className={`px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'practice'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               Practice
@@ -3288,8 +3523,8 @@ export default function App() {
               onClick={() => handleSwitchMode('songs')}
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'songs'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <Library className="w-3 h-3" />
@@ -3300,14 +3535,14 @@ export default function App() {
               onClick={() => handleSwitchMode('record')}
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'record'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <Circle
                 className={`w-2 h-2 ${
                   isRecording
-                    ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                    ? 'fill-[var(--cn-danger)] text-[var(--cn-danger)] animate-pulse'
                     : 'fill-[#DC2626] text-[#DC2626]'
                 }`}
               />
@@ -3318,16 +3553,95 @@ export default function App() {
               onClick={() => handleSwitchMode('game')}
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 appMode === 'game'
-                  ? 'bg-white text-[#0F6B4E] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-accent)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <Gamepad2 className="w-3 h-3" />
               Games
             </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('tuner')}
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                appMode === 'tuner'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-accent)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+              }`}
+            >
+              <Gauge className="w-3 h-3" />
+              Tuner
+            </button>
           </nav>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <div
+              className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md shrink-0"
+              role="group"
+              aria-label="Color theme"
+            >
+              {(
+                [
+                  { id: 'light' as ThemeMode, label: 'Light', title: 'Light Conservatory theme' },
+                  { id: 'dark' as ThemeMode, label: 'Black', title: 'Black / Obsidian dark theme' },
+                  { id: 'dark-blue' as ThemeMode, label: 'Blue', title: 'Midnight Dark-Blue theme' },
+                ] as const
+              ).map((t) => {
+                const active = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSettings((s) => ({ ...s, theme: t.id }))}
+                    aria-pressed={active}
+                    title={t.title}
+                    className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? t.id === 'dark-blue'
+                          ? 'bg-[#17305C] text-[#7DD3FC] shadow-sm'
+                          : t.id === 'dark'
+                          ? 'bg-[#1F2430] text-[#F5F5F4] shadow-sm'
+                          : 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                    }`}
+                  >
+                    {t.id === 'light' ? (
+                      <Sun className="w-3 h-3" />
+                    ) : t.id === 'dark' ? (
+                      <Moon className="w-3 h-3" />
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-[#38BDF8] shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="hidden md:inline">{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHeaderColorsMenu((v) => !v)}
+              aria-expanded={showHeaderColorsMenu}
+              title="Color options: note colors & app theme"
+              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showHeaderColorsMenu || settings.colorNotes
+                  ? 'border-[var(--cn-accent)]/50 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Colors</span>
+              {settings.colorNotes && (
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  {getNoteColorLegend(isDarkTheme).slice(0, 3).map((sw) => (
+                    <span
+                      key={sw.note}
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: sw.color }}
+                    />
+                  ))}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => toggleSetting('autoScroll')}
@@ -3335,8 +3649,8 @@ export default function App() {
               title={settings.autoScroll ? 'Auto-scroll is on — click to disable' : 'Auto-scroll is off — click to enable'}
               className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 settings.autoScroll
-                  ? 'border-[#0F6B4E]/35 bg-[#0F6B4E]/10 text-[#0F6B4E]'
-                  : 'border-[#D6D3CD] bg-white text-[#78716C] hover:text-[#1C1917]'
+                  ? 'border-[var(--cn-accent)]/40 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <ChevronsDown className="w-3 h-3" />
@@ -3348,28 +3662,122 @@ export default function App() {
                 type="button"
                 onClick={stopMic}
                 title="Microphone is active — click to mute"
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--cn-danger)] animate-pulse" />
                 <span className="hidden md:inline">Mic live</span>
                 <span className="md:hidden">Mic</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => toggleMenuMinimized('header')}
+              aria-expanded={true}
+              title="Minimize top navigation menu"
+              className="inline-flex items-center justify-center p-1 rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors shrink-0 cursor-pointer"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
+        )}
+
+        {/* Expandable Header Color Options Drawer (never clipped on narrow screens) */}
+        {!minimizedMenus.header && showHeaderColorsMenu && (
+          <div className="border-t border-[var(--cn-border)] bg-[var(--cn-surface-soft)]">
+            <div className="max-w-[1200px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Color notes toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.colorNotes}
+                  onClick={() => toggleSetting('colorNotes')}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    settings.colorNotes
+                      ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                      : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
+                  }`}
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                  Color notes: {settings.colorNotes ? 'On' : 'Off'}
+                </button>
+
+                {/* Diverse non-red 7-note swatch strip */}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+                  {getNoteColorLegend(isDarkTheme).map((item) => (
+                    <span
+                      key={item.note}
+                      className={`inline-flex items-center gap-1 font-mono font-semibold ${
+                        settings.colorNotes ? 'text-[var(--cn-ink)]' : 'text-[var(--cn-ink-subtle)] opacity-75'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.note}
+                      <span className="font-sans font-normal text-[var(--cn-ink-subtle)]">{item.solfege}</span>
+                    </span>
+                  ))}
+                  <span className="text-[10px] text-[var(--cn-ink-subtle)] hidden sm:inline">
+                    (Red reserved for errors)
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div
+                  className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md border border-[var(--cn-border)]"
+                  role="group"
+                  aria-label="Theme color"
+                >
+                  {(
+                    [
+                      { id: 'light' as ThemeMode, label: 'Light' },
+                      { id: 'dark' as ThemeMode, label: 'Black' },
+                      { id: 'dark-blue' as ThemeMode, label: 'Blue' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSettings((s) => ({ ...s, theme: t.id }))}
+                      className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer ${
+                        settings.theme === t.id
+                          ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                          : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowHeaderColorsMenu(false)}
+                  aria-label="Close color menu"
+                  className="p-1 rounded-md text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       <main
-        className={`flex-1 w-full mx-auto px-4 sm:px-6 transition-[max-width] duration-200 ${
+        className={`flex-1 w-full mx-auto px-2 sm:px-6 transition-[max-width] duration-200 ${
           appMode === 'practice' &&
           (workspaceLayout.mode === 'split' ||
             workspaceLayout.panels.some((p) => p.visible && p.span === 'half'))
             ? 'max-w-[1440px]'
             : 'max-w-[1200px]'
         } ${
-          appMode === 'practice' && workspaceLayout.mode === 'compact'
-            ? 'py-4 space-y-4'
-            : 'py-6 sm:py-8 space-y-6'
+          appMode === 'practice' && (workspaceLayout.mode === 'compact' || mobileDualView)
+            ? 'py-2.5 sm:py-4 space-y-2.5 sm:space-y-4'
+            : 'py-5 sm:py-8 space-y-5 sm:space-y-6'
         }`}
       >
         {appMode === 'record' ? (
@@ -3378,7 +3786,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchMode('practice')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Practice
@@ -3387,7 +3795,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openImportExportModal('import')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Import MIDI
@@ -3395,7 +3803,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowRecordInputPad((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                 >
                   {showRecordInputPad
                     ? settings.instrument === 'piano'
@@ -3414,8 +3822,8 @@ export default function App() {
                   onClick={() => setIsLogModalOpen(true)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     logErrorCount > 0
-                      ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
-                      : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                      ? 'border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] hover:opacity-90'
+                      : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                 >
                   <ScrollText className="w-3.5 h-3.5" />
@@ -3443,6 +3851,7 @@ export default function App() {
               loadedTakeId={loadedTakeId}
               canUndoEdit={recUndoStack.length > 0}
               colorNotes={settings.colorNotes}
+              isDarkTheme={isDarkTheme}
               onToggleColorNotes={() => toggleSetting('colorNotes')}
               autoScroll={settings.autoScroll}
               onToggleAutoScroll={() => toggleSetting('autoScroll')}
@@ -3479,8 +3888,8 @@ export default function App() {
             />
 
             {showRecordInputPad && (
-              <div className="bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-2">
-                <p className="text-xs text-[#57534E]">
+              <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.05)] space-y-2">
+                <p className="text-xs text-[var(--cn-ink-muted)]">
                   Isolated recording input — notes played here only go to the recorder and MIDI generator above (never affects Practice songs).
                 </p>
                 {settings.instrument === 'piano' ? (
@@ -3505,6 +3914,7 @@ export default function App() {
                     detectedMidi={latestPitch?.midi ?? null}
                     isWrongNote={false}
                     colorNotes={settings.colorNotes}
+                    isDarkTheme={isDarkTheme}
                     fluteModel={settings.fluteModel}
                     onFluteModelChange={handleFluteModelChange}
                     onPlayNote={handlePlayFluteNote}
@@ -3536,6 +3946,7 @@ export default function App() {
             hasCustomSongs={hasCustomSongs}
             initialViewMode={songsLibraryFilter.viewMode}
             initialCategory={songsLibraryFilter.category}
+            initialRegion={songsLibraryFilter.region}
             initialQuery={songsLibraryFilter.query}
             onFilterStateChange={setSongsLibraryFilter}
             onSelectSong={(id) => {
@@ -3570,10 +3981,61 @@ export default function App() {
             onRegisterSpectrumHandler={registerGameSpectrumHandler}
             onBackToPractice={() => handleSwitchMode('practice')}
           />
+        ) : appMode === 'tuner' ? (
+          <TunerView
+            mode={settings.instrument === 'piano' ? 'piano' : 'guitar'}
+            onModeChange={(nextTunerMode) => {
+              settingsRef.current = { ...settingsRef.current, instrument: nextTunerMode };
+              setSettings((s) => ({ ...s, instrument: nextTunerMode }));
+            }}
+            micActive={micActive}
+            micError={micError}
+            micPermission={micPermission}
+            rmsLevel={rmsLevel}
+            effectiveRmsThreshold={effectiveDetection.rmsThreshold}
+            sensitivityScale={settings.sensitivityScale}
+            onSensitivityScaleChange={(nextScale) =>
+              setSettings((s) => ({
+                ...s,
+                sensitivityScale: Math.max(0.4, Math.min(3.0, Math.round(nextScale * 100) / 100)),
+              }))
+            }
+            onStartMic={() => startMic(false)}
+            onStopMic={stopMic}
+            onRegisterMicHandler={registerTunerMicHandler}
+            onRegisterParams={registerTunerParams}
+          />
         ) : (
           <>
         {/* Song Header & Selector */}
-        <section id="sheet-music" className="space-y-5 scroll-mt-20">
+        <section id="sheet-music" className={minimizedMenus.songHeader ? 'space-y-2 scroll-mt-20' : 'space-y-5 scroll-mt-20'}>
+          {minimizedMenus.songHeader ? (
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: activeSongAccent }}
+                  aria-hidden="true"
+                />
+                <span className="font-serif text-sm font-semibold text-[var(--cn-ink)] truncate">
+                  {song.title}
+                </span>
+                <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)] whitespace-nowrap shrink-0 hidden sm:inline">
+                  {song.totalMeasures} bars · {progressPct}%
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleMenuMinimized('songHeader')}
+                aria-expanded={false}
+                title="Expand song header and controls"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                Show controls
+              </button>
+            </div>
+          ) : (
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-1.5">
               {isRenamingSongTitle && !BUILT_IN_SONG_IDS.has(song.id) ? (
@@ -3594,25 +4056,25 @@ export default function App() {
                     maxLength={100}
                     autoFocus
                     aria-label="Rename custom song"
-                    className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917] px-3 py-1 rounded-lg border border-[#0F6B4E] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 max-w-md"
+                    className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--cn-ink)] px-3 py-1 rounded-lg border border-[var(--cn-accent)] bg-[var(--cn-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 max-w-md"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] cursor-pointer"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsRenamingSongTitle(false)}
-                    className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:bg-[#F3F1EC] cursor-pointer"
+                    className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
                   >
                     Cancel
                   </button>
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917] [text-wrap:balance]">
+                  <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--cn-ink)] [text-wrap:balance]">
                     {song.title}
                   </h1>
                   {!BUILT_IN_SONG_IDS.has(song.id) && (
@@ -3623,7 +4085,7 @@ export default function App() {
                         setIsRenamingSongTitle(true);
                       }}
                       title="Rename this custom song"
-                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
                       Rename
@@ -3631,7 +4093,7 @@ export default function App() {
                   )}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--cn-ink-muted)]">
                 <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: activeSongAccent }}>
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
@@ -3641,6 +4103,15 @@ export default function App() {
                   {song.popularityRank ? `#${song.popularityRank} ` : ''}
                   {getSongCategoryLabel(song)}
                 </span>
+                {song.region && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--cn-ink-2)]">
+                      <Globe className="w-3 h-3 text-[var(--cn-ink-subtle)]" />
+                      {song.region}
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>{song.composer}</span>
                 <span aria-hidden="true">·</span>
@@ -3656,13 +4127,13 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span>{song.difficulty}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-xs tabular-nums text-[#1C1917]">
+                <span className="font-mono text-xs tabular-nums text-[var(--cn-ink)]">
                   {isLoadingSong ? 'Loading…' : `${matchedCount}/${playableEvents.length} (${progressPct}%)`}
                 </span>
                 {(completedCounts[song.id] ?? 0) > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[#0F6B4E] font-medium tabular-nums">
+                    <span className="text-[var(--cn-accent)] font-medium tabular-nums">
                       Done {completedCounts[song.id]}×
                     </span>
                   </>
@@ -3670,9 +4141,47 @@ export default function App() {
               </div>
             </div>
 
-            {/* Compact Song Switcher + Folded Actions & Layout */}
+            {/* Compact Song Switcher + Origin Filter + Folded Actions & Layout */}
             <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <label htmlFor="practice-region-filter" className="sr-only">
+                  Filter songs by origin
+                </label>
+                <select
+                  id="practice-region-filter"
+                  value={practiceRegionFilter}
+                  onChange={(e) => setPracticeRegionFilter(e.target.value as UrlSongRegion)}
+                  title="Filter quick song selector by origin / tradition"
+                  className="px-2.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)] cursor-pointer max-w-[140px]"
+                >
+                  <option value="all">All origins ({songs.length})</option>
+                  {(
+                    [
+                      'Israeli / Hebrew',
+                      'Italian',
+                      'English',
+                      'American',
+                      'French',
+                      'German / Austrian',
+                      'Spanish',
+                      'International',
+                    ] as SongRegion[]
+                  ).map((region) => {
+                    const count = practiceRegionCounts.get(region) ?? 0;
+                    if (count === 0) return null;
+                    return (
+                      <option key={region} value={region}>
+                        {region} ({count})
+                      </option>
+                    );
+                  })}
+                  {(practiceRegionCounts.get('Custom') ?? 0) > 0 && (
+                    <option value="Custom">
+                      Custom ({practiceRegionCounts.get('Custom')})
+                    </option>
+                  )}
+                </select>
+
                 <label htmlFor="song-picker" className="sr-only">
                   Quick switch song
                 </label>
@@ -3680,20 +4189,31 @@ export default function App() {
                   id="song-picker"
                   value={song.id}
                   onChange={(e) => handleSongChange(e.target.value)}
-                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F8F7F4] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer max-w-[230px]"
+                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)] cursor-pointer max-w-[230px]"
                 >
-                  {builtInOrdered.length > 0 && (
-                    <optgroup label={`Built-in (${builtInOrdered.length})`}>
-                      {builtInOrdered.map((s, idx) => (
+                  {practiceRegionFilter !== 'all' &&
+                    !filteredBuiltInForPicker.some((s) => s.id === song.id) &&
+                    !filteredCustomForPicker.some((s) => s.id === song.id) && (
+                      <option value={song.id}>Current: {song.title}</option>
+                    )}
+                  {filteredBuiltInForPicker.length > 0 && (
+                    <optgroup
+                      label={
+                        practiceRegionFilter === 'all'
+                          ? `Built-in (${filteredBuiltInForPicker.length})`
+                          : `${practiceRegionFilter} (${filteredBuiltInForPicker.length})`
+                      }
+                    >
+                      {filteredBuiltInForPicker.map((s, idx) => (
                         <option key={s.id} value={s.id}>
                           #{s.popularityRank ?? idx + 1} · {s.title}
                         </option>
                       ))}
                     </optgroup>
                   )}
-                  {customSongs.length > 0 && (
-                    <optgroup label={`Custom (${customSongs.length})`}>
-                      {customSongs.map((s) => (
+                  {filteredCustomForPicker.length > 0 && (
+                    <optgroup label={`Custom (${filteredCustomForPicker.length})`}>
+                      {filteredCustomForPicker.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.title}
                         </option>
@@ -3706,7 +4226,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchMode('songs')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Library className="w-3.5 h-3.5" />
                 All songs ({songs.length})
@@ -3718,8 +4238,8 @@ export default function App() {
                 aria-expanded={showSongActions}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   showSongActions
-                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                    : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                    ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                 }`}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -3737,8 +4257,8 @@ export default function App() {
                 aria-expanded={showLayoutControls}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   showLayoutControls
-                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                    : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                    ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
@@ -3749,16 +4269,27 @@ export default function App() {
                   <ChevronDown className="w-3 h-3" />
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => toggleMenuMinimized('songHeader')}
+                aria-expanded={true}
+                title="Minimize song header and controls"
+                className="inline-flex items-center justify-center p-2 rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors shrink-0 cursor-pointer"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
+          )}
 
-          {showSongActions && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E2DC] bg-white">
+          {!minimizedMenus.songHeader && showSongActions && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface)]">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setIsReplaceModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Add / replace song
@@ -3766,7 +4297,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openImportExportModal('import')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
                   Import / Export
@@ -3776,14 +4307,14 @@ export default function App() {
                   onClick={() => handleSwitchMode('record')}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isRecording
-                      ? 'border-[#B91C1C] bg-[#FEF2F2] text-[#B91C1C]'
-                      : 'border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC]'
+                      ? 'border-[var(--cn-danger)] bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]'
+                      : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                 >
                   <Circle
                     className={`w-2.5 h-2.5 ${
                       isRecording
-                        ? 'fill-[#B91C1C] text-[#B91C1C] animate-pulse'
+                        ? 'fill-[var(--cn-danger)] text-[var(--cn-danger)] animate-pulse'
                         : 'fill-[#DC2626] text-[#DC2626]'
                     }`}
                   />
@@ -3796,8 +4327,8 @@ export default function App() {
                   onClick={() => setIsLogModalOpen(true)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     logErrorCount > 0
-                      ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2]'
-                      : 'border-[#E5E2DC] bg-white text-[#57534E] hover:bg-[#F3F1EC]'
+                      ? 'border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] hover:opacity-90'
+                      : 'border-[var(--cn-border)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                 >
                   <ScrollText className="w-3.5 h-3.5" />
@@ -3807,7 +4338,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleRestoreDefaultSongs}
-                    className="text-xs text-[#57534E] hover:text-[#B91C1C] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="text-xs text-[var(--cn-ink-muted)] hover:text-[var(--cn-danger)] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     Clear custom ({customSongs.length})
                   </button>
@@ -3825,13 +4356,13 @@ export default function App() {
           )}
 
           {replaceNotice && (
-            <div className="flex items-center justify-between gap-3 py-2 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-xs font-medium">
+            <div className="flex items-center justify-between gap-3 py-2 px-3.5 rounded-lg bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] text-xs font-medium">
               <span>{replaceNotice}</span>
               <button
                 type="button"
                 onClick={() => setReplaceNotice(null)}
                 aria-label="Dismiss notice"
-                className="p-0.5 rounded hover:bg-[#0F6B4E]/10 cursor-pointer"
+                className="p-0.5 rounded hover:bg-[var(--cn-accent)]/15 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -3839,7 +4370,7 @@ export default function App() {
           )}
 
           {/* Folded Composable Workspace Toolbar */}
-          {showLayoutControls && (
+          {!minimizedMenus.songHeader && showLayoutControls && (
             <PracticeLayoutBar
               layout={workspaceLayout}
               instrument={settings.instrument}
@@ -3933,14 +4464,88 @@ export default function App() {
                 <div
                   key={panel.id}
                   style={{ borderTopWidth: '3px', borderTopColor: activeSongAccent }}
-                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] ${
-                    workspaceLayout.mode === 'compact' ? 'p-3.5 sm:p-4' : 'p-4 sm:p-6'
+                  className={`${colSpanClass} bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${
+                    workspaceLayout.mode === 'compact' || mobileDualView
+                      ? 'p-2.5 sm:p-4'
+                      : 'p-4 sm:p-6'
                   }`}
                 >
             {/* Compact inline transport & notation layer toolbar */}
+            {minimizedMenus.scoreToolbar ? (
+              <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--cn-border-subtle)]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleTogglePlayAlong}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isPlayAlong
+                        ? 'bg-[var(--cn-accent-2)] text-white'
+                        : 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
+                    }`}
+                  >
+                    {isPlayAlong ? <Square className="w-3 h-3 fill-current" /> : <Radio className="w-3 h-3" />}
+                    {isPlayAlong ? 'Stop' : 'Start'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleDemoPlay}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isPlayingDemo
+                        ? 'bg-[var(--cn-accent-2)] text-white'
+                        : 'bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                    }`}
+                  >
+                    {isPlayingDemo ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                    {isPlayingDemo ? 'Stop' : 'Listen'}
+                  </button>
+                  <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)] tabular-nums whitespace-nowrap">
+                    {settings.bpm} BPM
+                  </span>
+                  {currentOctaveShift !== 0 && (
+                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] tabular-nums whitespace-nowrap">
+                      Oct {formatOctaveShift(currentOctaveShift)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={toggleFretboardPopup}
+                    aria-pressed={isFretboardPopup}
+                    title={isFretboardPopup ? 'Hide instrument popup' : 'Show instrument popup'}
+                    className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isFretboardPopup
+                        ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                        : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)]'
+                    }`}
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    {isFretboardPopup
+                      ? 'Hide'
+                      : settings.instrument === 'piano'
+                      ? 'Piano'
+                      : settings.instrument === 'flute'
+                      ? 'Flute'
+                      : 'Guitar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleMenuMinimized('scoreToolbar')}
+                    aria-expanded={false}
+                    title="Expand score toolbar"
+                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    Toolbar
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div
-              className={`flex flex-wrap items-center justify-between gap-3 border-b border-[#EFECE6] ${
-                workspaceLayout.mode === 'compact' ? 'pb-3 mb-3' : 'pb-5 mb-5'
+              className={`flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-[var(--cn-border-subtle)] ${
+                workspaceLayout.mode === 'compact' || mobileDualView
+                  ? 'pb-2 mb-2 sm:pb-3 sm:mb-3'
+                  : 'pb-5 mb-5'
               }`}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -3958,8 +4563,8 @@ export default function App() {
                   }
                   className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isPlayAlong
-                      ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                      : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+                      ? 'bg-[var(--cn-accent-2)] text-white hover:opacity-90'
+                      : 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
                   }`}
                 >
                   {isPlayAlong ? (
@@ -3980,8 +4585,8 @@ export default function App() {
                   onClick={handleToggleDemoPlay}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isPlayingDemo
-                      ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                      : 'bg-[#1C1917] text-white hover:bg-[#292524]'
+                      ? 'bg-[var(--cn-accent-2)] text-white hover:opacity-90'
+                      : 'bg-[var(--cn-ink)] text-[var(--cn-canvas)] hover:opacity-90'
                   }`}
                 >
                   {isPlayingDemo ? (
@@ -4001,19 +4606,19 @@ export default function App() {
                   type="button"
                   onClick={handleHearTarget}
                   disabled={!targetNote || targetNote.isRest}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#1C1917] hover:bg-[#F8F7F4] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   Hear note
                 </button>
 
-                <div className="h-5 w-px bg-[#E5E2DC] mx-1 hidden sm:block" />
+                <div className="h-5 w-px bg-[var(--cn-border)] mx-1 hidden sm:block" />
 
                 <button
                   type="button"
                   onClick={handlePrev}
                   aria-label="Previous note"
-                  className="p-2 rounded-lg border border-[#E5E2DC] text-[#44403C] hover:bg-[#F8F7F4] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -4021,7 +4626,7 @@ export default function App() {
                   type="button"
                   onClick={handleSkip}
                   aria-label="Skip to next note"
-                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-[#E5E2DC] text-[#44403C] hover:bg-[#F8F7F4] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                   Skip
@@ -4030,12 +4635,12 @@ export default function App() {
                   type="button"
                   onClick={handleReset}
                   aria-label="Restart song"
-                  className="p-2 rounded-lg border border-[#E5E2DC] text-[#44403C] hover:bg-[#F8F7F4] transition-colors cursor-pointer"
+                  className="p-2 rounded-lg border border-[var(--cn-border)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
 
-                <div className="h-5 w-px bg-[#E5E2DC] mx-1 hidden sm:block" />
+                <div className="h-5 w-px bg-[var(--cn-border)] mx-1 hidden sm:block" />
 
                 {/* Practice & Play Speed controls */}
                 <div
@@ -4043,14 +4648,14 @@ export default function App() {
                   role="group"
                   aria-label="Practice and playback speed"
                 >
-                  <div className="inline-flex items-center rounded-lg border border-[#E5E2DC] bg-[#FBFAF7]">
+                  <div className="inline-flex items-center rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)]">
                     <button
                       type="button"
                       onClick={() => handleSetBpm(settings.bpm - 4)}
                       disabled={settings.bpm <= 36}
                       aria-label="Decrease speed by 4 BPM"
                       title="Slower (-4 BPM)"
-                      className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
+                      className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
@@ -4058,7 +4663,7 @@ export default function App() {
                       type="button"
                       onClick={() => handleSetBpm(song.defaultBpm)}
                       title={`Practice / play speed (song default: ${song.defaultBpm} BPM). Click to reset to 1×.`}
-                      className="px-2 py-1 font-mono text-xs font-semibold tabular-nums text-[#1C1917] hover:bg-[#ECEAE4] transition-colors whitespace-nowrap cursor-pointer"
+                      className="px-2 py-1 font-mono text-xs font-semibold tabular-nums text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       {settings.bpm} BPM
                     </button>
@@ -4068,7 +4673,49 @@ export default function App() {
                       disabled={settings.bpm >= 220}
                       aria-label="Increase speed by 4 BPM"
                       title="Faster (+4 BPM)"
-                      className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
+                      className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Per-song octave shift (-2..+2) */}
+                  <div
+                    className={`inline-flex items-center rounded-lg border ${
+                      currentOctaveShift !== 0
+                        ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)]'
+                        : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)]'
+                    }`}
+                    role="group"
+                    aria-label="Shift song octave up or down"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleShiftSongOctave(currentOctaveShift - 1)}
+                      disabled={currentOctaveShift <= MIN_OCTAVE_SHIFT}
+                      aria-label="Shift song down one octave"
+                      title="Shift down 1 octave (-12 semitones)"
+                      className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShiftSongOctave(0)}
+                      title={`Octave shift saved for "${song.title}" (${formatOctaveShift(currentOctaveShift)} oct / ${currentOctaveShift * 12} st). Click to reset to 0.`}
+                      className={`px-2 py-1 font-mono text-xs font-semibold tabular-nums hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap cursor-pointer ${
+                        currentOctaveShift !== 0 ? 'text-[var(--cn-accent)]' : 'text-[var(--cn-ink)]'
+                      }`}
+                    >
+                      Oct {formatOctaveShift(currentOctaveShift)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShiftSongOctave(currentOctaveShift + 1)}
+                      disabled={currentOctaveShift >= MAX_OCTAVE_SHIFT}
+                      aria-label="Shift song up one octave"
+                      title="Shift up 1 octave (+12 semitones)"
+                      className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
@@ -4076,10 +4723,10 @@ export default function App() {
 
                   {/* Compact playback volume boost (0%–300%) */}
                   <div
-                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[#E5E2DC] bg-[#FBFAF7]"
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)]"
                     title="Playback volume (up to 300% boost with soft limiter)"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-[#57534E] shrink-0" />
+                    <Volume2 className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] shrink-0" />
                     <label htmlFor="toolbar-volume-slider" className="sr-only">
                       Playback volume
                     </label>
@@ -4098,23 +4745,95 @@ export default function App() {
                       }
                       className="studio-slider w-16 sm:w-20"
                     />
-                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[#1C1917] w-9 text-right">
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--cn-ink)] w-9 text-right">
                       {Math.round(settings.playbackVolume * 100)}%
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Fold toggle buttons for Display options & Measure Loop */}
-              <div className="flex items-center gap-1.5 ml-auto">
+              {/* Quick Guitar Notes/Tab view switcher + Fit both (mobile) + Display/Loop toggles */}
+              <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                    {settings.instrument === 'guitar' && (
+                      <div
+                        className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-lg border border-[var(--cn-border)]"
+                        role="group"
+                        aria-label="Guitar notation view"
+                      >
+                        {(
+                          [
+                            ['staff', 'Notes'],
+                            ['both', 'Notes+Tab'],
+                            ['tabs', 'Tab'],
+                          ] as const
+                        ).map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
+                            title={
+                              mode === 'staff'
+                                ? 'Show only musical notes (standard notation)'
+                                : mode === 'tabs'
+                                ? 'Show only guitar tablature'
+                                : 'Show both musical notes and guitar tabs'
+                            }
+                            className={`px-2 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              settings.notationView === mode
+                                ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Direct instrument popup toggle (disabled by default) */}
+                    <button
+                      type="button"
+                      onClick={toggleFretboardPopup}
+                      aria-pressed={isFretboardPopup}
+                      title={isFretboardPopup ? 'Hide floating instrument popup' : 'Open floating instrument popup'}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isFretboardPopup
+                          ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                          : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
+                      }`}
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      {isFretboardPopup
+                        ? `Hide ${settings.instrument === 'piano' ? 'piano' : settings.instrument === 'flute' ? 'flute' : 'guitar'}`
+                        : `Show ${settings.instrument === 'piano' ? 'piano' : settings.instrument === 'flute' ? 'flute' : 'guitar'}`}
+                    </button>
+
+                    {/* Small-screen quick toggle to keep both Notes/Tabs and inline Instrument visible together */}
+                    {workspaceLayout.panels.some((p) => p.id === 'instrument' && p.visible) && (
+                      <button
+                        type="button"
+                        onClick={() => setMobileDualView((v) => !v)}
+                        aria-pressed={mobileDualView}
+                        title="Keep both the notes/tabs and the instrument visible together on small screens"
+                        className={`lg:hidden inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          mobileDualView
+                            ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                            : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)]'
+                        }`}
+                      >
+                        <Rows2 className="w-3.5 h-3.5" />
+                        Fit both
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setShowScoreDisplayOptions((v) => !v)}
                       aria-expanded={showScoreDisplayOptions}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         showScoreDisplayOptions
-                          ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                          : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                          ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                          : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                       }`}
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -4132,10 +4851,10 @@ export default function App() {
                       aria-expanded={showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         loop.enabled || isBarSelectMode || pendingLoopStart !== null
-                          ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E] font-semibold'
+                          ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] font-semibold'
                           : showLoopControls
-                          ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                          : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                          ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                          : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                       }`}
                     >
                       <Repeat className="w-3.5 h-3.5" />
@@ -4148,19 +4867,30 @@ export default function App() {
                         <ChevronDown className="w-3 h-3" />
                       )}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleMenuMinimized('scoreToolbar')}
+                      aria-expanded={true}
+                      title="Minimize score toolbar"
+                      className="inline-flex items-center justify-center p-1.5 rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors shrink-0 cursor-pointer"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
+            )}
 
                 {/* Folded Display Options & Speed Multipliers */}
-                {showScoreDisplayOptions && (
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 mb-3.5 border-b border-[#EFECE6]">
+                {!minimizedMenus.scoreToolbar && showScoreDisplayOptions && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 mb-3.5 border-b border-[var(--cn-border-subtle)]">
                     <div className="flex flex-wrap items-center gap-2">
                       {settings.instrument === 'piano' ? (
                         <div
-                          className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg"
+                          className="flex items-center gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg"
                           title="Choose which hand(s) drive cursor advancement (both hands are always shown)"
                         >
-                          <span className="pl-2 pr-1 text-[11px] font-medium text-[#78716C] whitespace-nowrap hidden sm:inline">
+                          <span className="pl-2 pr-1 text-[11px] font-medium text-[var(--cn-ink-subtle)] whitespace-nowrap hidden sm:inline">
                             Advance on:
                           </span>
                           {(
@@ -4181,8 +4911,8 @@ export default function App() {
                               }}
                               className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 settings.pianoHandPractice === mode
-                                  ? 'bg-white text-[#1C1917] shadow-sm'
-                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                               }`}
                             >
                               {label}
@@ -4190,18 +4920,18 @@ export default function App() {
                           ))}
                         </div>
                       ) : settings.instrument === 'flute' ? (
-                        <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECEAE4] text-[#44403C]">
+                        <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[var(--cn-surface-well)] text-[var(--cn-ink-2)]">
                           {settings.fluteModel === 'yamaha-yrs24b'
                             ? 'Yamaha YRS-24B · 8va (A4=442)'
                             : 'Concert Treble Staff'}
                         </span>
                       ) : (
-                        <div className="flex items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                        <div className="flex items-center gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
                           {(
                             [
-                              ['staff', 'Staff'],
-                              ['tabs', 'Tabs'],
-                              ['both', 'Both'],
+                              ['staff', 'Notes only'],
+                              ['both', 'Notes + Tab'],
+                              ['tabs', 'Tab only'],
                             ] as const
                           ).map(([mode, label]) => (
                             <button
@@ -4210,8 +4940,8 @@ export default function App() {
                               onClick={() => setSettings((s) => ({ ...s, notationView: mode }))}
                               className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                                 settings.notationView === mode
-                                  ? 'bg-white text-[#1C1917] shadow-sm'
-                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                               }`}
                             >
                               {label}
@@ -4220,10 +4950,10 @@ export default function App() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F3F1EC] rounded-lg">
+                      <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--cn-surface-muted)] rounded-lg">
                         {(
                           [
-                            ['showNoteNames', 'Notes'],
+                            ['showNoteNames', settings.instrument === 'guitar' ? 'Note labels' : 'Notes'],
                             ['showSolfege', 'Solfège'],
                             ['showLyrics', 'Lyrics'],
                             [
@@ -4246,8 +4976,8 @@ export default function App() {
                             onClick={() => toggleSetting(key)}
                             className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                               settings[key]
-                                ? 'bg-white text-[#1C1917] shadow-sm'
-                                : 'text-[#78716C] hover:text-[#1C1917]'
+                                ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                : 'text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)]'
                             }`}
                           >
                             {label}
@@ -4257,7 +4987,7 @@ export default function App() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4]">
+                      <div className="inline-flex items-center p-0.5 rounded-lg bg-[var(--cn-surface-well)]">
                         {([0.5, 0.75, 1, 1.25, 1.5] as const).map((mult) => {
                           const targetBpm = Math.max(
                             36,
@@ -4272,8 +5002,8 @@ export default function App() {
                               title={`${mult}× song speed (${targetBpm} BPM)`}
                               className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                                 isActive
-                                  ? 'bg-white text-[#1C1917] shadow-sm'
-                                  : 'text-[#57534E] hover:text-[#1C1917]'
+                                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                               }`}
                             >
                               {mult}×
@@ -4285,42 +5015,43 @@ export default function App() {
                       <button
                         type="button"
                         onClick={toggleFretboardPopup}
+                        aria-pressed={isFretboardPopup}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           isFretboardPopup
-                            ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E]'
-                            : 'border-[#E5E2DC] bg-white text-[#44403C] hover:bg-[#F8F7F4]'
+                            ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                            : 'border-[var(--cn-border)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                         }`}
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
-                        Pop out{' '}
+                        {isFretboardPopup ? 'Hide' : 'Show'}{' '}
                         {settings.instrument === 'piano'
-                          ? 'keyboard'
+                          ? 'keyboard popup'
                           : settings.instrument === 'flute'
-                          ? 'fingering'
-                          : 'fretboard'}
+                          ? 'fingering popup'
+                          : 'fretboard popup'}
                       </button>
                     </div>
                   </div>
                 )}
 
             {/* Folded measure loop selector (auto-opens when looping or picking bars) */}
-            {(showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#EFECE6]">
+            {!minimizedMenus.scoreToolbar && (showLoopControls || loop.enabled || isBarSelectMode || pendingLoopStart !== null) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--cn-border-subtle)]">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleToggleLoop}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     loop.enabled
-                      ? 'border-[#0F6B4E] bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
-                      : 'border-[#E5E2DC] bg-white text-[#44403C] hover:bg-[#F8F7F4]'
+                      ? 'border-[var(--cn-accent)] bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
+                      : 'border-[var(--cn-border)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                 >
                   <Repeat className="w-3.5 h-3.5" />
                   {loop.enabled ? 'Loop on' : 'Loop'}
                 </button>
 
-                <div className="flex items-center gap-1.5 text-xs text-[#57534E]">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--cn-ink-muted)]">
                   <label htmlFor="loop-from" className="font-medium">
                     From
                   </label>
@@ -4328,7 +5059,7 @@ export default function App() {
                     id="loop-from"
                     value={loopBounds.startMeasure}
                     onChange={(e) => handleLoopStartChange(Number(e.target.value))}
-                    className="px-2 py-1 text-xs font-mono font-semibold rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer"
+                    className="px-2 py-1 text-xs font-mono font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)] cursor-pointer"
                   >
                     {Array.from({ length: song.totalMeasures }, (_, i) => i + 1).map((m) => (
                       <option key={m} value={m}>
@@ -4343,7 +5074,7 @@ export default function App() {
                     id="loop-to"
                     value={loopBounds.endMeasure}
                     onChange={(e) => handleLoopEndChange(Number(e.target.value))}
-                    className="px-2 py-1 text-xs font-mono font-semibold rounded-md border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E] cursor-pointer"
+                    className="px-2 py-1 text-xs font-mono font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)] cursor-pointer"
                   >
                     {Array.from({ length: song.totalMeasures }, (_, i) => i + 1).map((m) => (
                       <option key={m} value={m}>
@@ -4356,7 +5087,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleLoopCurrentMeasure}
-                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   This bar
                 </button>
@@ -4373,8 +5104,8 @@ export default function App() {
                   }}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isBarSelectMode || pendingLoopStart !== null
-                      ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8] font-semibold'
-                      : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6]'
+                      ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)] font-semibold'
+                      : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                   title="Click or drag bar X to bar Y directly on the score"
                 >
@@ -4385,14 +5116,14 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleClearLoop}
-                    className="text-xs text-[#57534E] hover:text-[#1C1917] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer ml-1"
+                    className="text-xs text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer ml-1"
                   >
                     Clear
                   </button>
                 )}
               </div>
 
-              <span className="text-xs text-[#78716C] font-mono tabular-nums">
+              <span className="text-xs text-[var(--cn-ink-subtle)] font-mono tabular-nums">
                 {pendingLoopStart !== null
                   ? `Start: m.${pendingLoopStart} — click end bar on score (or m.${pendingLoopStart} again)`
                   : isBarSelectMode
@@ -4405,14 +5136,21 @@ export default function App() {
             )}
 
             {/* Progress bar across entire piece */}
-            <div className="mb-5 h-1 w-full bg-[#EFECE6] rounded-full overflow-hidden">
+            <div className="mb-2.5 sm:mb-4 h-1 w-full bg-[var(--cn-border-subtle)] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#0F6B4E] transition-[width] duration-200"
+                className="h-full bg-[var(--cn-accent)] transition-[width] duration-200"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
-            {/* Notation stage: Piano Grand Staff or Guitar Staff/Tabs/Both */}
+            {/* Notation stage: scrollable viewport-capped on small screens in Fit-both mode so Instrument stays visible below */}
+            <div
+              className={
+                mobileDualView && workspaceLayout.panels.some((p) => p.id === 'instrument' && p.visible)
+                  ? 'max-h-[42svh] overflow-y-auto overscroll-contain lg:max-h-none lg:overflow-visible pr-0.5'
+                  : undefined
+              }
+            >
             {settings.instrument === 'piano' ? (
               <PianoGrandStaff
                 song={song}
@@ -4483,24 +5221,25 @@ export default function App() {
                 instrument={settings.instrument}
               />
             )}
+            </div>
 
             {settings.colorNotes && (
-              <div className="mt-4 pt-3 border-t border-[#EFECE6] flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px]">
-                <span className="font-semibold text-[#57534E]">Note colors:</span>
-                {NATURAL_NOTE_COLOR_LEGEND.map((item) => (
-                  <span key={item.note} className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#1C1917]">
+              <div className="mt-4 pt-3 border-t border-[var(--cn-border-subtle)] flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px]">
+                <span className="font-semibold text-[var(--cn-ink-muted)]">Note colors:</span>
+                {getNoteColorLegend(isDarkTheme).map((item) => (
+                  <span key={item.note} className="inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--cn-ink)]">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: item.color }}
                     />
                     {item.note}
-                    <span className="font-sans font-normal text-[#78716C]">{item.solfege}</span>
+                    <span className="font-sans font-normal text-[var(--cn-ink-subtle)]">{item.solfege}</span>
                   </span>
                 ))}
               </div>
             )}
 
-            <p className="mt-4 text-xs text-[#78716C]">
+            <p className="mt-4 text-xs text-[var(--cn-ink-subtle)]">
               {settings.instrument === 'piano'
                 ? 'Grand Staff pairs treble clef (Right Hand, emerald) with bass clef (Left Hand, cobalt) · Change the chord or LH pattern below to update both staves live'
                 : settings.instrument === 'flute'
@@ -4526,7 +5265,7 @@ export default function App() {
               return (
                 <section
                   key={panel.id}
-                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]`}
+                  className={`${colSpanClass} bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-4 sm:p-6 shadow-[0_1px_2px_rgba(0,0,0,0.06)]`}
                 >
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                     <div className="lg:col-span-7">
@@ -4555,12 +5294,12 @@ export default function App() {
             />
           </div>
 
-          <div className="lg:col-span-5 pt-4 lg:border-l lg:border-[#E5E2DC] lg:pl-8 space-y-5">
+          <div className="lg:col-span-5 pt-4 lg:border-l lg:border-[var(--cn-border)] lg:pl-8 space-y-5">
             <div>
-              <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
+              <h2 className="font-serif text-lg font-semibold text-[var(--cn-ink)]">
                 Practice Settings
               </h2>
-              <p className="text-xs text-[#78716C] mt-0.5">
+              <p className="text-xs text-[var(--cn-ink-subtle)] mt-0.5">
                 {settings.instrument === 'piano'
                   ? 'Adjust how the play cursor listens and waits for your piano.'
                   : settings.instrument === 'flute'
@@ -4569,17 +5308,48 @@ export default function App() {
               </p>
             </div>
 
+            {/* Color Theme */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Color theme</span>
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
+                {(
+                  [
+                    { id: 'light', label: 'Light' },
+                    { id: 'dark', label: 'Black' },
+                    { id: 'dark-blue', label: 'Dark Blue' },
+                  ] as const
+                ).map((t) => {
+                  const active = settings.theme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSettings((s) => ({ ...s, theme: t.id }))}
+                      aria-pressed={active}
+                      className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                          : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Cursor Mode */}
             <div className="space-y-2">
-              <span className="text-xs font-medium text-[#57534E]">Cursor progression</span>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+              <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Cursor progression</span>
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
                 <button
                   type="button"
                   onClick={() => handleSetPlayMode('wait')}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.playMode === 'wait'
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   Wait for note
@@ -4589,8 +5359,8 @@ export default function App() {
                   onClick={() => handleSetPlayMode('free')}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.playMode === 'free'
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   Steady tempo
@@ -4600,15 +5370,15 @@ export default function App() {
 
             {/* Octave Matching */}
             <div className="space-y-2">
-              <span className="text-xs font-medium text-[#57534E]">Pitch matching</span>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+              <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Pitch matching</span>
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
                 <button
                   type="button"
                   onClick={() => setSettings((s) => ({ ...s, matchMode: 'guitar-8vb' }))}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.matchMode === 'guitar-8vb'
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   {settings.instrument === 'piano' || settings.instrument === 'flute'
@@ -4620,8 +5390,8 @@ export default function App() {
                   onClick={() => setSettings((s) => ({ ...s, matchMode: 'any-octave' }))}
                   className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     settings.matchMode === 'any-octave'
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   Any octave
@@ -4633,10 +5403,10 @@ export default function App() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="inline-volume-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="inline-volume-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Playback volume
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     {Math.round(settings.playbackVolume * 100)}%
                     {settings.playbackVolume > 1.05 ? ' (Boost)' : ''}
                   </span>
@@ -4657,10 +5427,10 @@ export default function App() {
 
               <div className="space-y-2">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="bpm-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="bpm-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Practice / play speed
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     {settings.bpm} BPM ·{' '}
                     {(settings.bpm / Math.max(1, song.defaultBpm))
                       .toFixed(2)
@@ -4692,8 +5462,8 @@ export default function App() {
                         onClick={() => handleSetBpm(targetBpm)}
                         className={`px-2 py-1 text-[11px] font-mono font-semibold rounded-md border transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#0F6B4E] bg-[#0F6B4E]/10 text-[#0F6B4E]'
-                            : 'border-[#E5E2DC] bg-white text-[#57534E] hover:text-[#1C1917]'
+                            ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                            : 'border-[var(--cn-border)] bg-[var(--cn-surface)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                         }`}
                       >
                         {mult === 1 ? `1× (${song.defaultBpm})` : `${mult}×`}
@@ -4705,10 +5475,10 @@ export default function App() {
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="tol-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="tol-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Tuning tolerance
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     ±{settings.centsTolerance} cents
                   </span>
                 </div>
@@ -4731,10 +5501,10 @@ export default function App() {
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="sens-scale-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="sens-scale-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Detection sensitivity scale
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     {settings.sensitivityScale.toFixed(1)}× ·{' '}
                     {settings.sensitivityScale >= 1.8
                       ? 'High'
@@ -4758,7 +5528,7 @@ export default function App() {
                   }
                   className="studio-slider w-full"
                 />
-                <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#78716C]">
+                <div className="flex justify-between text-[11px] font-mono tabular-nums text-[var(--cn-ink-subtle)]">
                   <span>Gate {(effectiveDetection.rmsThreshold * 1000).toFixed(1)} mRMS</span>
                   <span>Clarity ≥ {Math.round((1 - effectiveDetection.yinThreshold) * 100)}%</span>
                 </div>
@@ -4766,10 +5536,10 @@ export default function App() {
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="sens-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="sens-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Base noise gate
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     {Math.round(settings.micSensitivity * 1000)} mRMS
                   </span>
                 </div>
@@ -4792,10 +5562,10 @@ export default function App() {
 
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
-                  <label htmlFor="hold-slider" className="font-medium text-[#57534E]">
+                  <label htmlFor="hold-slider" className="font-medium text-[var(--cn-ink-muted)]">
                     Note hold time
                   </label>
-                  <span className="font-mono tabular-nums text-[#1C1917]">
+                  <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                     {settings.holdDurationMs} ms
                   </span>
                 </div>
@@ -4818,14 +5588,14 @@ export default function App() {
             </div>
 
             <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
-              <span className="text-xs font-medium text-[#57534E]">
+              <span className="text-xs font-medium text-[var(--cn-ink-muted)]">
                 Auto-scroll active staff line
               </span>
               <input
                 type="checkbox"
                 checked={settings.autoScroll}
                 onChange={() => toggleSetting('autoScroll')}
-                className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
+                className="accent-[var(--cn-accent)] w-4 h-4 cursor-pointer"
               />
             </label>
           </div>
@@ -4839,18 +5609,22 @@ export default function App() {
                 <section
                   key={panel.id}
                   id="guitar-map"
-                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] scroll-mt-20 ${
-                    workspaceLayout.mode === 'compact' ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
+                  className={`${colSpanClass} bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl scroll-mt-20 ${
+                    mobileDualView && !isFretboardPopup
+                      ? 'sticky bottom-0 z-20 lg:static shadow-[0_-6px_24px_rgba(0,0,0,0.12)] lg:shadow-[0_1px_2px_rgba(0,0,0,0.06)] p-2.5 sm:p-4 max-h-[42svh] overflow-y-auto lg:max-h-none lg:overflow-visible'
+                      : workspaceLayout.mode === 'compact'
+                      ? 'shadow-[0_1px_2px_rgba(0,0,0,0.06)] p-3.5 sm:p-4'
+                      : 'shadow-[0_1px_2px_rgba(0,0,0,0.06)] p-4 sm:p-5'
                   }`}
                 >
                   {settings.instrument === 'piano' ? (
                     isFretboardPopup ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-sm text-[var(--cn-ink-muted)]">
                         <span>Piano keyboard is open in a floating popup window.</span>
                         <button
                           type="button"
                           onClick={toggleFretboardPopup}
-                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                         >
                           Dock back here
                         </button>
@@ -4876,12 +5650,12 @@ export default function App() {
                     )
                   ) : settings.instrument === 'flute' ? (
                     isFretboardPopup ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-sm text-[var(--cn-ink-muted)]">
                         <span>Flute fingering chart is open in a floating popup window.</span>
                         <button
                           type="button"
                           onClick={toggleFretboardPopup}
-                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                         >
                           Dock back here
                         </button>
@@ -4892,6 +5666,7 @@ export default function App() {
                         detectedMidi={latestPitch?.midi ?? null}
                         isWrongNote={feedback.kind === 'wrong-note'}
                         colorNotes={settings.colorNotes}
+                        isDarkTheme={isDarkTheme}
                         fluteModel={settings.fluteModel}
                         onFluteModelChange={handleFluteModelChange}
                         onPlayNote={handlePlayFluteNote}
@@ -4903,12 +5678,12 @@ export default function App() {
                       />
                     )
                   ) : isFretboardPopup ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[#D6D3CD] bg-[#FBFAF7] text-sm text-[#57534E]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 py-4 px-5 rounded-xl border border-dashed border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-sm text-[var(--cn-ink-muted)]">
                       <span>Classical guitar fingerboard is open in a floating popup window.</span>
                       <button
                         type="button"
                         onClick={toggleFretboardPopup}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white border border-[#D6D3CD] text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
                       >
                         Dock back here
                       </button>
@@ -4938,31 +5713,31 @@ export default function App() {
                 <section
                   key={panel.id}
                   id="practice-tips"
-                  className={`${colSpanClass} bg-white border border-[#E5E2DC] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6 scroll-mt-20`}
+                  className={`${colSpanClass} bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6 scroll-mt-20`}
                 >
                   {settings.instrument === 'piano' ? (
                     <>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           01. Pairing both hands
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
-                          Start with <strong className="text-[#1C1917]">Single Bass</strong> or <strong className="text-[#1C1917]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
+                          Start with <strong className="text-[var(--cn-ink)]">Single Bass</strong> or <strong className="text-[var(--cn-ink)]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           02. Reading the Grand Staff
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           The top treble clef guides your right hand (emerald) at true concert pitch, while the lower bass clef updates live to show your chosen left-hand voicing (cobalt).
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           03. Explore chords live
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Click any right-hand key on the piano (or press A–K on your computer keyboard) to instantly see and hear matching left-hand chords and accompaniment styles.
                         </p>
                       </div>
@@ -4971,26 +5746,26 @@ export default function App() {
                     settings.fluteModel === 'yamaha-yrs24b' ? (
                       <>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             01. Yamaha YRS-24B specs
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
-                            Key of C beginner soprano recorder with <strong className="text-[#1C1917]">Baroque (English)</strong> fingering · tuned to <strong className="text-[#1C1917]">A4 = 442 Hz</strong> · 12.88 in long, ~3.2 oz ABS body.
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
+                            Key of C beginner soprano recorder with <strong className="text-[var(--cn-ink)]">Baroque (English)</strong> fingering · tuned to <strong className="text-[var(--cn-ink)]">A4 = 442 Hz</strong> · 12.88 in long, ~3.2 oz ABS body.
                           </p>
                         </div>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             02. Reading 8va &amp; forked F
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
-                            Soprano recorder sounds one octave above written treble clef (marked with <span className="italic">8</span> above). On Baroque fingering, low F uses <strong className="text-[#1C1917]">T·1·2·3 | 4·–·6·7</strong>.
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
+                            Soprano recorder sounds one octave above written treble clef (marked with <span className="italic">8</span> above). On Baroque fingering, low F uses <strong className="text-[var(--cn-ink)]">T·1·2·3 | 4·–·6·7</strong>.
                           </p>
                         </div>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             03. Breath &amp; mic placement
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                             Use gentle &ldquo;du&rdquo; air for low notes and pinch the back thumb hole for upper register (E5–D6 written). Keep your mic 40–60 cm away; tracker reads up to 2600 Hz @ 442 Hz.
                           </p>
                         </div>
@@ -4998,26 +5773,26 @@ export default function App() {
                     ) : (
                       <>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             01. Breath &amp; embouchure
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                             Keep shoulders relaxed and aim a steady, focused airstream across the far edge of the embouchure hole. Use warm, gentle air for Low (C4–B4) and slightly faster air for Middle/High octaves.
                           </p>
                         </div>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             02. Reading concert pitch
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
-                            Concert flute reads standard treble clef at sounding pitch (no <span className="italic">8</span> below). Toggle <strong className="text-[#1C1917]">Register</strong> hints above the staff to spot octave shifts quickly.
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
+                            Concert flute reads standard treble clef at sounding pitch (no <span className="italic">8</span> below). Toggle <strong className="text-[var(--cn-ink)]">Register</strong> hints above the staff to spot octave shifts quickly.
                           </p>
                         </div>
                         <div className="space-y-1.5">
-                          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                             03. Microphone placement
                           </h3>
-                          <p className="text-sm text-[#57534E] leading-relaxed">
+                          <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                             Place your mic 30–60 cm to the side of the headjoint so breath blasts don&apos;t clip the level meter. The pitch tracker supports flute and recorder notes up to 2600 Hz.
                           </p>
                         </div>
@@ -5026,26 +5801,26 @@ export default function App() {
                   ) : (
                     <>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           01. Clean nylon tone
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           {song.practiceTip}
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           02. Reading guitar sheet music
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Classical guitar music is written in treble clef one octave higher than it sounds (shown by the small <span className="italic">8</span> below the clef). Switch to Any octave if you hum or test with a piano.
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           03. Quiet-room microphone tips
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Seat your device near the soundhole and raise the noise gate slightly if fan noise flickers the needle. Use Space to hear the note or arrow keys to step freely.
                         </p>
                       </div>
@@ -5098,8 +5873,8 @@ export default function App() {
           const activeTab = activeToolsTab && tabs.some((t) => t.id === activeToolsTab) ? activeToolsTab : null;
 
           return (
-            <section className="bg-white border border-[#E5E2DC] rounded-2xl shadow-[0_1px_2px_rgba(28,25,23,0.04)] overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#FBFAF7] border-b border-[#EFECE6]">
+            <section className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl shadow-[0_1px_2px_rgba(0,0,0,0.06)] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[var(--cn-surface-soft)] border-b border-[var(--cn-border-subtle)]">
                 <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Practice tools">
                   {tabs.map((tab) => {
                     const isOpen = activeTab === tab.id;
@@ -5112,10 +5887,10 @@ export default function App() {
                         onClick={() => setActiveToolsTab((curr) => (curr === tab.id ? null : tab.id))}
                         className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           isOpen
-                            ? 'bg-[#1C1917] text-white'
+                            ? 'bg-[var(--cn-ink)] text-[var(--cn-surface)]'
                             : tab.id === 'logs' && logErrorCount > 0
-                            ? 'text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2]'
-                            : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#EFECE6]'
+                            ? 'text-[var(--cn-danger)] bg-[var(--cn-danger-soft)] hover:opacity-90'
+                            : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)]'
                         }`}
                       >
                         {tab.label}
@@ -5127,7 +5902,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveToolsTab(null)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#78716C] hover:text-[#1C1917] px-2 py-1 rounded-md hover:bg-[#EFECE6] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)] px-2 py-1 rounded-md hover:bg-[var(--cn-surface-well)] cursor-pointer"
                   >
                     Hide
                     <ChevronUp className="w-3.5 h-3.5" />
@@ -5167,15 +5942,45 @@ export default function App() {
                 <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-4">
                     <div className="space-y-2">
-                      <span className="text-xs font-medium text-[#57534E]">Cursor progression</span>
-                      <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                      <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Color theme</span>
+                      <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
+                        {(
+                          [
+                            { id: 'light', label: 'Light' },
+                            { id: 'dark', label: 'Black' },
+                            { id: 'dark-blue', label: 'Dark Blue' },
+                          ] as const
+                        ).map((t) => {
+                          const active = settings.theme === t.id;
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setSettings((s) => ({ ...s, theme: t.id }))}
+                              aria-pressed={active}
+                              className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                              }`}
+                            >
+                              {t.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Cursor progression</span>
+                      <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
                         <button
                           type="button"
                           onClick={() => handleSetPlayMode('wait')}
                           className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                             settings.playMode === 'wait'
-                              ? 'bg-white text-[#1C1917] shadow-sm'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
+                              ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                              : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                           }`}
                         >
                           Wait for note
@@ -5185,8 +5990,8 @@ export default function App() {
                           onClick={() => handleSetPlayMode('free')}
                           className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                             settings.playMode === 'free'
-                              ? 'bg-white text-[#1C1917] shadow-sm'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
+                              ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                              : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                           }`}
                         >
                           Steady tempo
@@ -5195,15 +6000,15 @@ export default function App() {
                     </div>
 
                     <div className="space-y-2">
-                      <span className="text-xs font-medium text-[#57534E]">Pitch matching</span>
-                      <div className="grid grid-cols-2 gap-1 p-1 bg-[#ECEAE4] rounded-lg">
+                      <span className="text-xs font-medium text-[var(--cn-ink-muted)]">Pitch matching</span>
+                      <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--cn-surface-well)] rounded-lg">
                         <button
                           type="button"
                           onClick={() => setSettings((s) => ({ ...s, matchMode: 'guitar-8vb' }))}
                           className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                             settings.matchMode === 'guitar-8vb'
-                              ? 'bg-white text-[#1C1917] shadow-sm'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
+                              ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                              : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                           }`}
                         >
                           {settings.instrument === 'piano' || settings.instrument === 'flute'
@@ -5215,8 +6020,8 @@ export default function App() {
                           onClick={() => setSettings((s) => ({ ...s, matchMode: 'any-octave' }))}
                           className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                             settings.matchMode === 'any-octave'
-                              ? 'bg-white text-[#1C1917] shadow-sm'
-                              : 'text-[#57534E] hover:text-[#1C1917]'
+                              ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                              : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                           }`}
                         >
                           Any octave
@@ -5225,14 +6030,14 @@ export default function App() {
                     </div>
 
                     <label className="flex items-center justify-between pt-1 cursor-pointer select-none">
-                      <span className="text-xs font-medium text-[#57534E]">
+                      <span className="text-xs font-medium text-[var(--cn-ink-muted)]">
                         Auto-scroll active staff line
                       </span>
                       <input
                         type="checkbox"
                         checked={settings.autoScroll}
                         onChange={() => toggleSetting('autoScroll')}
-                        className="accent-[#0F6B4E] w-4 h-4 cursor-pointer"
+                        className="accent-[var(--cn-accent)] w-4 h-4 cursor-pointer"
                       />
                     </label>
                   </div>
@@ -5240,10 +6045,10 @@ export default function App() {
                   <div className="space-y-4">
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
-                        <label htmlFor="drawer-volume-slider" className="font-medium text-[#57534E]">
+                        <label htmlFor="drawer-volume-slider" className="font-medium text-[var(--cn-ink-muted)]">
                           Playback volume
                         </label>
-                        <span className="font-mono tabular-nums text-[#1C1917]">
+                        <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                           {Math.round(settings.playbackVolume * 100)}%
                           {settings.playbackVolume > 1.05 ? ' (Boost)' : ''}
                         </span>
@@ -5263,10 +6068,10 @@ export default function App() {
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
-                        <label htmlFor="drawer-bpm-slider" className="font-medium text-[#57534E]">
+                        <label htmlFor="drawer-bpm-slider" className="font-medium text-[var(--cn-ink-muted)]">
                           Practice / play speed
                         </label>
-                        <span className="font-mono tabular-nums text-[#1C1917]">
+                        <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                           {settings.bpm} BPM
                         </span>
                       </div>
@@ -5283,10 +6088,10 @@ export default function App() {
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
-                        <label htmlFor="drawer-tol-slider" className="font-medium text-[#57534E]">
+                        <label htmlFor="drawer-tol-slider" className="font-medium text-[var(--cn-ink-muted)]">
                           Tuning tolerance
                         </label>
-                        <span className="font-mono tabular-nums text-[#1C1917]">
+                        <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                           ±{settings.centsTolerance} cents
                         </span>
                       </div>
@@ -5305,10 +6110,10 @@ export default function App() {
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
-                        <label htmlFor="drawer-sens-slider" className="font-medium text-[#57534E]">
+                        <label htmlFor="drawer-sens-slider" className="font-medium text-[var(--cn-ink-muted)]">
                           Detection sensitivity scale
                         </label>
-                        <span className="font-mono tabular-nums text-[#1C1917]">
+                        <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                           {settings.sensitivityScale.toFixed(1)}×
                         </span>
                       </div>
@@ -5327,10 +6132,10 @@ export default function App() {
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex justify-between text-xs">
-                        <label htmlFor="drawer-hold-slider" className="font-medium text-[#57534E]">
+                        <label htmlFor="drawer-hold-slider" className="font-medium text-[var(--cn-ink-muted)]">
                           Note hold time
                         </label>
-                        <span className="font-mono tabular-nums text-[#1C1917]">
+                        <span className="font-mono tabular-nums text-[var(--cn-ink)]">
                           {settings.holdDurationMs} ms
                         </span>
                       </div>
@@ -5356,26 +6161,26 @@ export default function App() {
                   {settings.instrument === 'piano' ? (
                     <>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           01. Pairing both hands
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
-                          Start with <strong className="text-[#1C1917]">Single Bass</strong> or <strong className="text-[#1C1917]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
+                          Start with <strong className="text-[var(--cn-ink)]">Single Bass</strong> or <strong className="text-[var(--cn-ink)]">Open Fifth</strong> on beat 1 while your right hand plays the melody. Once steady, upgrade to Broken Chord or Alberti Bass.
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           02. Reading the Grand Staff
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           The top treble clef guides your right hand (emerald) at true concert pitch, while the lower bass clef updates live to show your chosen left-hand voicing (cobalt).
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           03. Explore chords live
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Click any right-hand key on the piano (or press A–K on your computer keyboard) to instantly see and hear matching left-hand chords and accompaniment styles.
                         </p>
                       </div>
@@ -5383,28 +6188,28 @@ export default function App() {
                   ) : settings.instrument === 'flute' ? (
                     <>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           01. Breath &amp; tone
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Use gentle, steady air for low notes and slightly faster air (or pinched thumb hole on recorder) for upper octaves.
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           02. Reading pitch
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           {settings.fluteModel === 'yamaha-yrs24b'
                             ? 'Yamaha YRS-24B soprano recorder sounds one octave above written treble clef (A4 = 442 Hz, Baroque fingering).'
                             : 'Concert flute reads standard treble clef at sounding pitch. Toggle Register inside Display to spot octave shifts.'}
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           03. Mic placement
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Keep the mic 40–60 cm to the side so breath blasts never clip the signal. Tracking supports notes up to 2600 Hz.
                         </p>
                       </div>
@@ -5412,24 +6217,24 @@ export default function App() {
                   ) : (
                     <>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           01. Clean nylon tone
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">{song.practiceTip}</p>
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">{song.practiceTip}</p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           02. Reading guitar sheet music
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Classical guitar music is written in treble clef one octave higher than it sounds. Switch to Any octave if you hum or test with a piano.
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+                        <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                           03. Quiet-room mic tips
                         </h3>
-                        <p className="text-sm text-[#57534E] leading-relaxed">
+                        <p className="text-sm text-[var(--cn-ink-muted)] leading-relaxed">
                           Seat your device near the soundhole and raise the noise gate slightly if fan noise flickers the needle. Use Space to hear the note or arrow keys to step freely.
                         </p>
                       </div>
@@ -5468,7 +6273,7 @@ export default function App() {
                 width: isGuitarPopup ? `${dynamicGuitarWidth}px` : undefined,
                 maxWidth: 'calc(100vw - 24px)',
               }}
-              className="fixed z-50 bg-white border border-[#D6D3CD] rounded-2xl shadow-2xl overflow-hidden"
+              className="fixed z-50 bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] rounded-2xl shadow-2xl overflow-hidden"
               role="dialog"
               aria-label={
                 settings.instrument === 'piano'
@@ -5483,10 +6288,10 @@ export default function App() {
                 onPointerMove={handlePopupPointerMove}
                 onPointerUp={handlePopupPointerUp}
                 onPointerCancel={handlePopupPointerUp}
-                className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[#F8F7F4] border-b border-[#E5E2DC] cursor-grab active:cursor-grabbing select-none touch-none"
+                className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[var(--cn-surface-soft)] border-b border-[var(--cn-border)] cursor-grab active:cursor-grabbing select-none touch-none"
               >
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917]">
-                  <GripHorizontal className="w-4 h-4 text-[#78716C]" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--cn-ink)]">
+                  <GripHorizontal className="w-4 h-4 text-[var(--cn-ink-subtle)]" />
                   <span>
                     {settings.instrument === 'piano'
                       ? 'Piano Keyboard'
@@ -5494,15 +6299,15 @@ export default function App() {
                       ? 'Flute Fingering Chart'
                       : 'Guitar Fingerboard'}
                   </span>
-                  <span className="font-normal text-[#78716C] hidden sm:inline">
+                  <span className="font-normal text-[var(--cn-ink-subtle)] hidden sm:inline">
                     · Drag to move{isGuitarPopup ? ' · Resize corner to scale' : ''}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsFretboardPopup(false)}
-                  aria-label="Close popup and dock instrument"
-                  className="p-1 rounded-md text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] transition-colors cursor-pointer"
+                  aria-label="Close instrument popup"
+                  className="p-1 rounded-md text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -5533,6 +6338,7 @@ export default function App() {
                     detectedMidi={latestPitch?.midi ?? null}
                     isWrongNote={feedback.kind === 'wrong-note'}
                     colorNotes={settings.colorNotes}
+                    isDarkTheme={isDarkTheme}
                     fluteModel={settings.fluteModel}
                     onFluteModelChange={handleFluteModelChange}
                     onPlayNote={handlePlayFluteNote}
@@ -5570,7 +6376,7 @@ export default function App() {
                   onPointerCancel={handlePopupResizePointerUp}
                   aria-label="Drag to resize fingerboard popup"
                   title="Drag horizontally to scale fingerboard"
-                  className="absolute bottom-1 right-1 w-5 h-5 flex items-end justify-end p-1 text-[#A8A29E] hover:text-[#1C1917] cursor-nwse-resize touch-none"
+                  className="absolute bottom-1 right-1 w-5 h-5 flex items-end justify-end p-1 text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)] cursor-nwse-resize touch-none"
                 >
                   <svg viewBox="0 0 12 12" className="w-3 h-3" aria-hidden="true">
                     <path
@@ -5590,13 +6396,15 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#E5E2DC] mt-10">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#78716C]">
+      <footer className="border-t border-[var(--cn-border)] mt-10">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--cn-ink-subtle)]">
           <span>Corda Note · Classical guitar, two-hand piano &amp; concert flute trainer</span>
           <div className="flex flex-wrap items-center gap-4">
             <span>
               {appMode === 'game'
                 ? 'Guitar Games · Pick a drill to practice pitch, memory, and chord switches'
+                : appMode === 'tuner'
+                ? 'Instrument Tuner · Calibrated guitar & 88-key piano tuning with reference tones'
                 : appMode === 'songs'
                 ? 'Songs Library · Browse in Grid or List view with instant filtering'
                 : appMode === 'record'
@@ -5612,8 +6420,8 @@ export default function App() {
               onClick={() => setIsLogModalOpen(true)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 logErrorCount > 0
-                  ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] font-medium hover:bg-[#FEE2E2]'
-                  : 'border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC]'
+                  ? 'border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] font-medium hover:opacity-90'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)]'
               }`}
             >
               <ScrollText className="w-3.5 h-3.5" />
@@ -5637,7 +6445,7 @@ export default function App() {
       <ImportExportSongModal
         isOpen={isImportExportOpen}
         initialTab={importExportTab}
-        activeSong={song}
+        activeSong={rawSong}
         existingSongs={songs}
         customSongs={customSongs}
         instrument={settings.instrument}

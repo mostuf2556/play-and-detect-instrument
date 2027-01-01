@@ -41,6 +41,18 @@ export interface MusicEvent {
   beamGroup?: string;
 }
 
+export type SongRegion =
+  | 'Israeli / Hebrew'
+  | 'Italian'
+  | 'English'
+  | 'American'
+  | 'French'
+  | 'German / Austrian'
+  | 'Spanish'
+  | 'International';
+
+export type ThemeMode = 'light' | 'dark' | 'dark-blue';
+
 export interface Song {
   id: string;
   title: string;
@@ -57,6 +69,7 @@ export interface Song {
   measuresPerSystem: number;
   practiceTip: string;
   category?: 'rhyme' | 'classical' | 'folk' | 'study';
+  region?: SongRegion;
   popularityRank?: number;
   accentColor?: string;
   events: MusicEvent[];
@@ -145,6 +158,7 @@ export type FeedbackState =
   | { kind: 'complete' };
 
 export interface PracticeSettings {
+  theme: ThemeMode;
   instrument: InstrumentMode;
   fluteModel: FluteModel;
   pianoHandPractice: PianoHandPractice;
@@ -210,20 +224,37 @@ export const GUITAR_STRINGS: GuitarStringInfo[] = [
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
-// High-contrast, Boomwhacker-inspired pitch-class palette tuned for warm ivory paper
+// Diverse, non-red pitch-class palette tuned for warm ivory paper.
+// Avoids error-crimson hues so wrong-note indicators stay unmistakable.
 export const NOTE_COLORS: readonly string[] = [
-  '#C81E1E', // C  (Do)  - ruby red
-  '#9F1239', // C#       - deep rose
-  '#C2410C', // D  (Re)  - burnt orange
-  '#B45309', // D#       - amber
-  '#A16207', // E  (Mi)  - deep goldenrod
-  '#15803D', // F  (Fa)  - forest green
-  '#0F766E', // F#       - teal
-  '#0369A1', // G  (Sol) - ocean blue
-  '#1D4ED8', // G#       - cobalt
-  '#4338CA', // A  (La)  - indigo
-  '#6D28D9', // A#       - violet
-  '#A21CAF', // B  (Ti)  - plum magenta
+  '#D4660B', // C  (Do)  - warm orange
+  '#C29305', // C#       - ochre gold
+  '#5B9F13', // D  (Re)  - fresh lime green
+  '#149042', // D#       - forest emerald
+  '#0E9180', // E  (Mi)  - ocean teal
+  '#0C7CC2', // F  (Fa)  - sky cerulean
+  '#1B55DA', // F#       - cobalt blue
+  '#553AD4', // G  (Sol) - electric indigo
+  '#8222CF', // G#       - royal violet
+  '#AB20AB', // A  (La)  - orchid purple
+  '#425C76', // A#       - cool steel slate
+  '#7E4F1B', // B  (Ti)  - warm bronze
+];
+
+// High-luminance diverse non-red pitch-class palette for dark & midnight-blue themes
+export const NOTE_COLORS_DARK: readonly string[] = [
+  '#FB923C', // C  (Do)  - bright tangerine
+  '#FACC15', // C#       - sunlit yellow
+  '#A3E635', // D  (Re)  - vivid lime
+  '#34D399', // D#       - mint emerald
+  '#2DD4BF', // E  (Mi)  - bright aqua teal
+  '#38BDF8', // F  (Fa)  - sky blue
+  '#60A5FA', // F#       - bright cobalt
+  '#818CF8', // G  (Sol) - periwinkle indigo
+  '#A78BFA', // G#       - bright violet
+  '#E879F9', // A  (La)  - bright orchid
+  '#94A3B8', // A#       - cool silver slate
+  '#D6A26D', // B  (Ti)  - warm sand bronze
 ];
 
 export const NATURAL_NOTE_COLOR_LEGEND: Array<{ note: string; solfege: string; color: string }> = [
@@ -236,10 +267,25 @@ export const NATURAL_NOTE_COLOR_LEGEND: Array<{ note: string; solfege: string; c
   { note: 'B', solfege: 'Ti', color: NOTE_COLORS[11] },
 ];
 
-export function getNoteColorByMidi(midi: number | undefined | null): string {
-  if (midi === undefined || midi === null || !Number.isFinite(midi)) return '#1C1917';
+export function getNoteColorLegend(isDark = false): Array<{ note: string; solfege: string; color: string }> {
+  const palette = isDark ? NOTE_COLORS_DARK : NOTE_COLORS;
+  return [
+    { note: 'C', solfege: 'Do', color: palette[0] },
+    { note: 'D', solfege: 'Re', color: palette[2] },
+    { note: 'E', solfege: 'Mi', color: palette[4] },
+    { note: 'F', solfege: 'Fa', color: palette[5] },
+    { note: 'G', solfege: 'Sol', color: palette[7] },
+    { note: 'A', solfege: 'La', color: palette[9] },
+    { note: 'B', solfege: 'Ti', color: palette[11] },
+  ];
+}
+
+export function getNoteColorByMidi(midi: number | undefined | null, isDark = false): string {
+  if (midi === undefined || midi === null || !Number.isFinite(midi)) {
+    return isDark ? '#F5F5F4' : '#1C1917';
+  }
   const pc = ((Math.round(midi) % 12) + 12) % 12;
-  return NOTE_COLORS[pc];
+  return isDark ? NOTE_COLORS_DARK[pc] : NOTE_COLORS[pc];
 }
 
 export const FINGER_NAMES: Record<number, string> = {

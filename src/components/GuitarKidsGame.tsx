@@ -860,15 +860,15 @@ const ChordShapeMiniCard: React.FC<{
       aria-pressed={selected}
       className={`group relative flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors cursor-pointer ${
         selected
-          ? 'border-[#6D28D9] bg-[#F5F2FF] shadow-sm'
-          : 'border-[#E5E2DC] bg-[#FBFAF7] hover:border-[#7C3AED]/60 hover:bg-white'
+          ? 'border-[#7C3AED] bg-[var(--cn-accent-2-soft)] shadow-sm'
+          : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] hover:border-[#7C3AED]/60 hover:bg-[var(--cn-surface)]'
       }`}
     >
       <span
         className={`absolute top-1.5 right-1.5 flex items-center justify-center w-4 h-4 rounded-full border transition-colors ${
           selected
-            ? 'border-[#6D28D9] bg-[#6D28D9] text-white'
-            : 'border-[#D6D3CD] bg-white text-transparent group-hover:border-[#A8A29E]'
+            ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+            : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-transparent group-hover:border-[var(--cn-ink-subtle)]'
         }`}
         aria-hidden="true"
       >
@@ -939,7 +939,7 @@ const ChordShapeMiniCard: React.FC<{
         })}
       </svg>
 
-      <span className="text-[11px] font-medium leading-tight text-[#1C1917] line-clamp-2">
+      <span className="text-[11px] font-medium leading-tight text-[var(--cn-ink)] line-clamp-2">
         {shape.label}
       </span>
     </button>
@@ -2045,36 +2045,36 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
     return (
       <section className="space-y-5" aria-label="Fretboard Drop Game">
         {/* Compact Header */}
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-xl">
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[#1C1917]">
+              <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--cn-ink)]">
                 Fretboard Drop
               </h1>
-              <p className="text-sm text-[#57534E]">
+              <p className="text-sm text-[var(--cn-ink-2)]">
                 Pick a falling direction and which chord shapes to include (if any), then play with your guitar mic.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-5 text-sm shrink-0">
               <div>
-                <div className="text-xs text-[#78716C]">Stars</div>
-                <div className="font-serif text-2xl font-semibold text-[#1C1917] tabular-nums flex items-center gap-1.5">
+                <div className="text-xs text-[var(--cn-ink-muted)]">Stars</div>
+                <div className="font-serif text-2xl font-semibold text-[var(--cn-ink)] tabular-nums flex items-center gap-1.5">
                   <Star className="w-5 h-5 fill-[#D97706] text-[#D97706]" />
                   {saveData.totalStars}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[#78716C]">Best streak</div>
-                <div className="font-serif text-2xl font-semibold text-[#1C1917] tabular-nums flex items-center gap-1.5">
-                  <Flame className="w-5 h-5 text-[#C2410C]" />
+                <div className="text-xs text-[var(--cn-ink-muted)]">Best streak</div>
+                <div className="font-serif text-2xl font-semibold text-[var(--cn-ink)] tabular-nums flex items-center gap-1.5">
+                  <Flame className="w-5 h-5 text-[#EA580C]" />
                   {saveData.bestStreak}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={startCustomRound}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--cn-accent)] text-white text-sm font-semibold hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Play
@@ -2084,11 +2084,11 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         </div>
 
         {/* Focused Setup Card: Fall Direction + Chord Shapes */}
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-6">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-5 sm:p-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-6">
           {/* 1. Fall direction */}
           <div className="space-y-2.5">
-            <div className="flex items-center gap-2 text-[#1C1917]">
-              <ArrowRightLeft className="w-4 h-4 text-[#0F6B4E]" />
+            <div className="flex items-center gap-2 text-[var(--cn-ink)]">
+              <ArrowRightLeft className="w-4 h-4 text-[var(--cn-accent)]" />
               <h2 className="font-serif text-lg font-semibold">Falling direction</h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2102,12 +2102,12 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                     aria-pressed={active}
                     className={`flex flex-col items-start gap-0.5 rounded-xl border px-4 py-3 text-left transition-colors cursor-pointer ${
                       active
-                        ? 'border-[#0F6B4E] bg-[#F3FAF7] text-[#1C1917]'
-                        : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#57534E] hover:border-[#0F6B4E]/60 hover:text-[#1C1917]'
+                        ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-ink)]'
+                        : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:border-[var(--cn-accent)]/60 hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     <span className="text-sm font-semibold">{opt.label}</span>
-                    <span className="text-[11px] text-[#78716C]">{opt.hint}</span>
+                    <span className="text-[11px] text-[var(--cn-ink-muted)]">{opt.hint}</span>
                   </button>
                 );
               })}
@@ -2115,13 +2115,13 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           </div>
 
           {/* 2. Chord shapes picker */}
-          <div className="pt-5 border-t border-[#EFECE6] space-y-4">
+          <div className="pt-5 border-t border-[var(--cn-border-subtle)] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
+                <h2 className="font-serif text-lg font-semibold text-[var(--cn-ink)]">
                   Chord shapes
                 </h2>
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[var(--cn-ink-2)]">
                   {selectedCount === 0
                     ? 'None selected — game plays single notes only.'
                     : `${selectedCount} chord shape${selectedCount === 1 ? '' : 's'} included in the game.`}
@@ -2140,7 +2140,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                     key={btn.label}
                     type="button"
                     onClick={() => setChordGroupSelection(btn.action)}
-                    className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#E5E2DC] bg-[#F8F7F4] text-[#44403C] hover:border-[#6D28D9] hover:text-[#6D28D9] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-[var(--cn-border)] bg-[var(--cn-canvas)] text-[var(--cn-ink-2)] hover:border-[#7C3AED] hover:text-[#7C3AED] transition-colors cursor-pointer"
                   >
                     {btn.label}
                   </button>
@@ -2149,7 +2149,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             </div>
 
             {selectedCount > 0 && (
-              <div className="inline-flex p-0.5 rounded-lg bg-[#ECEAE4] gap-0.5">
+              <div className="inline-flex p-0.5 rounded-lg bg-[var(--cn-surface-well)] gap-0.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -2157,8 +2157,8 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                   }
                   className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     kidConfig.includeSingleNotesWithChords
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   Mix with single notes
@@ -2170,8 +2170,8 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                   }
                   className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     !kidConfig.includeSingleNotesWithChords
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   Chords only
@@ -2184,7 +2184,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                 const shapes = CHORD_SHAPES.filter((s) => s.sizeGroup === group.sizeGroup);
                 return (
                   <div key={group.sizeGroup} className="space-y-2">
-                    <div className="text-xs font-semibold text-[#57534E]">{group.title}</div>
+                    <div className="text-xs font-semibold text-[var(--cn-ink-2)]">{group.title}</div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
                       {shapes.map((shape) => (
                         <ChordShapeMiniCard
@@ -2202,9 +2202,9 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           </div>
 
           {/* Bottom Start Action */}
-          <div className="pt-4 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[#57534E]">
-              <span className="font-semibold text-[#1C1917]">{directionLabel}</span> ·{' '}
+          <div className="pt-4 border-t border-[var(--cn-border-subtle)] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-[var(--cn-ink-2)]">
+              <span className="font-semibold text-[var(--cn-ink)]">{directionLabel}</span> ·{' '}
               {selectedCount === 0
                 ? 'Single notes only'
                 : kidConfig.includeSingleNotesWithChords
@@ -2215,7 +2215,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               <button
                 type="button"
                 onClick={onBackToPractice}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Practice
@@ -2223,7 +2223,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               <button
                 type="button"
                 onClick={startCustomRound}
-                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--cn-accent)] text-white text-sm font-semibold hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Start Game
@@ -2243,17 +2243,17 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
     return (
       <section className="max-w-xl mx-auto py-4" aria-label="Round Summary">
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           <div className="space-y-2">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#0F6B4E]/10 text-[#0F6B4E] mx-auto">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] mx-auto">
               <Award className="w-8 h-8" />
             </div>
-            <p className="text-xs font-semibold text-[#0F6B4E]">
+            <p className="text-xs font-semibold text-[var(--cn-accent)]">
               {isCustomMode
                 ? `Custom Board · ${activeStageDef.description}`
                 : `${LEVEL_META[activeLevel].name} · Stage ${activeStageNum} Complete`}
             </p>
-            <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-3xl font-semibold text-[var(--cn-ink)]">
               Fretboard Cleared!
             </h2>
           </div>
@@ -2265,34 +2265,34 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                 className={`w-10 h-10 transition-transform ${
                   n <= roundStars
                     ? 'fill-[#D97706] text-[#D97706] scale-105'
-                    : 'text-[#E5E2DC]'
+                    : 'text-[var(--cn-border)]'
                 }`}
               />
             ))}
           </div>
 
-          <div className="grid grid-cols-4 gap-3 py-3 border-y border-[#EFECE6] text-center">
+          <div className="grid grid-cols-4 gap-3 py-3 border-y border-[var(--cn-border-subtle)] text-center">
             <div>
-              <div className="text-xs text-[#78716C]">Score</div>
-              <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
+              <div className="text-xs text-[var(--cn-ink-muted)]">Score</div>
+              <div className="font-mono text-xl font-semibold text-[var(--cn-ink)] tabular-nums">
                 {score}
               </div>
             </div>
             <div>
-              <div className="text-xs text-[#78716C]">Hits</div>
-              <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
+              <div className="text-xs text-[var(--cn-ink-muted)]">Hits</div>
+              <div className="font-mono text-xl font-semibold text-[var(--cn-ink)] tabular-nums">
                 {clearedCount}/{activeStageDef.roundLength}
               </div>
             </div>
             <div>
-              <div className="text-xs text-[#78716C]">Misses</div>
-              <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
+              <div className="text-xs text-[var(--cn-ink-muted)]">Misses</div>
+              <div className="font-mono text-xl font-semibold text-[var(--cn-ink)] tabular-nums">
                 {missesCount}
               </div>
             </div>
             <div>
-              <div className="text-xs text-[#78716C]">Streak</div>
-              <div className="font-mono text-xl font-semibold text-[#1C1917] tabular-nums">
+              <div className="text-xs text-[var(--cn-ink-muted)]">Streak</div>
+              <div className="font-mono text-xl font-semibold text-[var(--cn-ink)] tabular-nums">
                 {streak}
               </div>
             </div>
@@ -2303,7 +2303,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               <button
                 type="button"
                 onClick={() => startStageRound(activeLevel, activeStageNum + 1)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--cn-accent)] text-white text-sm font-semibold hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
                 Next Stage (Stage {activeStageNum + 1})
@@ -2316,8 +2316,8 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               }
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isCustomMode
-                  ? 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
-                  : 'border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                  ? 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
+                  : 'border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
               }`}
             >
               <RotateCcw className="w-4 h-4" />
@@ -2326,7 +2326,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             <button
               type="button"
               onClick={() => setScreen('TITLE_MENU')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3CD] bg-white text-sm font-medium text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-sm font-medium text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Back to Setup
             </button>
@@ -2343,20 +2343,20 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
     const isEndless = activeStageDef.roundLength === 0;
     return (
       <section className="max-w-xl mx-auto py-4" aria-label="Game Over">
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-[0_1px_2px_rgba(28,25,23,0.04)]">
           <div className="space-y-2">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#FEF2F2] text-[#B91C1C] mx-auto">
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] mx-auto">
               <XCircle className="w-8 h-8" />
             </div>
-            <p className="text-xs font-semibold text-[#B91C1C]">
+            <p className="text-xs font-semibold text-[var(--cn-danger)]">
               {isCustomMode
                 ? `Custom Board · ${activeStageDef.description}`
                 : `${LEVEL_META[activeLevel].name} · Stage ${activeStageNum}`}
             </p>
-            <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-3xl font-semibold text-[var(--cn-ink)]">
               Blocks Stacked Up!
             </h2>
-            <p className="text-sm text-[#57534E]">
+            <p className="text-sm text-[var(--cn-ink-2)]">
               {isEndless
                 ? `You shattered ${clearedCount} blocks · Score ${score}.`
                 : `You shattered ${clearedCount} of ${activeStageDef.roundLength} blocks · Score ${score}.`}
@@ -2369,7 +2369,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               onClick={() =>
                 isCustomMode ? startCustomRound() : startStageRound(activeLevel, activeStageNum)
               }
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--cn-accent)] text-white text-sm font-semibold hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
               Try Again
@@ -2377,7 +2377,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             <button
               type="button"
               onClick={() => setScreen('TITLE_MENU')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#D6D3CD] bg-white text-sm font-medium text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-sm font-medium text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Back to Setup
             </button>
@@ -2442,7 +2442,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         className={
           isFullscreen
             ? 'bg-[#1E1611] border border-[#3B2B20] rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0'
-            : 'bg-white border border-[#E5E2DC] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)]'
+            : 'bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
         }
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -2455,7 +2455,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             className={
               isFullscreen
                 ? 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
-                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer whitespace-nowrap shrink-0'
             }
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -2463,14 +2463,14 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           </button>
           <div
             className={`text-xs sm:text-sm flex flex-wrap items-center gap-2 ${
-              isFullscreen ? 'text-[#F5EFE6]' : 'text-[#1C1917]'
+              isFullscreen ? 'text-[#F5EFE6]' : 'text-[var(--cn-ink)]'
             }`}
           >
             <span className="font-semibold">
               {isCustomMode ? 'Custom Board' : LEVEL_META[activeLevel].name}
             </span>
-            <span aria-hidden="true" className={isFullscreen ? 'text-[#7A685A]' : 'text-[#A8A29E]'}>·</span>
-            <span className={isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'}>
+            <span aria-hidden="true" className={isFullscreen ? 'text-[#7A685A]' : 'text-[var(--cn-ink-subtle)]'}>·</span>
+            <span className={isFullscreen ? 'text-[#C8B8A3]' : 'text-[var(--cn-ink-muted)]'}>
               {isCustomMode
                 ? activeStageDef.description
                 : `Stage ${activeStageDef.stage}/${stageList.length}`}
@@ -2482,14 +2482,14 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           {isRelaxedMode ? (
             <span
               className={`text-xs font-semibold inline-flex items-center gap-1 ${
-                isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'
+                isFullscreen ? 'text-[#34D399]' : 'text-[var(--cn-accent)]'
               }`}
             >
               <Heart
                 className={`w-3.5 h-3.5 ${
                   isFullscreen
                     ? 'fill-[#34D399] text-[#34D399]'
-                    : 'fill-[#0F6B4E] text-[#0F6B4E]'
+                    : 'fill-[var(--cn-accent)] text-[var(--cn-accent)]'
                 }`}
               />
               Relaxed
@@ -2507,7 +2507,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                       ? 'fill-[#EF4444] text-[#EF4444]'
                       : isFullscreen
                       ? 'text-[#4A382B]'
-                      : 'text-[#D6D3CD]'
+                      : 'text-[var(--cn-border-strong)]'
                   }`}
                 />
               ))}
@@ -2516,7 +2516,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
           <span
             className={`font-mono tabular-nums font-semibold ${
-              isFullscreen ? 'text-[#FDE68A]' : 'text-[#1C1917]'
+              isFullscreen ? 'text-[#FDE68A]' : 'text-[var(--cn-ink)]'
             }`}
           >
             {score} pts
@@ -2524,7 +2524,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
           <span
             className={`font-mono tabular-nums inline-flex items-center gap-1 ${
-              isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
+              isFullscreen ? 'text-[#C8B8A3]' : 'text-[var(--cn-ink-muted)]'
             }`}
           >
             {isEndlessRound ? (
@@ -2538,7 +2538,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
           <span
             className={`font-mono tabular-nums font-semibold flex items-center gap-1 ${
-              isFullscreen ? 'text-[#FB923C]' : 'text-[#C2410C]'
+              isFullscreen ? 'text-[#FB923C]' : 'text-[#EA580C]'
             }`}
           >
             <Flame className="w-4 h-4" />
@@ -2551,7 +2551,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             className={
               isFullscreen
                 ? 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
-                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                : 'inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer whitespace-nowrap shrink-0'
             }
           >
             {screen === 'PAUSED' ? (
@@ -2575,10 +2575,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               micActive
                 ? isFullscreen
                   ? 'border-[#10B981]/60 bg-[#064E3B]/60 text-[#6EE7B7] hover:bg-[#065F46]/70'
-                  : 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E] hover:bg-[#E3F5ED]'
+                  : 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
                 : isFullscreen
                 ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
-                : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
             }`}
           >
             {micActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -2592,7 +2592,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isFullscreen
                 ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE] hover:bg-[#1E3A8A]/65'
-                : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
             }`}
           >
             {isFullscreen ? (
@@ -2613,7 +2613,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
       {/* Progress Strip */}
       <div
         className={`h-1.5 sm:h-2 w-full rounded-full overflow-hidden shrink-0 ${
-          isFullscreen ? 'bg-[#2B1F18]' : 'bg-[#ECEAE4]'
+          isFullscreen ? 'bg-[#2B1F18]' : 'bg-[var(--cn-surface-well)]'
         }`}
       >
         <div
@@ -2621,10 +2621,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             isEndlessRound
               ? isFullscreen
                 ? 'bg-[#10B981]/60'
-                : 'bg-[#0F6B4E]/55'
+                : 'bg-[var(--cn-accent)]/60'
               : isFullscreen
               ? 'bg-[#10B981]'
-              : 'bg-[#0F6B4E]'
+              : 'bg-[var(--cn-accent)]'
           }`}
           style={{ width: `${progressPct}%` }}
         />
@@ -2646,7 +2646,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         className={
           isFullscreen
             ? 'flex-1 min-h-0 flex flex-col gap-2'
-            : 'bg-white border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] space-y-3'
+            : 'bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] space-y-3'
         }
       >
         {/* Top prompt strip + Mini next preview */}
@@ -2660,19 +2660,19 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
             <div className="space-y-0.5 min-w-0">
               <div
                 className={`text-sm font-semibold flex flex-wrap items-center gap-2 ${
-                  isFullscreen ? 'text-[#F5EFE6]' : 'text-[#1C1917]'
+                  isFullscreen ? 'text-[#F5EFE6]' : 'text-[var(--cn-ink)]'
                 }`}
               >
                 {currentTarget?.isChord ? (
                   <>
-                    <span className={isFullscreen ? 'text-[#C4B5FD]' : 'text-[#6D28D9]'}>
+                    <span className={isFullscreen ? 'text-[#C4B5FD]' : 'text-[#8B5CF6]'}>
                       {currentTarget.shapeLabel}
                     </span>
                     <span
                       className={`text-xs font-mono px-2 py-0.5 rounded-md tabular-nums border ${
                         isFullscreen
                           ? 'text-[#6EE7B7] bg-[#064E3B]/55 border-[#10B981]/50'
-                          : 'text-[#0F6B4E] bg-[#F3FAF7] border-[#B7DFCF]'
+                          : 'text-[var(--cn-accent)] bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]/35'
                       }`}
                     >
                       {detectedChordCount}/{activeNotes.length} ringing
@@ -2686,13 +2686,13 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               </div>
               <div
                 className={`text-xs truncate ${
-                  isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
+                  isFullscreen ? 'text-[#C8B8A3]' : 'text-[var(--cn-ink-muted)]'
                 }`}
               >
                 {statusLine.text}
               </div>
               {!isFullscreen && (
-                <div className="text-[11px] text-[#78716C] inline-flex items-center gap-1">
+                <div className="text-[11px] text-[var(--cn-ink-subtle)] inline-flex items-center gap-1">
                   <ArrowDown className="w-3 h-3" />
                   <span>
                     {kidConfig.fallDirection === 'both'
@@ -2727,10 +2727,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               className={
                 isFullscreen
                   ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#4A382B] bg-[#281D16] text-[#F5EFE6] text-xs font-semibold hover:bg-[#33251C] transition-colors cursor-pointer whitespace-nowrap shrink-0'
-                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] text-xs font-semibold hover:bg-[#F3F1EC] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] text-xs font-semibold hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer whitespace-nowrap shrink-0'
               }
             >
-              <ArrowDown className={`w-3.5 h-3.5 ${isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'}`} />
+              <ArrowDown className={`w-3.5 h-3.5 ${isFullscreen ? 'text-[#34D399]' : 'text-[var(--cn-accent)]'}`} />
               {kidConfig.fallDirection === 'up-to-down'
                 ? 'Fall: Up → Down'
                 : kidConfig.fallDirection === 'right-to-left'
@@ -2750,10 +2750,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                 kidConfig.boardRotation !== 0
                   ? isFullscreen
                     ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE]'
-                    : 'border-[#1D4ED8] bg-[#F4F8FF] text-[#1E40AF]'
+                    : 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
                   : isFullscreen
                   ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
-                  : 'border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
               }`}
             >
               <RotateCw className="w-3.5 h-3.5" />
@@ -2765,7 +2765,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
               className={
                 isFullscreen
                   ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F5EFE6] text-[#1C1917] text-xs font-semibold hover:bg-white transition-colors cursor-pointer whitespace-nowrap shrink-0'
-                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1C1917] text-white text-xs font-semibold hover:bg-[#292524] transition-colors cursor-pointer whitespace-nowrap shrink-0'
+                  : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--cn-ink)] text-[var(--cn-canvas)] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0'
               }
             >
               <Volume2 className="w-3.5 h-3.5" />
@@ -2778,10 +2778,10 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                 showGuidePulse
                   ? isFullscreen
                     ? 'border-[#60A5FA]/60 bg-[#1E3A8A]/45 text-[#BFDBFE]'
-                    : 'border-[#1D4ED8] bg-[#F4F8FF] text-[#1E40AF]'
+                    : 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
                   : isFullscreen
                   ? 'border-[#4A382B] bg-[#281D16] text-[#F5EFE6] hover:bg-[#33251C]'
-                  : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -2792,7 +2792,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                 type="button"
                 onClick={() => setAllowTapHit((v) => !v)}
                 className={`text-xs font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0 ${
-                  isFullscreen ? 'text-[#93C5FD]' : 'text-[#1D4ED8]'
+                  isFullscreen ? 'text-[#93C5FD]' : 'text-[var(--cn-accent-2)]'
                 }`}
               >
                 {allowTapHit ? 'Tap-to-hit ON' : 'Enable tap-to-hit'}
@@ -2805,7 +2805,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
                   setKidConfig((p) => ({ ...p, allowTapAlways: !p.allowTapAlways }))
                 }
                 className={`text-xs font-medium hover:underline cursor-pointer whitespace-nowrap shrink-0 ${
-                  isFullscreen ? 'text-[#93C5FD]' : 'text-[#1D4ED8]'
+                  isFullscreen ? 'text-[#93C5FD]' : 'text-[var(--cn-accent-2)]'
                 }`}
               >
                 {kidConfig.allowTapAlways ? 'Tap + Mic ON' : 'Allow tap'}
@@ -4077,16 +4077,16 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
 
           {/* Paused Overlay */}
           {screen === 'PAUSED' && (
-            <div className="absolute inset-0 bg-[#1C1917]/55 backdrop-blur-[1px] flex items-center justify-center p-4">
-              <div className="bg-white border border-[#E5E2DC] rounded-2xl px-6 py-5 text-center space-y-3 shadow-lg max-w-xs w-full">
-                <h3 className="font-serif text-xl font-semibold text-[#1C1917]">Paused</h3>
-                <p className="text-xs text-[#57534E]">
+            <div className="absolute inset-0 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+              <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl px-6 py-5 text-center space-y-3 shadow-lg max-w-xs w-full">
+                <h3 className="font-serif text-xl font-semibold text-[var(--cn-ink)]">Paused</h3>
+                <p className="text-xs text-[var(--cn-ink-muted)]">
                   Position your fingers over the fretboard and press Resume!
                 </p>
                 <button
                   type="button"
                   onClick={() => setScreen('PLAYING')}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F6B4E] text-white text-sm font-semibold hover:bg-[#0B543D] transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--cn-accent)] text-white text-sm font-semibold hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   Resume
@@ -4099,7 +4099,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
         {/* Minimal Status Footer (NO note names!) */}
         <div
           className={`flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 ${
-            isFullscreen ? 'text-[#C8B8A3]' : 'text-[#57534E]'
+            isFullscreen ? 'text-[#C8B8A3]' : 'text-[var(--cn-ink-muted)]'
           }`}
         >
           <span>
@@ -4111,7 +4111,7 @@ export const GuitarKidsGame: React.FC<GuitarKidsGameProps> = ({
           {micActive && (
             <span
               className={`font-mono tabular-nums ${
-                isFullscreen ? 'text-[#34D399]' : 'text-[#0F6B4E]'
+                isFullscreen ? 'text-[#34D399]' : 'text-[var(--cn-accent)]'
               }`}
             >
               Mic live ·{' '}

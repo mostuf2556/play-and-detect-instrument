@@ -51,11 +51,17 @@ class StudioPianoSynth {
     return this.ctx;
   }
 
-  playMidi(midi: number, durationSec = 1.6, volume = 0.24, startOffsetSec = 0): void {
+  playMidi(
+    midi: number,
+    durationSec = 1.6,
+    volume = 0.24,
+    startOffsetSec = 0,
+    exactFreqHz?: number
+  ): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const freq = midiToFrequency(midi);
+    const freq = exactFreqHz && exactFreqHz > 0 ? exactFreqHz : midiToFrequency(midi);
     const startAt = ctx.currentTime + Math.max(0, startOffsetSec);
     // Lower bass strings ring longer and need brighter upper partials so they stay audible on small speakers
     const isBass = midi < 55;

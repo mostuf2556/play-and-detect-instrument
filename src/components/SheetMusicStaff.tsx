@@ -249,20 +249,22 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
     prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, settings.autoScroll]);
 
+  const isDarkTheme = settings.theme !== 'light';
+
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
-    if (ev.isRest) return '#44403C';
+    if (ev.isRest) return 'var(--cn-ink-2)';
     const noteMidi = ev.writtenMidi ?? ev.soundingMidi;
-    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi) : null;
+    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi, isDarkTheme) : null;
     if (idx === currentIndex && feedback.kind !== 'complete') {
-      if (feedback.kind === 'matched' || feedback.kind === 'holding') return '#0F6B4E';
-      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return '#B45309';
-      if (feedback.kind === 'wrong-note') return '#B91C1C';
-      return pitchColor ?? '#1D4ED8';
+      if (feedback.kind === 'matched' || feedback.kind === 'holding') return 'var(--cn-accent)';
+      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return 'var(--cn-warn)';
+      if (feedback.kind === 'wrong-note') return 'var(--cn-danger)';
+      return pitchColor ?? 'var(--cn-accent-2)';
     }
-    if (status === 'skipped') return '#A8A29E';
+    if (status === 'skipped') return 'var(--cn-ink-subtle)';
     if (pitchColor) return pitchColor;
-    if (status === 'matched') return '#0F6B4E';
-    return '#1C1917';
+    if (status === 'matched') return 'var(--cn-accent)';
+    return 'var(--cn-note-ink)';
   };
 
   return (
@@ -299,7 +301,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
             key={sys.systemIndex}
             ref={isActiveSystem ? activeSystemRef : null}
             className={`relative rounded-xl transition-colors duration-200 ${
-              isActiveSystem ? 'bg-[#FBFAF7]' : 'bg-white'
+              isActiveSystem ? 'bg-[var(--cn-surface-soft)]' : 'bg-[var(--cn-surface)]'
             }`}
           >
             <svg
@@ -324,14 +326,14 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         y={staffTopY - 22}
                         width={mr.xEnd - mr.xStart}
                         height={STAFF_HEIGHT + 38}
-                        fill="rgba(15, 107, 78, 0.06)"
+                        fill="var(--cn-accent-soft)"
                       />
                       <line
                         x1={mr.xStart}
                         y1={staffTopY - 22}
                         x2={mr.xEnd}
                         y2={staffTopY - 22}
-                        stroke="#0F6B4E"
+                        stroke="var(--cn-accent)"
                         strokeWidth={2}
                       />
                       {isLoopStart && (
@@ -340,7 +342,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           y1={staffTopY - 22}
                           x2={mr.xStart}
                           y2={staffTopY + STAFF_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.6}
                         />
                       )}
@@ -350,7 +352,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           y1={staffTopY - 22}
                           x2={mr.xEnd}
                           y2={staffTopY + STAFF_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.6}
                         />
                       )}
@@ -373,8 +375,8 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       y={staffTopY - 24}
                       width={mr.xEnd - mr.xStart}
                       height={STAFF_HEIGHT + 42}
-                      fill="rgba(29, 78, 216, 0.08)"
-                      stroke="#1D4ED8"
+                      fill="var(--cn-accent-2-soft)"
+                      stroke="var(--cn-accent-2)"
                       strokeWidth={1.6}
                       strokeDasharray="4 3"
                       rx={4}
@@ -416,22 +418,22 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       rx={5}
                       fill={
                         isHighlighted
-                          ? '#EFF6FF'
+                          ? 'var(--cn-accent-2-soft)'
                           : inLoop
-                          ? '#ECFDF5'
+                          ? 'var(--cn-accent-soft)'
                           : 'transparent'
                       }
                       stroke={
                         isHighlighted
-                          ? '#1D4ED8'
+                          ? 'var(--cn-accent-2)'
                           : inLoop
-                          ? '#A7F3D0'
+                          ? 'var(--cn-accent)'
                           : 'transparent'
                       }
                       strokeWidth={1}
                       className={
                         onMeasurePointerDown && !isHighlighted && !inLoop
-                          ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                          ? 'group-hover:fill-[var(--cn-accent-2-soft)] group-hover:stroke-[var(--cn-border-strong)] transition-colors'
                           : undefined
                       }
                     />
@@ -440,15 +442,15 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       y={labelY}
                       fill={
                         isHighlighted
-                          ? '#1D4ED8'
+                          ? 'var(--cn-accent-2)'
                           : inLoop
-                          ? '#0F6B4E'
-                          : '#78716C'
+                          ? 'var(--cn-accent)'
+                          : 'var(--cn-ink-subtle)'
                       }
                       fontSize={i === 0 ? '11' : '9.5'}
                       fontWeight={inLoop || isHighlighted ? '700' : '500'}
                       fontFamily="IBM Plex Mono, monospace"
-                      className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                      className={onMeasurePointerDown ? 'group-hover:fill-[var(--cn-accent-2)]' : undefined}
                     >
                       m.{mr.measure}
                     </text>
@@ -466,7 +468,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     y1={y}
                     x2={VIEWBOX_WIDTH - SYSTEM_PADDING_RIGHT}
                     y2={y}
-                    stroke="#292524"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.15}
                   />
                 );
@@ -478,7 +480,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                 y1={staffTopY}
                 x2={SYSTEM_PADDING_LEFT}
                 y2={staffTopY + STAFF_HEIGHT}
-                stroke="#292524"
+                stroke="var(--cn-ink-2)"
                 strokeWidth={1.5}
               />
 
@@ -488,7 +490,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                   x="0"
                   y="54"
                   fontSize="68"
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Times New Roman, Georgia, serif"
                   style={{ userSelect: 'none' }}
                 >
@@ -501,7 +503,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     fontSize="11"
                     fontStyle="italic"
                     fontWeight="600"
-                    fill="#57534E"
+                    fill="var(--cn-ink-muted)"
                     fontFamily="Fraunces, Georgia, serif"
                   >
                     8
@@ -514,7 +516,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     fontSize="11"
                     fontStyle="italic"
                     fontWeight="600"
-                    fill="#57534E"
+                    fill="var(--cn-ink-muted)"
                     fontFamily="Fraunces, Georgia, serif"
                   >
                     8
@@ -525,7 +527,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
               {/* 4/4 Time signature on first system */}
               {sys.isFirstSystem && (
                 <g
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Fraunces, Georgia, serif"
                   fontWeight="700"
                   textAnchor="middle"
@@ -558,7 +560,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         y1={staffTopY}
                         x2={bx - 5}
                         y2={staffTopY + STAFF_HEIGHT}
-                        stroke="#292524"
+                        stroke="var(--cn-ink-2)"
                         strokeWidth={1.15}
                       />
                       <line
@@ -566,7 +568,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         y1={staffTopY}
                         x2={bx}
                         y2={staffTopY + STAFF_HEIGHT}
-                        stroke="#1C1917"
+                        stroke="var(--cn-note-ink)"
                         strokeWidth={3.5}
                       />
                     </g>
@@ -579,7 +581,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     y1={staffTopY}
                     x2={bx}
                     y2={staffTopY + STAFF_HEIGHT}
-                    stroke="#44403C"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.2}
                   />
                 );
@@ -589,17 +591,17 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
               {sys.events.map((pe) => {
                 if (pe.index !== currentIndex || feedback.kind === 'complete') return null;
 
-                let cursorFill = 'rgba(29, 78, 216, 0.08)';
-                let cursorStroke = '#1D4ED8';
+                let cursorFill = 'var(--cn-accent-2-soft)';
+                let cursorStroke = 'var(--cn-accent-2)';
                 if (feedback.kind === 'holding' || feedback.kind === 'matched') {
-                  cursorFill = 'rgba(15, 107, 78, 0.14)';
-                  cursorStroke = '#0F6B4E';
+                  cursorFill = 'var(--cn-accent-soft)';
+                  cursorStroke = 'var(--cn-accent)';
                 } else if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') {
-                  cursorFill = 'rgba(180, 83, 9, 0.12)';
-                  cursorStroke = '#B45309';
+                  cursorFill = 'var(--cn-warn-soft)';
+                  cursorStroke = 'var(--cn-warn)';
                 } else if (feedback.kind === 'wrong-note') {
-                  cursorFill = 'rgba(185, 28, 28, 0.11)';
-                  cursorStroke = '#B91C1C';
+                  cursorFill = 'var(--cn-danger-soft)';
+                  cursorStroke = 'var(--cn-danger)';
                 }
 
                 const holdProgress = feedback.kind === 'holding' ? feedback.progress : 0;
@@ -638,7 +640,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           width={32}
                           height={4}
                           rx={2}
-                          fill="#D6D3CD"
+                          fill="var(--cn-border-strong)"
                         />
                         <rect
                           x={pe.x - 16}
@@ -646,7 +648,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           width={Math.max(4, 32 * holdProgress)}
                           height={4}
                           rx={2}
-                          fill="#0F6B4E"
+                          fill="var(--cn-accent)"
                         />
                       </g>
                     )}
@@ -673,8 +675,8 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
 
                 // Ensure beam doesn't collide with middle noteheads
                 const groupColor = group.every((p) => noteStatuses[p.event.id] === 'matched')
-                  ? '#0F6B4E'
-                  : '#1C1917';
+                  ? 'var(--cn-accent)'
+                  : 'var(--cn-note-ink)';
 
                 return (
                   <g key={groupId}>
@@ -750,7 +752,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           y1={ly}
                           x2={ghostX + 9}
                           y2={ly}
-                          stroke="#B91C1C"
+                          stroke="var(--cn-danger)"
                           strokeWidth={1.25}
                         />
                       ))}
@@ -759,7 +761,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                           x={ghostX - 13}
                           y={ghostY + 5}
                           fontSize="15"
-                          fill="#B91C1C"
+                          fill="var(--cn-danger)"
                           fontFamily="Times New Roman, serif"
                         >
                           ♯
@@ -771,8 +773,8 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         rx={5.8}
                         ry={4.1}
                         transform={`rotate(-18 ${ghostX} ${ghostY})`}
-                        fill="rgba(185, 28, 28, 0.24)"
-                        stroke="#B91C1C"
+                        fill="var(--cn-danger-soft)"
+                        stroke="var(--cn-danger)"
                         strokeWidth={1.6}
                       />
                       <text
@@ -782,7 +784,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         fontSize="10"
                         fontWeight="700"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#B91C1C"
+                        fill="var(--cn-danger)"
                       >
                         {`${ghostLabel} ${feedback.direction === 'higher' ? '↓' : '↑'}`}
                       </text>
@@ -834,7 +836,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         textAnchor="middle"
                         fontSize="10"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill={isActive ? '#1D4ED8' : status === 'matched' ? '#0F6B4E' : '#78716C'}
+                        fill={isActive ? 'var(--cn-accent-2)' : status === 'matched' ? 'var(--cn-accent)' : 'var(--cn-ink-subtle)'}
                         fontWeight={isActive ? '600' : '400'}
                       >
                         {instrument === 'flute'
@@ -862,7 +864,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         textAnchor="middle"
                         fontSize="11"
                         fontWeight="700"
-                        fill="#0F6B4E"
+                        fill="var(--cn-accent)"
                       >
                         ✓
                       </text>
@@ -876,7 +878,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                         textAnchor="middle"
                         fontSize="11.5"
                         fontWeight="700"
-                        fill="#B91C1C"
+                        fill="var(--cn-danger)"
                       >
                         ×
                       </text>
@@ -887,7 +889,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       <g transform={`translate(${x - 6}, ${staffTopY + 8})`}>
                         <path
                           d="M4,2 L10,10 L5,16 L11,24 C8,22 4,22 4,26 C4,28 6,30 8,31 C4,31 1,28 1,24 C1,20 5,19 7,20 L2,14 L7,8 L2,2 Z"
-                          fill="#44403C"
+                          fill="var(--cn-ink-2)"
                         />
                       </g>
                     )}
@@ -966,7 +968,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                               cy={y}
                               rx={8.4}
                               ry={5.3}
-                              fill="#FFFFFF"
+                              fill="var(--cn-staff-paper)"
                               stroke={color}
                               strokeWidth={2.1}
                             />
@@ -987,7 +989,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                             rx={6.8}
                             ry={4.7}
                             transform={`rotate(-18 ${x} ${y})`}
-                            fill={isHollow ? '#FFFFFF' : color}
+                            fill={isHollow ? 'var(--cn-staff-paper)' : color}
                             stroke={color}
                             strokeWidth={isHollow ? 2.1 : 1}
                           />
@@ -1029,10 +1031,10 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                               settings.colorNotes
                                 ? color
                                 : isActive
-                                ? '#1D4ED8'
+                                ? 'var(--cn-accent-2)'
                                 : status === 'matched'
-                                ? '#0F6B4E'
-                                : '#57534E'
+                                ? 'var(--cn-accent)'
+                                : 'var(--cn-ink-muted)'
                             }
                           >
                             {formatWrittenNoteShort(ev.writtenNote)}
@@ -1054,10 +1056,10 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                               settings.colorNotes
                                 ? color
                                 : isActive
-                                ? '#1D4ED8'
+                                ? 'var(--cn-accent-2)'
                                 : status === 'matched'
-                                ? '#0F6B4E'
-                                : '#78716C'
+                                ? 'var(--cn-accent)'
+                                : 'var(--cn-ink-subtle)'
                             }
                           >
                             {ev.solfege}
@@ -1075,7 +1077,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                             fontSize="12"
                             fontWeight={isActive ? '700' : '400'}
                             fontFamily="Fraunces, Georgia, serif"
-                            fill={isActive ? '#1C1917' : '#44403C'}
+                            fill={isActive ? 'var(--cn-note-ink)' : 'var(--cn-ink-2)'}
                           >
                             {ev.lyric}
                           </text>
@@ -1101,7 +1103,8 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                       y={staffTopY - 24}
                       width={mr.xEnd - mr.xStart}
                       height={systemSvgHeight - (staffTopY - 24)}
-                      fill="rgba(255, 255, 255, 0.58)"
+                      fill="var(--cn-staff-paper)"
+                      opacity={0.62}
                       style={{ pointerEvents: 'none' }}
                     />
                   );
@@ -1120,7 +1123,7 @@ export const SheetMusicStaff: React.FC<SheetMusicStaffProps> = ({
                     height={systemSvgHeight - (staffTopY - 24)}
                     fill="transparent"
                     onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
-                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                    className="cursor-crosshair hover:fill-[var(--cn-accent-2-soft)] transition-colors"
                   />
                 ))}
             </svg>

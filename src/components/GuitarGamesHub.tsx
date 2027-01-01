@@ -108,16 +108,16 @@ const GameSensitivityBar: React.FC<{
 
   return (
     <div
-      className={`bg-white border border-[#E5E2DC] rounded-xl flex flex-wrap items-center justify-between gap-2.5 ${
+      className={`bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-xl flex flex-wrap items-center justify-between gap-2.5 ${
         compact ? 'px-3 py-2' : 'px-4 py-2.5'
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E]">
-          <Gauge className="w-3.5 h-3.5 text-[#0F6B4E]" />
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--cn-ink-2)]">
+          <Gauge className="w-3.5 h-3.5 text-[var(--cn-accent)]" />
           Sensitivity
         </span>
-        <div className="inline-flex p-0.5 bg-[#ECEAE4] rounded-lg gap-0.5">
+        <div className="inline-flex p-0.5 bg-[var(--cn-surface-well)] rounded-lg gap-0.5">
           {SENSITIVITY_LEVELS.map((lvl) => {
             const active = Math.abs(sensitivityScale - lvl.scale) < 0.16;
             return (
@@ -129,8 +129,8 @@ const GameSensitivityBar: React.FC<{
                 aria-pressed={active}
                 className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {lvl.label}
@@ -140,7 +140,7 @@ const GameSensitivityBar: React.FC<{
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono tabular-nums text-[#78716C]">
+      <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono tabular-nums text-[var(--cn-ink-muted)]">
         <span>
           {sensitivityScale.toFixed(1)}× · {(effectiveRmsThreshold * 1000).toFixed(1)} mRMS
         </span>
@@ -148,15 +148,15 @@ const GameSensitivityBar: React.FC<{
           type="button"
           onClick={() => setShowSlider((v) => !v)}
           aria-expanded={showSlider}
-          className="px-2 py-1 rounded-md border border-[#D6D3CD] bg-[#FBFAF7] font-sans text-[11px] font-semibold text-[#1C1917] hover:bg-[#EFECE6] cursor-pointer"
+          className="px-2 py-1 rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] font-sans text-[11px] font-semibold text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
         >
           {showSlider ? 'Hide' : 'Fine-tune'}
         </button>
       </div>
 
       {showSlider && (
-        <div className="w-full pt-1.5 border-t border-[#F0EFEA] flex items-center gap-3">
-          <span className="text-[11px] text-[#78716C] shrink-0">Strict</span>
+        <div className="w-full pt-1.5 border-t border-[var(--cn-border-subtle)] flex items-center gap-3">
+          <span className="text-[11px] text-[var(--cn-ink-muted)] shrink-0">Strict</span>
           <input
             type="range"
             min={0.4}
@@ -165,9 +165,9 @@ const GameSensitivityBar: React.FC<{
             value={sensitivityScale}
             onChange={(e) => onChange(Number(e.target.value))}
             aria-label="Game mic sensitivity scale"
-            className="flex-1 accent-[#0F6B4E] cursor-pointer"
+            className="flex-1 accent-[var(--cn-accent)] cursor-pointer"
           />
-          <span className="text-[11px] text-[#78716C] shrink-0">Very sensitive</span>
+          <span className="text-[11px] text-[var(--cn-ink-muted)] shrink-0">Very sensitive</span>
         </div>
       )}
     </div>
@@ -206,35 +206,35 @@ const FretboardDropPreview: React.FC = () => (
 );
 
 const FretSprintPreview: React.FC = () => (
-  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[#F3F1EC]" aria-hidden="true">
+  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[var(--cn-surface-muted)]" aria-hidden="true">
     {/* Minimal neck lines */}
     {[22, 48, 74, 100, 126, 152].map((x, idx) => (
-      <line key={x} x1={x} y1={14} x2={x} y2={72} stroke="#CFC9BD" strokeWidth={idx === 0 ? 3 : 1} />
+      <line key={x} x1={x} y1={14} x2={x} y2={72} stroke="var(--cn-border-strong)" strokeWidth={idx === 0 ? 3 : 1} />
     ))}
     {[20, 30, 40, 50, 60, 70].map((y) => (
-      <line key={y} x1={18} y1={y} x2={164} y2={y} stroke="#B5ADA0" strokeWidth={1} />
+      <line key={y} x1={18} y1={y} x2={164} y2={y} stroke="var(--cn-ink-subtle)" strokeWidth={1} />
     ))}
     {/* Highlighted target note */}
-    <circle cx={87} cy={40} r={12} fill="#1D4ED8" fillOpacity={0.14} />
+    <circle cx={87} cy={40} r={12} fill="#1D4ED8" fillOpacity={0.18} />
     <circle cx={87} cy={40} r={7.5} fill="#1D4ED8" />
     <text x={87} y={43} textAnchor="middle" fill="#FFFFFF" fontSize="8" fontFamily="monospace" fontWeight="700">
       D
     </text>
     {/* Stopwatch cue */}
-    <circle cx={150} cy={22} r={11} fill="#FFFFFF" stroke="#E5E0D5" strokeWidth={1.2} />
-    <line x1={150} y1={22} x2={150} y2={16} stroke="#1C1917" strokeWidth={1.5} strokeLinecap="round" />
-    <line x1={150} y1={22} x2={154} y2={24} stroke="#1D4ED8" strokeWidth={1.5} strokeLinecap="round" />
+    <circle cx={150} cy={22} r={11} fill="var(--cn-surface)" stroke="var(--cn-border)" strokeWidth={1.2} />
+    <line x1={150} y1={22} x2={150} y2={16} stroke="var(--cn-ink)" strokeWidth={1.5} strokeLinecap="round" />
+    <line x1={150} y1={22} x2={154} y2={24} stroke="var(--cn-accent-2)" strokeWidth={1.5} strokeLinecap="round" />
   </svg>
 );
 
 const FretMemoryPreview: React.FC = () => (
-  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[#F3F1EC]" aria-hidden="true">
+  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[var(--cn-surface-muted)]" aria-hidden="true">
     {/* Sequence connector */}
     <path
       d="M36 52 L72 28 L108 56 L144 32"
       fill="none"
-      stroke="#0F6B4E"
-      strokeOpacity={0.35}
+      stroke="var(--cn-accent)"
+      strokeOpacity={0.45}
       strokeWidth={2}
       strokeDasharray="4 3"
     />
@@ -251,7 +251,7 @@ const FretMemoryPreview: React.FC = () => (
     <text x={108} y={59.5} textAnchor="middle" fill="#FFFFFF" fontSize="9" fontFamily="monospace" fontWeight="700">
       3
     </text>
-    <circle cx={144} cy={32} r={12} fill="#0F6B4E" fillOpacity={0.18} />
+    <circle cx={144} cy={32} r={12} fill="#0F6B4E" fillOpacity={0.22} />
     <circle cx={144} cy={32} r={9} fill="#0F6B4E" />
     <text x={144} y={35.5} textAnchor="middle" fill="#FFFFFF" fontSize="9" fontFamily="monospace" fontWeight="700">
       4
@@ -260,39 +260,39 @@ const FretMemoryPreview: React.FC = () => (
 );
 
 const ChordTrainerPreview: React.FC = () => (
-  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[#F3F1EC]" aria-hidden="true">
+  <svg viewBox="0 0 180 86" className="w-full h-24 rounded-lg bg-[var(--cn-surface-muted)]" aria-hidden="true">
     {/* Left chord box (Em) */}
     <g transform="translate(26 14)">
-      <rect x={0} y={0} width={44} height={54} rx={4} fill="#FFFFFF" stroke="#E5E0D5" strokeWidth={1} />
-      <line x1={7} y1={14} x2={37} y2={14} stroke="#1C1917" strokeWidth={2.2} />
+      <rect x={0} y={0} width={44} height={54} rx={4} fill="var(--cn-surface)" stroke="var(--cn-border)" strokeWidth={1} />
+      <line x1={7} y1={14} x2={37} y2={14} stroke="var(--cn-ink)" strokeWidth={2.2} />
       {[26, 38, 50].map((y) => (
-        <line key={y} x1={7} y1={y} x2={37} y2={y} stroke="#D6D1C7" strokeWidth={1} />
+        <line key={y} x1={7} y1={y} x2={37} y2={y} stroke="var(--cn-border-strong)" strokeWidth={1} />
       ))}
       {[7, 13, 19, 25, 31, 37].map((x) => (
-        <line key={x} x1={x} y1={14} x2={x} y2={50} stroke="#C7C0B3" strokeWidth={0.9} />
+        <line key={x} x1={x} y1={14} x2={x} y2={50} stroke="var(--cn-ink-subtle)" strokeWidth={0.9} />
       ))}
       <circle cx={13} cy={32} r={3.6} fill="#0F6B4E" />
       <circle cx={19} cy={32} r={3.6} fill="#0F6B4E" />
-      <text x={22} y={10} textAnchor="middle" fill="#1C1917" fontSize="7.5" fontWeight="700">
+      <text x={22} y={10} textAnchor="middle" fill="var(--cn-ink)" fontSize="7.5" fontWeight="700">
         Em
       </text>
     </g>
     {/* Arrow */}
-    <path d="M80 41 L98 41 M93 36 L98 41 L93 46" fill="none" stroke="#78716C" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M80 41 L98 41 M93 36 L98 41 L93 46" fill="none" stroke="var(--cn-ink-muted)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
     {/* Right chord box (C) */}
     <g transform="translate(110 14)">
-      <rect x={0} y={0} width={44} height={54} rx={4} fill="#FFFFFF" stroke="#E5E0D5" strokeWidth={1} />
-      <line x1={7} y1={14} x2={37} y2={14} stroke="#1C1917" strokeWidth={2.2} />
+      <rect x={0} y={0} width={44} height={54} rx={4} fill="var(--cn-surface)" stroke="var(--cn-border)" strokeWidth={1} />
+      <line x1={7} y1={14} x2={37} y2={14} stroke="var(--cn-ink)" strokeWidth={2.2} />
       {[26, 38, 50].map((y) => (
-        <line key={y} x1={7} y1={y} x2={37} y2={y} stroke="#D6D1C7" strokeWidth={1} />
+        <line key={y} x1={7} y1={y} x2={37} y2={y} stroke="var(--cn-border-strong)" strokeWidth={1} />
       ))}
       {[7, 13, 19, 25, 31, 37].map((x) => (
-        <line key={x} x1={x} y1={14} x2={x} y2={50} stroke="#C7C0B3" strokeWidth={0.9} />
+        <line key={x} x1={x} y1={14} x2={x} y2={50} stroke="var(--cn-ink-subtle)" strokeWidth={0.9} />
       ))}
       <circle cx={31} cy={20} r={3.6} fill="#1D4ED8" />
       <circle cx={19} cy={32} r={3.6} fill="#1D4ED8" />
       <circle cx={13} cy={44} r={3.6} fill="#1D4ED8" />
-      <text x={22} y={10} textAnchor="middle" fill="#1C1917" fontSize="7.5" fontWeight="700">
+      <text x={22} y={10} textAnchor="middle" fill="var(--cn-ink)" fontSize="7.5" fontWeight="700">
         C
       </text>
     </g>
@@ -500,17 +500,17 @@ export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
     <section className="max-w-5xl mx-auto py-2 sm:py-4 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h2 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917]">
+          <h2 className="font-serif text-3xl font-semibold tracking-tight text-[var(--cn-ink)]">
             Guitar Practice Games
           </h2>
-          <p className="mt-1 text-sm text-[#57534E]">
+          <p className="mt-1 text-sm text-[var(--cn-ink-2)]">
             Choose a drill for real-guitar mic detection or quick touch practice.
           </p>
         </div>
         <button
           type="button"
           onClick={onBackToPractice}
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-lg border border-[#E7E5E0] bg-white text-xs font-medium text-[#1C1917] hover:bg-[#F5F4F0] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface)] text-xs font-medium text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Practice
@@ -524,21 +524,21 @@ export const GuitarGamesHub: React.FC<GuitarGamesHubProps> = ({
           <article
             key={game.id}
             onClick={() => handleLaunchGame(game.id)}
-            className="group bg-white rounded-xl border border-[#E7E5E0] overflow-hidden shadow-[0_1px_2px_rgba(28,25,23,0.03)] hover:border-[#D6D3CD] hover:shadow-[0_4px_12px_rgba(28,25,23,0.06)] transition-all cursor-pointer flex flex-col"
+            className="group bg-[var(--cn-surface)] rounded-xl border border-[var(--cn-border)] overflow-hidden shadow-[0_1px_2px_rgba(28,25,23,0.03)] hover:border-[var(--cn-border-strong)] hover:shadow-[0_4px_12px_rgba(28,25,23,0.08)] transition-all cursor-pointer flex flex-col"
             style={{ borderTopWidth: '3px', borderTopColor: game.accent }}
           >
             <div className="p-4 pb-0">{game.preview}</div>
             <div className="p-5 flex-1 flex flex-col gap-3">
               <div className="space-y-1">
-                <p className="text-[11px] font-medium text-[#78716C]">{game.focus}</p>
-                <h3 className="font-serif text-xl font-semibold text-[#1C1917] tracking-tight">
+                <p className="text-[11px] font-medium text-[var(--cn-ink-muted)]">{game.focus}</p>
+                <h3 className="font-serif text-xl font-semibold text-[var(--cn-ink)] tracking-tight">
                   {game.title}
                 </h3>
-                <p className="text-sm text-[#57534E] leading-relaxed">{game.description}</p>
+                <p className="text-sm text-[var(--cn-ink-2)] leading-relaxed">{game.description}</p>
               </div>
-              <div className="mt-auto pt-3 border-t border-[#F0EFEA] flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#78716C] tabular-nums">
-                  <Trophy className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
+              <div className="mt-auto pt-3 border-t border-[var(--cn-border-subtle)] flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cn-ink-muted)] tabular-nums">
+                  <Trophy className="w-3.5 h-3.5 text-[var(--cn-warn)] shrink-0" />
                   {game.bestLabel}
                 </span>
                 <button

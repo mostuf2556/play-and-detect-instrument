@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react';
 import {
   FINGER_NAMES,
   GUITAR_STRINGS,
@@ -59,6 +59,22 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
   currentIndex,
   onSelectNote,
 }) => {
+  const [folded, setFolded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('corda-note-guitar-folded-v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-guitar-folded-v1', folded ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [folded]);
+
   const detectedPos =
     isWrongNote && detectedMidi !== null ? findGuitarPositionForMidi(detectedMidi) : null;
 
@@ -138,37 +154,44 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
         <div>
           {!isPopup && (
             <>
-              <h2 className="font-serif text-xl font-semibold text-[#1C1917] tracking-tight">
+              <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)] tracking-tight">
                 Classical Guitar Fingerboard
               </h2>
-              <p className="text-sm text-[#57534E] mt-0.5">
+              <p className="text-sm text-[var(--cn-ink-muted)] mt-0.5">
                 First position (frets 0–5) · Click any string or fret to hear and test a note
               </p>
             </>
           )}
           {targetNote && !targetNote.isRest && isPopup && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#1C1917]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
               <span className="font-semibold">
                 {targetNote.writtenNote?.replace('#', '♯')} ({targetNote.solfege})
               </span>
-              <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-              <span>
-                String {targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
-              </span>
-              <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-              <span>{targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}</span>
-              <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-              <span className="text-[#0F6B4E] font-medium">
-                {FINGER_NAMES[targetNote.finger ?? 0]}
-              </span>
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+              {targetNote.string !== undefined && targetNote.fret !== undefined ? (
+                <>
+                  <span>
+                    String {targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
+                  </span>
+                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+                  <span>{targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}</span>
+                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+                  <span className="text-[var(--cn-accent)] font-medium">
+                    {FINGER_NAMES[targetNote.finger ?? 0]}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[var(--cn-ink-muted)]">Outside guitar range</span>
+              )}
             </div>
           )}
         </div>
 
         {/* Size & Popup controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {(isPopup || !folded) && (
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md">
+            <div className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md">
               {SIZE_PRESETS.map((preset) => {
                 const active = Math.abs(clampedScale - preset.value) < 0.04;
                 return (
@@ -178,8 +201,8 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                     onClick={() => onScaleChange(preset.value)}
                     className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                        ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     {preset.label}
@@ -190,7 +213,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
             <label
               className={`${
                 isPopup ? 'flex' : 'hidden sm:flex'
-              } items-center gap-1.5 text-[11px] text-[#57534E]`}
+              } items-center gap-1.5 text-[11px] text-[var(--cn-ink-muted)]`}
             >
               <input
                 type="range"
@@ -202,17 +225,31 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                 aria-label="Fingerboard size"
                 className={`studio-slider ${isPopup ? 'w-16' : 'w-20'}`}
               />
-              <span className="font-mono tabular-nums w-9 text-right text-[#1C1917]">
+              <span className="font-mono tabular-nums w-9 text-right text-[var(--cn-ink)]">
                 {Math.round(clampedScale * 100)}%
               </span>
             </label>
           </div>
+          )}
+
+          {!isPopup && (
+            <button
+              type="button"
+              onClick={() => setFolded((f) => !f)}
+              aria-expanded={!folded}
+              title={folded ? 'Expand fingerboard' : 'Minimize fingerboard'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {folded ? 'Unfold' : 'Fold'}
+              {folded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
+          )}
 
           {onTogglePopup && (
             <button
               type="button"
               onClick={onTogglePopup}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isPopup ? (
                 <>
@@ -233,14 +270,14 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
       {/* Popup lyrics strip: prev closest · highlighted current · next closest */}
       {isPopup && lyricWindow && (
         <div
-          className="mb-2.5 px-3 py-2 rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm leading-snug"
+          className="mb-2.5 px-3 py-2 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm leading-snug"
           aria-label="Current and surrounding lyrics"
         >
-          <span className="text-[11px] font-medium text-[#78716C] mr-1 shrink-0">
+          <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)] mr-1 shrink-0">
             Lyrics
           </span>
           {lyricWindow.hasEarlier && (
-            <span className="font-serif text-xs text-[#A8A29E] select-none">…</span>
+            <span className="font-serif text-xs text-[var(--cn-ink-subtle)] select-none">…</span>
           )}
           {lyricWindow.prev.map((tok) => (
             <button
@@ -248,8 +285,8 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
               type="button"
               onClick={() => onSelectNote?.(tok.eventIndex)}
               title={`Jump to m.${tok.measure}`}
-              className={`font-serif text-[#78716C] transition-colors ${
-                onSelectNote ? 'hover:text-[#1C1917] cursor-pointer' : 'cursor-default'
+              className={`font-serif text-[var(--cn-ink-subtle)] transition-colors ${
+                onSelectNote ? 'hover:text-[var(--cn-ink)] cursor-pointer' : 'cursor-default'
               }`}
             >
               {tok.text}
@@ -260,14 +297,14 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
               key={`cur-lyr-${lyricWindow.current.eventIndex}`}
               type="button"
               onClick={() => onSelectNote?.(lyricWindow.current!.eventIndex)}
-              className="font-serif font-bold text-[#065F46] bg-[#ECFDF5] border border-[#6EE7B7] px-2 py-0.5 rounded-md shadow-2xs transition-colors cursor-pointer"
+              className="font-serif font-bold text-[var(--cn-accent)] bg-[var(--cn-accent-soft)] border border-[var(--cn-accent)]/40 px-2 py-0.5 rounded-md shadow-2xs transition-colors cursor-pointer"
               aria-current="true"
             >
               {lyricWindow.current.text}
             </button>
           ) : (
             <span
-              className="font-mono text-xs text-[#0F6B4E] bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 rounded"
+              className="font-mono text-xs text-[var(--cn-accent)] bg-[var(--cn-accent-soft)] border border-[var(--cn-accent)]/30 px-1.5 py-0.5 rounded"
               aria-label="Instrumental beat or rest"
             >
               ♪
@@ -279,47 +316,56 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
               type="button"
               onClick={() => onSelectNote?.(tok.eventIndex)}
               title={`Jump to m.${tok.measure}`}
-              className={`font-serif text-[#1C1917]/80 font-medium transition-colors ${
-                onSelectNote ? 'hover:text-[#0F6B4E] cursor-pointer' : 'cursor-default'
+              className={`font-serif text-[var(--cn-ink-2)] font-medium transition-colors ${
+                onSelectNote ? 'hover:text-[var(--cn-accent)] cursor-pointer' : 'cursor-default'
               }`}
             >
               {tok.text}
             </button>
           ))}
           {lyricWindow.hasLater && (
-            <span className="font-serif text-xs text-[#A8A29E] select-none">…</span>
+            <span className="font-serif text-xs text-[var(--cn-ink-subtle)] select-none">…</span>
           )}
         </div>
       )}
 
       {!isPopup && targetNote && !targetNote.isRest && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#1C1917] mb-3">
-          <span className="font-mono text-xs uppercase tracking-wide text-[#57534E]">
+        <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-0.5 text-xs sm:text-sm text-[var(--cn-ink)] mb-1.5 sm:mb-3">
+          <span className="font-mono text-[10px] sm:text-xs uppercase tracking-wide text-[var(--cn-ink-muted)]">
             Target
           </span>
-          <span className="font-semibold">
-            String {targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
-          </span>
-          <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-          <span className="font-semibold">
-            {targetNote.fret === 0 ? 'Open (Fret 0)' : `Fret ${targetNote.fret}`}
-          </span>
-          <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-          <span className="text-[#0F6B4E] font-medium">
-            {FINGER_NAMES[targetNote.finger ?? 0]}
-          </span>
+          {targetNote.string !== undefined && targetNote.fret !== undefined ? (
+            <>
+              <span className="font-semibold">
+                S{targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
+              </span>
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+              <span className="font-semibold">
+                {targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}
+              </span>
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+              <span className="text-[var(--cn-accent)] font-medium">
+                {FINGER_NAMES[targetNote.finger ?? 0]}
+              </span>
+            </>
+          ) : (
+            <span className="text-[var(--cn-ink-muted)]">Outside guitar range (shift octave)</span>
+          )}
         </div>
       )}
 
-      <div className={`w-full ${isPopup ? 'overflow-hidden' : 'overflow-x-auto'} pb-1`}>
+      {(isPopup || !folded) && (
+      <>
+      <div className={`w-full ${isPopup ? 'overflow-hidden' : 'overflow-x-auto'} pb-0.5 sm:pb-1`}>
         <svg
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
           style={{
             width: isPopup ? '100%' : `${Math.round(clampedScale * 100)}%`,
             maxWidth: isPopup ? '100%' : undefined,
-            minWidth: isPopup ? undefined : '460px',
           }}
-          className="h-auto block select-none transition-[width] duration-100"
+          className={`h-auto block select-none transition-[width] duration-100 ${
+            isPopup ? '' : 'min-w-0 sm:min-w-[460px]'
+          }`}
           role="img"
           aria-label="Interactive classical guitar fretboard"
         >
@@ -377,7 +423,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                   textAnchor="middle"
                   fontSize="12"
                   fontFamily="IBM Plex Mono, monospace"
-                  fill="#57534E"
+                  fill="var(--cn-ink-muted)"
                 >
                   Fret {fretNum}
                 </text>
@@ -391,7 +437,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
             textAnchor="middle"
             fontSize="12"
             fontFamily="IBM Plex Mono, monospace"
-            fill="#57534E"
+            fill="var(--cn-ink-muted)"
           >
             Open
           </text>
@@ -408,7 +454,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                   y={y + 4.5}
                   fontSize="12"
                   fontFamily="IBM Plex Mono, monospace"
-                  fill={isTargetString ? '#0F6B4E' : '#78716C'}
+                  fill={isTargetString ? 'var(--cn-accent)' : 'var(--cn-ink-subtle)'}
                   fontWeight={isTargetString ? '700' : '400'}
                 >
                   {str.stringNumber}
@@ -419,7 +465,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
                   fontSize="13"
                   fontFamily="Fraunces, Georgia, serif"
                   fontWeight={isTargetString ? '700' : '600'}
-                  fill={isTargetString ? '#0F6B4E' : '#1C1917'}
+                  fill={isTargetString ? 'var(--cn-accent)' : 'var(--cn-ink)'}
                 >
                   {str.name}
                 </text>
@@ -566,18 +612,20 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
       </div>
 
       {/* Concise legend with explicit text labels */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#57534E]">
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[var(--cn-ink-muted)]">
         <span>
-          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#0F6B4E] mr-1.5 align-middle" />
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent)] mr-1.5 align-middle" />
           Target fret (number shows left-hand finger, O = open string)
         </span>
         {isWrongNote && detectedPos && (
           <span>
-            <span className="inline-block w-2.5 h-2.5 rounded-full border border-[#DC2626] bg-[#B91C1C]/25 mr-1.5 align-middle" />
+            <span className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--cn-danger)] bg-[var(--cn-danger-soft)] mr-1.5 align-middle" />
             Detected pitch ({midiToNoteLabel(detectedMidi ?? 48)})
           </span>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 };

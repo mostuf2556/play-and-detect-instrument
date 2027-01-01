@@ -306,7 +306,7 @@ const ChordDiagramSvg: React.FC<{
         y1={top}
         x2={left + colGap * 5}
         y2={top}
-        stroke="#1C1917"
+        stroke="var(--cn-ink)"
         strokeWidth={isLg ? 4 : 2.5}
         strokeLinecap="round"
       />
@@ -318,7 +318,7 @@ const ChordDiagramSvg: React.FC<{
           y1={top + r * rowGap}
           x2={left + colGap * 5}
           y2={top + r * rowGap}
-          stroke="#C7C2B8"
+          stroke="var(--cn-border-strong)"
           strokeWidth={1.2}
         />
       ))}
@@ -332,7 +332,7 @@ const ChordDiagramSvg: React.FC<{
             textAnchor="middle"
             fontSize={10}
             fontFamily="monospace"
-            fill="#A8A29E"
+            fill="var(--cn-ink-muted)"
           >
             {f}
           </text>
@@ -350,8 +350,8 @@ const ChordDiagramSvg: React.FC<{
             y1={top}
             x2={left + c * colGap}
             y2={top + 4 * rowGap}
-            stroke={isLg && hasWrong ? WRONG_COLOR : isLg && isMatchedString ? MATCH_COLOR : '#78716C'}
-            strokeOpacity={isLg && (hasWrong || isMatchedString) ? 0.65 : 1}
+            stroke={isLg && hasWrong ? WRONG_COLOR : isLg && isMatchedString ? MATCH_COLOR : 'var(--cn-ink-muted)'}
+            strokeOpacity={isLg && (hasWrong || isMatchedString) ? 0.75 : 1}
             strokeWidth={isLg ? Math.max(1.1, 2.3 - c * 0.22) : 1}
           />
         );
@@ -366,7 +366,7 @@ const ChordDiagramSvg: React.FC<{
             textAnchor="middle"
             fontSize={10}
             fontFamily="monospace"
-            fill="#78716C"
+            fill="var(--cn-ink-muted)"
           >
             {lbl}
           </text>
@@ -857,13 +857,13 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
   const rmsClearsGate = liveRms >= config.rmsThreshold * 0.85;
 
   const renderDetectionSetupPanel = () => (
-    <div className="bg-[#FBFAF7] border border-[#E5E2DC] rounded-2xl p-4 sm:p-5 space-y-4 text-left">
+    <div className="bg-[var(--cn-surface-soft)] border border-[var(--cn-border)] rounded-2xl p-4 sm:p-5 space-y-4 text-left">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="font-serif text-base font-semibold text-[#1C1917]">
+          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
             Detection setup & comparison
           </h3>
-          <p className="text-xs text-[#57534E]">
+          <p className="text-xs text-[var(--cn-ink-2)]">
             {phase === 'playing'
               ? 'Chord & timer are paused while setup is open. Strum once to compare all 4 engines.'
               : 'Pick a preset or tune how the mic identifies open guitar chords. Saved automatically.'}
@@ -872,7 +872,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
         <button
           type="button"
           onClick={() => updateConfig(DEFAULT_CHORD_CONFIG)}
-          className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-[#D6D3CD] bg-white text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+          className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer"
         >
           Reset defaults
         </button>
@@ -880,7 +880,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
       {/* Quick Presets */}
       <div className="space-y-1.5">
-        <span className="text-[11px] font-semibold text-[#57534E]">Quick presets</span>
+        <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">Quick presets</span>
         <div className="flex flex-wrap gap-1.5">
           {SETUP_PRESETS.map((preset) => {
             const isActive =
@@ -895,8 +895,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => updateConfig(preset.config)}
                 className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                   isActive
-                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                    ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2)] text-white'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                 }`}
               >
                 {preset.label}
@@ -909,8 +909,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Detection engine */}
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#57534E]">Detection engine</span>
-          <div className="grid grid-cols-4 p-1 bg-[#ECEAE4] rounded-lg gap-0.5">
+          <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">Detection engine</span>
+          <div className="grid grid-cols-4 p-1 bg-[var(--cn-surface-well)] rounded-lg gap-0.5">
             {CHORD_METHOD_META.map((m) => (
               <button
                 key={m.id}
@@ -918,21 +918,21 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => updateConfig({ method: m.id as ChordDetectionMethod })}
                 className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   config.method === m.id
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {m.shortLabel}
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-[#78716C]">{activeMethodMeta.hint}</p>
+          <p className="text-[11px] text-[var(--cn-ink-muted)]">{activeMethodMeta.hint}</p>
         </div>
 
         {/* Strictness */}
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#57534E]">Match strictness</span>
-          <div className="grid grid-cols-3 p-1 bg-[#ECEAE4] rounded-lg gap-0.5">
+          <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">Match strictness</span>
+          <div className="grid grid-cols-3 p-1 bg-[var(--cn-surface-well)] rounded-lg gap-0.5">
             {(
               [
                 { id: 'relaxed', label: 'Relaxed' },
@@ -946,15 +946,15 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => updateConfig({ strictness: s.id })}
                 className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   config.strictness === s.id
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {s.label}
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-[#78716C]">
+          <p className="text-[11px] text-[var(--cn-ink-muted)]">
             {config.strictness === 'relaxed'
               ? 'Accepts most notes matching with light extra-overtone tolerance.'
               : config.strictness === 'strict'
@@ -965,10 +965,10 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
         {/* Harmonic suppression */}
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#57534E]">
+          <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">
             Harmonic cleanup (stops F#/G# ghosts)
           </span>
-          <div className="grid grid-cols-4 p-1 bg-[#ECEAE4] rounded-lg gap-0.5">
+          <div className="grid grid-cols-4 p-1 bg-[var(--cn-surface-well)] rounded-lg gap-0.5">
             {(
               [
                 { id: 'off', label: 'Off' },
@@ -983,8 +983,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => updateConfig({ harmonicSuppression: lvl.id })}
                 className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   config.harmonicSuppression === lvl.id
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {lvl.label}
@@ -995,8 +995,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
         {/* Pitch tolerance */}
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#57534E]">Pitch tolerance</span>
-          <div className="grid grid-cols-3 p-1 bg-[#ECEAE4] rounded-lg gap-0.5">
+          <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">Pitch tolerance</span>
+          <div className="grid grid-cols-3 p-1 bg-[var(--cn-surface-well)] rounded-lg gap-0.5">
             {[
               { value: 0.25, label: 'Tight ±25¢' },
               { value: 0.45, label: 'Std ±45¢' },
@@ -1010,8 +1010,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                   onClick={() => updateConfig({ toleranceSemitones: tol.value })}
                   className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     active
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   {tol.label}
@@ -1025,9 +1025,9 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
       {/* Mic gate + bass boost + confirm frames */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-[#57534E]">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--cn-ink-2)]">
             <span>Mic sensitivity gate</span>
-            <span className="font-mono tabular-nums text-[#1C1917]">
+            <span className="font-mono tabular-nums text-[var(--cn-ink)]">
               {config.rmsThreshold.toFixed(3)}
             </span>
           </div>
@@ -1038,27 +1038,27 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             step={0.001}
             value={config.rmsThreshold}
             onChange={(e) => updateConfig({ rmsThreshold: Number(e.target.value) })}
-            className="w-full accent-[#0F6B4E] cursor-pointer"
+            className="w-full accent-[var(--cn-accent)] cursor-pointer"
             aria-label="Mic sensitivity gate"
           />
           {phase === 'playing' && (
             <div className="space-y-1">
-              <div className="relative h-2 rounded-full bg-[#E5E2DC] overflow-hidden">
+              <div className="relative h-2 rounded-full bg-[var(--cn-border)] overflow-hidden">
                 <div
                   className={`h-full transition-all duration-75 ${
-                    rmsClearsGate ? 'bg-[#0F6B4E]' : 'bg-[#78716C]'
+                    rmsClearsGate ? 'bg-[var(--cn-accent)]' : 'bg-[var(--cn-ink-muted)]'
                   }`}
                   style={{ width: `${liveRmsPct}%` }}
                 />
                 <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-[#1C1917]"
+                  className="absolute top-0 bottom-0 w-0.5 bg-[var(--cn-ink)]"
                   style={{ left: `${gatePct}%` }}
                   title="Threshold gate"
                 />
               </div>
-              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-[#78716C]">
+              <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-[var(--cn-ink-muted)]">
                 <span>Live RMS: {liveRms.toFixed(4)}</span>
-                <span className={rmsClearsGate ? 'text-[#0F6B4E] font-semibold' : ''}>
+                <span className={rmsClearsGate ? 'text-[var(--cn-accent)] font-semibold' : ''}>
                   {rmsClearsGate ? 'Clearing gate' : 'Below gate — lower slider or strum louder'}
                 </span>
               </div>
@@ -1068,10 +1068,10 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
         <div className="flex flex-wrap items-center gap-4">
           <div className="space-y-1.5">
-            <span className="block text-[11px] font-semibold text-[#57534E]">
+            <span className="block text-[11px] font-semibold text-[var(--cn-ink-2)]">
               Bass boost (low strings)
             </span>
-            <div className="inline-flex p-0.5 bg-[#ECEAE4] rounded-lg">
+            <div className="inline-flex p-0.5 bg-[var(--cn-surface-well)] rounded-lg">
               {[
                 { val: true, label: 'On' },
                 { val: false, label: 'Off' },
@@ -1082,8 +1082,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                   onClick={() => updateConfig({ bassBoost: b.val })}
                   className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
                     config.bassBoost === b.val
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)]'
                   }`}
                 >
                   {b.label}
@@ -1093,10 +1093,10 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="block text-[11px] font-semibold text-[#57534E]">
+            <span className="block text-[11px] font-semibold text-[var(--cn-ink-2)]">
               Confirm frames
             </span>
-            <div className="inline-flex p-0.5 bg-[#ECEAE4] rounded-lg">
+            <div className="inline-flex p-0.5 bg-[var(--cn-surface-well)] rounded-lg">
               {[1, 2, 3].map((n) => (
                 <button
                   key={n}
@@ -1104,8 +1104,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                   onClick={() => updateConfig({ confirmFrames: n })}
                   className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
                     config.confirmFrames === n
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)]'
                   }`}
                 >
                   {n}
@@ -1118,21 +1118,21 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
       {/* Live diagnostics: chroma + top 3 + 4-method comparison table */}
       {phase === 'playing' && (
-        <div className="border-t border-[#E5E2DC] pt-4 space-y-4">
+        <div className="border-t border-[var(--cn-border)] pt-4 space-y-4">
           {/* 12-note chroma bar */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#57534E]">
+              <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">
                 Live note energy (12-note chroma)
               </span>
               {rankedChords.length > 0 && (
-                <span className="text-[11px] font-mono text-[#57534E]">
+                <span className="text-[11px] font-mono text-[var(--cn-ink-2)]">
                   Top 3:{' '}
                   {rankedChords.map((r, i) => (
                     <span
                       key={r.id}
                       className={
-                        r.id === currentChord.id ? 'text-[#0F6B4E] font-semibold' : 'text-[#1C1917]'
+                        r.id === currentChord.id ? 'text-[var(--cn-accent)] font-semibold' : 'text-[var(--cn-ink)]'
                       }
                     >
                       {i > 0 ? ' · ' : ''}
@@ -1142,19 +1142,19 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-12 gap-1 items-end h-14 bg-white border border-[#E5E2DC] rounded-lg p-2">
+            <div className="grid grid-cols-12 gap-1 items-end h-14 bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-lg p-2">
               {NOTE_NAMES.map((noteName, pc) => {
                 const val = liveChroma[pc] ?? 0;
                 const isTarget = targetPcSet.has(pc);
                 const isMatched = matchedPcSet.has(pc);
                 const isWrong = extraPcSet.has(pc);
                 const barColor = isWrong
-                  ? 'bg-[#DC2626]'
+                  ? 'bg-[var(--cn-danger)]'
                   : isMatched
-                  ? 'bg-[#0F6B4E]'
+                  ? 'bg-[var(--cn-accent)]'
                   : isTarget
-                  ? 'bg-[#1D4ED8]/70'
-                  : 'bg-[#C7C2B8]';
+                  ? 'bg-[var(--cn-accent-2)]/75'
+                  : 'bg-[var(--cn-border-strong)]';
                 return (
                   <div key={noteName} className="flex flex-col items-center gap-0.5 h-full justify-end">
                     <div
@@ -1165,10 +1165,10 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                     <span
                       className={`text-[9px] font-mono leading-none ${
                         isTarget
-                          ? 'text-[#1D4ED8] font-bold'
+                          ? 'text-[var(--cn-accent-2)] font-bold'
                           : isWrong
-                          ? 'text-[#DC2626] font-bold'
-                          : 'text-[#78716C]'
+                          ? 'text-[var(--cn-danger)] font-bold'
+                          : 'text-[var(--cn-ink-muted)]'
                       }`}
                     >
                       {noteName}
@@ -1181,17 +1181,17 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
           {/* 4-method comparison table */}
           <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold text-[#57534E]">
+            <span className="text-[11px] font-semibold text-[var(--cn-ink-2)]">
               Compare all 4 engines on your last strum (target: {currentChord.symbol})
             </span>
             {comparisonRows.length === 0 ? (
-              <p className="text-xs text-[#78716C] bg-white border border-[#E5E2DC] rounded-lg px-3 py-2.5">
+              <p className="text-xs text-[var(--cn-ink-muted)] bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-lg px-3 py-2.5">
                 Strum {currentChord.symbol} once while the mic is on to see all 4 engines side by side.
               </p>
             ) : (
-              <div className="overflow-x-auto bg-white border border-[#E5E2DC] rounded-lg">
+              <div className="overflow-x-auto bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-lg">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#F5F4F0] text-[#57534E] text-[11px]">
+                  <thead className="bg-[var(--cn-surface-muted)] text-[var(--cn-ink-2)] text-[11px]">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Engine</th>
                       <th className="px-3 py-2 font-semibold">Heard</th>
@@ -1201,18 +1201,18 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                       <th className="px-3 py-2 font-semibold text-right">Pick</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#ECEAE4]">
+                  <tbody className="divide-y divide-[var(--cn-border-subtle)]">
                     {comparisonRows.map((row) => {
                       const isCurrent = config.method === row.method;
                       return (
                         <tr
                           key={row.method}
-                          className={row.accepted ? 'bg-[#F3FAF7]' : ''}
+                          className={row.accepted ? 'bg-[var(--cn-accent-soft)]' : ''}
                         >
-                          <td className="px-3 py-2 font-semibold text-[#1C1917]">
+                          <td className="px-3 py-2 font-semibold text-[var(--cn-ink)]">
                             {row.label}
                             {isCurrent && (
-                              <span className="ml-1.5 text-[10px] font-mono text-[#1D4ED8]">
+                              <span className="ml-1.5 text-[10px] font-mono text-[var(--cn-accent-2)]">
                                 (active)
                               </span>
                             )}
@@ -1220,23 +1220,23 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                           <td
                             className={`px-3 py-2 font-mono font-semibold ${
                               row.accepted
-                                ? 'text-[#0F6B4E]'
+                                ? 'text-[var(--cn-accent)]'
                                 : row.detectedId && row.detectedId !== currentChord.id
-                                ? 'text-[#DC2626]'
-                                : 'text-[#57534E]'
+                                ? 'text-[var(--cn-danger)]'
+                                : 'text-[var(--cn-ink-2)]'
                             }`}
                           >
                             {row.detectedSymbol ?? '—'}
                           </td>
-                          <td className="px-3 py-2 font-mono tabular-nums text-[#57534E]">
+                          <td className="px-3 py-2 font-mono tabular-nums text-[var(--cn-ink-2)]">
                             {row.confidence}%
                           </td>
-                          <td className="px-3 py-2 font-mono tabular-nums text-[#1C1917]">
+                          <td className="px-3 py-2 font-mono tabular-nums text-[var(--cn-ink)]">
                             {row.targetMatched}/{row.targetTotal}
                           </td>
                           <td
                             className={`px-3 py-2 font-mono tabular-nums ${
-                              row.extraCount > 0 ? 'text-[#DC2626] font-semibold' : 'text-[#78716C]'
+                              row.extraCount > 0 ? 'text-[var(--cn-danger)] font-semibold' : 'text-[var(--cn-ink-muted)]'
                             }`}
                           >
                             {row.extraCount}
@@ -1248,8 +1248,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                               disabled={isCurrent}
                               className={`px-2.5 py-1 text-[11px] font-semibold rounded-md border cursor-pointer ${
                                 isCurrent
-                                  ? 'border-[#B7DFCF] bg-[#E6F5EE] text-[#0F6B4E] cursor-default'
-                                  : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                                  ? 'border-[var(--cn-accent)]/45 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] cursor-default'
+                                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                               }`}
                             >
                               {isCurrent ? 'Active' : 'Use'}
@@ -1274,29 +1274,29 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
         <button
           type="button"
           onClick={onBackToHub}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           All Games
         </button>
-        <span className="text-xs text-[#57534E] tabular-nums">
-          Best 60s switches: <strong className="text-[#0F6B4E]">{bestChanges}</strong>
+        <span className="text-xs text-[var(--cn-ink-2)] tabular-nums">
+          Best 60s switches: <strong className="text-[var(--cn-accent)]">{bestChanges}</strong>
         </span>
       </div>
 
       {phase === 'menu' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="space-y-1.5 max-w-xl">
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--cn-ink)]">
               Chord Change Trainer
             </h2>
-            <p className="text-sm text-[#57534E] leading-relaxed">
+            <p className="text-sm text-[var(--cn-ink-2)] leading-relaxed">
               Pick the open chords you want to drill. Live mic detection shows your matched notes in green and wrong/extra notes in red directly on the diagram — and only advances when the detected chord matches.
             </p>
           </div>
 
           <div className="space-y-2.5">
-            <span className="text-xs font-semibold text-[#57534E]">
+            <span className="text-xs font-semibold text-[var(--cn-ink-2)]">
               Choose 2–8 chords ({selectedIds.length} selected)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
@@ -1310,15 +1310,15 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                     aria-pressed={active}
                     className={`rounded-xl border p-2.5 flex flex-col items-center gap-1 transition-all cursor-pointer ${
                       active
-                        ? 'border-[#1C1917] bg-[#FBFAF7] shadow-sm'
-                        : 'border-[#E5E2DC] bg-white opacity-60 hover:opacity-100'
+                        ? 'border-[var(--cn-accent-2)] bg-[var(--cn-surface-soft)] shadow-sm'
+                        : 'border-[var(--cn-border)] bg-[var(--cn-surface)] opacity-60 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-center gap-1">
-                      <span className="font-serif text-base font-semibold text-[#1C1917]">
+                      <span className="font-serif text-base font-semibold text-[var(--cn-ink)]">
                         {c.symbol}
                       </span>
-                      {active && <Check className="w-3.5 h-3.5 text-[#0F6B4E]" />}
+                      {active && <Check className="w-3.5 h-3.5 text-[var(--cn-accent)]" />}
                     </div>
                     <ChordDiagramSvg chord={c} size="sm" />
                   </button>
@@ -1328,14 +1328,14 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex p-1 bg-[#ECEAE4] rounded-lg">
+            <div className="inline-flex p-1 bg-[var(--cn-surface-well)] rounded-lg">
               <button
                 type="button"
                 onClick={() => setMode('60s')}
                 className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === '60s'
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 60s Challenge
@@ -1345,8 +1345,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => setMode('free')}
                 className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === 'free'
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 Free Practice
@@ -1356,7 +1356,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             <button
               type="button"
               onClick={startSession}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
               Start Trainer
@@ -1368,8 +1368,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
               aria-expanded={showSetup}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                 showSetup
-                  ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                  : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                  ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2)] text-white'
+                  : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1383,32 +1383,32 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
 
       {phase === 'playing' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#E5E2DC] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm tabular-nums">
               {mode === '60s' && (
                 <div className="inline-flex items-center gap-1.5 font-mono font-bold">
-                  <Timer className={`w-4 h-4 ${timeLeft <= 10 ? 'text-[#B91C1C]' : 'text-[#1D4ED8]'}`} />
-                  <span className={timeLeft <= 10 ? 'text-[#B91C1C]' : 'text-[#1C1917]'}>
+                  <Timer className={`w-4 h-4 ${timeLeft <= 10 ? 'text-[var(--cn-danger)]' : 'text-[var(--cn-accent-2)]'}`} />
+                  <span className={timeLeft <= 10 ? 'text-[var(--cn-danger)]' : 'text-[var(--cn-ink)]'}>
                     {timeLeft}s{showSetup ? ' (paused)' : ''}
                   </span>
                 </div>
               )}
               <div>
-                <span className="text-xs text-[#78716C] mr-1.5">Matches</span>
-                <strong className="font-mono text-[#0F6B4E]">{changes}</strong>
+                <span className="text-xs text-[var(--cn-ink-muted)] mr-1.5">Matches</span>
+                <strong className="font-mono text-[var(--cn-accent)]">{changes}</strong>
               </div>
-              <div className="text-xs text-[#57534E]">
+              <div className="text-xs text-[var(--cn-ink-2)]">
                 Tones:{' '}
-                <strong className="font-mono text-[#0F6B4E]">
+                <strong className="font-mono text-[var(--cn-accent)]">
                   {matchedPcs.length}/{targetPcs.length}
                 </strong>
                 {extraPcs.length > 0 && (
-                  <span className="ml-2 font-mono font-semibold text-[#DC2626]">
+                  <span className="ml-2 font-mono font-semibold text-[var(--cn-danger)]">
                     +{extraPcs.length} wrong
                   </span>
                 )}
               </div>
-              <span className="text-[11px] font-mono text-[#78716C]">
+              <span className="text-[11px] font-mono text-[var(--cn-ink-muted)]">
                 Engine: {activeMethodMeta.shortLabel}
               </span>
             </div>
@@ -1419,8 +1419,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 aria-expanded={showSetup}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                   showSetup
-                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                    : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                    ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2)] text-white'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1431,8 +1431,8 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
                 onClick={() => (micActive ? onStopMic() : onStartMic())}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                   micActive
-                    ? 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E]'
-                    : 'border-[#D6D3CD] bg-white text-[#57534E]'
+                    ? 'border-[var(--cn-accent)]/45 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)]'
                 }`}
               >
                 {micActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -1441,7 +1441,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
               <button
                 type="button"
                 onClick={() => setPhase('summary')}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
               >
                 Finish
               </button>
@@ -1462,18 +1462,18 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
           <div
             className={`rounded-2xl border p-6 sm:p-8 text-center space-y-4 transition-colors duration-150 max-w-lg mx-auto ${
               justMatched
-                ? 'bg-[#F3FAF7] border-[#0F6B4E]'
+                ? 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]'
                 : hasWrongChord || hasExtraNotes
-                ? 'bg-[#FEF2F2]/60 border-[#DC2626]/60'
-                : 'bg-white border-[#E5E2DC]'
+                ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]/60'
+                : 'bg-[var(--cn-surface)] border-[var(--cn-border)]'
             }`}
           >
             <div>
-              <p className="text-xs font-medium text-[#78716C]">Target chord</p>
-              <h3 className="font-serif text-6xl font-semibold mt-0.5 text-[#1D4ED8]">
+              <p className="text-xs font-medium text-[var(--cn-ink-muted)]">Target chord</p>
+              <h3 className="font-serif text-6xl font-semibold mt-0.5 text-[var(--cn-accent-2)]">
                 {currentChord.symbol}
               </h3>
-              <p className="text-sm text-[#57534E]">{currentChord.name}</p>
+              <p className="text-sm text-[var(--cn-ink-2)]">{currentChord.name}</p>
             </div>
 
             <ChordDiagramSvg
@@ -1484,7 +1484,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             />
 
             {/* Distinct color legend */}
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-medium text-[#57534E]">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-medium text-[var(--cn-ink-2)]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8]" aria-hidden="true" />
                 Target
@@ -1503,12 +1503,12 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             <div
               className={`rounded-lg px-3 py-2 text-xs font-semibold ${
                 statusMessage.tone === 'match'
-                  ? 'bg-[#E6F5EE] text-[#0F6B4E]'
+                  ? 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
                   : statusMessage.tone === 'wrong'
-                  ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                  ? 'bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]'
                   : statusMessage.tone === 'partial'
-                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                  : 'bg-[#F5F4F0] text-[#57534E]'
+                  ? 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
+                  : 'bg-[var(--cn-surface-muted)] text-[var(--cn-ink-2)]'
               }`}
               role="status"
               aria-live="polite"
@@ -1520,7 +1520,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
               <button
                 type="button"
                 onClick={() => guitarSynth.playChord(targetMidis, 1.5, 0.25)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#EFECE6] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
               >
                 <Volume2 className="w-3.5 h-3.5" />
                 Hear strum
@@ -1528,7 +1528,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
               <button
                 type="button"
                 onClick={() => advanceChord(false)}
-                className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#57534E] hover:bg-[#F3F1EC] hover:text-[#1C1917] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] hover:text-[var(--cn-ink)] cursor-pointer"
               >
                 Skip chord
               </button>
@@ -1538,13 +1538,13 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
       )}
 
       {phase === 'summary' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-8 text-center space-y-5 max-w-md mx-auto">
-          <Trophy className="w-9 h-9 text-[#D97706] mx-auto" />
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-8 text-center space-y-5 max-w-md mx-auto">
+          <Trophy className="w-9 h-9 text-[var(--cn-warn)] mx-auto" />
           <div className="space-y-1">
-            <h2 className="font-serif text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-3xl font-semibold text-[var(--cn-ink)]">
               {changes} chord {changes === 1 ? 'match' : 'matches'}
             </h2>
-            <p className="text-sm text-[#57534E]">
+            <p className="text-sm text-[var(--cn-ink-2)]">
               {mode === '60s' ? 'In 60 seconds' : 'Free practice session'} · {selectedIds.join(', ')}
             </p>
           </div>
@@ -1552,7 +1552,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             <button
               type="button"
               onClick={startSession}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               Drill Again
@@ -1560,7 +1560,7 @@ export const ChordTrainerGame: React.FC<ChordTrainerGameProps> = ({
             <button
               type="button"
               onClick={() => setPhase('menu')}
-              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
             >
               Change Chords
             </button>

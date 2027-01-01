@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react';
 import {
   RecorderHoleState,
   YAMAHA_YRS24B_SPECS,
@@ -17,6 +17,7 @@ interface FluteFingeringViewProps {
   detectedMidi: number | null;
   isWrongNote: boolean;
   colorNotes?: boolean;
+  isDarkTheme?: boolean;
   fluteModel?: FluteModel;
   onFluteModelChange?: (model: FluteModel) => void;
   onPlayNote: (midi: number) => void;
@@ -227,6 +228,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
   detectedMidi,
   isWrongNote,
   colorNotes = false,
+  isDarkTheme = false,
   fluteModel = 'yamaha-yrs24b',
   onFluteModelChange,
   onPlayNote,
@@ -235,6 +237,22 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
   isPopup = false,
   onTogglePopup,
 }) => {
+  const [folded, setFolded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('corda-note-flute-folded-v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-flute-folded-v1', folded ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [folded]);
+
   const isRecorder = fluteModel === 'yamaha-yrs24b';
   const refHz = isRecorder ? YAMAHA_YRS24B_SPECS.referencePitchHz : 440;
 
@@ -243,7 +261,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
   const recorderFingering = useMemo(() => getRecorderFingering(displayMidi), [displayMidi]);
 
   const currentMidi = isRecorder ? recorderFingering.soundingMidi : boehmFingering.midi;
-  const activeColor = colorNotes ? getNoteColorByMidi(currentMidi) : '#0F6B4E';
+  const activeColor = colorNotes ? getNoteColorByMidi(currentMidi, isDarkTheme) : '#0F6B4E';
   const clampedScale = Math.max(0.65, Math.min(1.25, scale));
 
   const rangeNotes = useMemo(() => {
@@ -263,28 +281,28 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
         <div>
           {!isPopup ? (
             <>
-              <h2 className="font-serif text-xl font-semibold text-[#1C1917] tracking-tight">
+              <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)] tracking-tight">
                 {isRecorder
                   ? 'Yamaha YRS-24B Soprano Recorder'
                   : 'Boehm Concert Flute Fingering'}
               </h2>
-              <p className="text-sm text-[#57534E] mt-0.5">
+              <p className="text-sm text-[var(--cn-ink-muted)] mt-0.5">
                 {isRecorder
                   ? 'Key of C · Baroque fingering · Written C4–D6 (sounds C5–D7, 8va) · A4 = 442 Hz'
                   : 'C4–C6 concert pitch · Filled keys are pressed closed · Click any note below to hear & practice'}
               </p>
             </>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#1C1917]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
               <span className="font-semibold" style={{ color: activeColor }}>
                 {isRecorder
                   ? `${recorderFingering.writtenLabel} → ${recorderFingering.soundingLabel} (${recorderFingering.register})`
                   : `${boehmFingering.label} (${boehmFingering.register})`}
               </span>
-              <span aria-hidden="true" className="text-[#A8A29E]">
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">
                 ·
               </span>
-              <span className="font-mono text-[#57534E]">
+              <span className="font-mono text-[var(--cn-ink-muted)]">
                 {isRecorder ? recorderFingering.summary : boehmFingering.summary}
               </span>
             </div>
@@ -293,9 +311,11 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
 
         {/* Model Switcher + Size & Popup controls */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {(isPopup || !folded) && (
+            <>
           {onFluteModelChange && (
             <div
-              className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md"
+              className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md"
               role="tablist"
               aria-label="Flute or recorder model"
             >
@@ -306,8 +326,8 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                 onClick={() => onFluteModelChange('yamaha-yrs24b')}
                 className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isRecorder
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 Yamaha YRS-24B
@@ -319,8 +339,8 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                 onClick={() => onFluteModelChange('boehm-flute')}
                 className={`px-2.5 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   !isRecorder
-                    ? 'bg-white text-[#1C1917] shadow-sm'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                    : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 Boehm Flute
@@ -329,7 +349,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <div className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md">
+            <div className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md">
               {SIZE_PRESETS.map((preset) => {
                 const active = Math.abs(clampedScale - preset.value) < 0.04;
                 return (
@@ -339,8 +359,8 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                     onClick={() => onScaleChange(preset.value)}
                     className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                        ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     {preset.label}
@@ -348,7 +368,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                 );
               })}
             </div>
-            <label className="hidden sm:flex items-center gap-2 text-[11px] text-[#57534E]">
+            <label className="hidden sm:flex items-center gap-2 text-[11px] text-[var(--cn-ink-muted)]">
               <input
                 type="range"
                 min={0.65}
@@ -359,17 +379,32 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                 aria-label="Flute diagram size"
                 className="studio-slider w-20"
               />
-              <span className="font-mono tabular-nums w-9 text-right text-[#1C1917]">
+              <span className="font-mono tabular-nums w-9 text-right text-[var(--cn-ink)]">
                 {Math.round(clampedScale * 100)}%
               </span>
             </label>
           </div>
+            </>
+          )}
+
+          {!isPopup && (
+            <button
+              type="button"
+              onClick={() => setFolded((f) => !f)}
+              aria-expanded={!folded}
+              title={folded ? 'Expand fingering diagram' : 'Minimize fingering diagram'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {folded ? 'Unfold' : 'Fold'}
+              {folded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
+          )}
 
           {onTogglePopup && (
             <button
               type="button"
               onClick={onTogglePopup}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isPopup ? (
                 <>
@@ -388,9 +423,11 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
       </div>
 
       {/* Main Diagram Card */}
-      <div className="rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] p-3.5 space-y-3">
+      {(isPopup || !folded) && (
+      <>
+      <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-3.5 space-y-3">
         {/* Live Fingering Summary Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E5E2DC]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--cn-border)]">
           <div className="flex flex-wrap items-baseline gap-2.5">
             <span
               className="font-serif text-3xl font-semibold leading-none"
@@ -399,27 +436,27 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
               {isRecorder ? recorderFingering.writtenLabel : boehmFingering.label}
             </span>
             {isRecorder && (
-              <span className="font-mono text-xs text-[#57534E]">
-                sounds <strong className="text-[#1C1917]">{recorderFingering.soundingLabel}</strong>{' '}
+              <span className="font-mono text-xs text-[var(--cn-ink-muted)]">
+                sounds <strong className="text-[var(--cn-ink)]">{recorderFingering.soundingLabel}</strong>{' '}
                 ({midiToFrequency(recorderFingering.soundingMidi, refHz).toFixed(1)} Hz)
               </span>
             )}
-            <span className="px-2 py-0.5 rounded-md bg-[#ECEAE4] text-[11px] font-semibold text-[#44403C]">
+            <span className="px-2 py-0.5 rounded-md bg-[var(--cn-surface-well)] text-[11px] font-semibold text-[var(--cn-ink-2)]">
               {isRecorder ? `${recorderFingering.register} register` : `${boehmFingering.register} register`}
             </span>
-            <span className="font-mono text-xs font-semibold text-[#1C1917]">
+            <span className="font-mono text-xs font-semibold text-[var(--cn-ink)]">
               {isRecorder ? recorderFingering.summary : boehmFingering.summary}
             </span>
           </div>
-          <span className="text-xs italic text-[#57534E]">
+          <span className="text-xs italic text-[var(--cn-ink-muted)]">
             {isRecorder ? recorderFingering.airTip : boehmFingering.airTip}
           </span>
         </div>
 
         {/* Instrument Spec Strip (Yamaha YRS-24B) */}
         {isRecorder && !isPopup && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#57534E] bg-[#F3F0E8] border border-[#E5DFD3] rounded-lg px-3 py-1.5">
-            <span className="font-semibold text-[#1C1917]">{YAMAHA_YRS24B_SPECS.model}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[var(--cn-ink-muted)] bg-[var(--cn-surface-muted)] border border-[var(--cn-border)] rounded-lg px-3 py-1.5">
+            <span className="font-semibold text-[var(--cn-ink)]">{YAMAHA_YRS24B_SPECS.model}</span>
             <span>Pitch: A4 = {YAMAHA_YRS24B_SPECS.referencePitchHz} Hz</span>
             <span>Length: {YAMAHA_YRS24B_SPECS.lengthLabel}</span>
             <span>Weight: {YAMAHA_YRS24B_SPECS.weightLabel}</span>
@@ -834,7 +871,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
         </div>
 
         {/* Clickable Note Range Pad */}
-        <div className="pt-2 border-t border-[#E5E2DC] space-y-2">
+        <div className="pt-2 border-t border-[var(--cn-border)] space-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {naturalNotes.map((midi) => {
               const displayLabel = isRecorder
@@ -842,7 +879,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                 : midiToNoteLabel(midi);
               const isTarget = currentMidi === midi;
               const isWrong = isWrongNote && detectedMidi === midi && !isTarget;
-              const noteColor = colorNotes ? getNoteColorByMidi(midi) : '#0F6B4E';
+              const noteColor = colorNotes ? getNoteColorByMidi(midi, isDarkTheme) : '#0F6B4E';
 
               return (
                 <button
@@ -854,15 +891,15 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                     isTarget
                       ? { backgroundColor: noteColor, borderColor: noteColor, color: '#FFFFFF' }
                       : isWrong
-                      ? { borderColor: '#B91C1C', color: '#B91C1C', backgroundColor: '#FEE2E2' }
+                      ? { borderColor: 'var(--cn-danger)', color: 'var(--cn-danger)', backgroundColor: 'var(--cn-danger-soft)' }
                       : colorNotes
-                      ? { borderColor: `${noteColor}66`, color: noteColor, backgroundColor: '#FFFFFF' }
+                      ? { borderColor: `${noteColor}66`, color: noteColor, backgroundColor: 'var(--cn-surface)' }
                       : undefined
                   }
                   className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isTarget || isWrong
                       ? ''
-                      : 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
+                      : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                   }`}
                 >
                   {displayLabel}
@@ -871,7 +908,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
             })}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[#78716C] mr-1">Accidentals:</span>
+            <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)] mr-1">Accidentals:</span>
             {sharpNotes.map((midi) => {
               const displayLabel = (isRecorder ? midiToNoteLabel(midi - 12) : midiToNoteLabel(midi)).replace(
                 '#',
@@ -879,7 +916,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
               );
               const isTarget = currentMidi === midi;
               const isWrong = isWrongNote && detectedMidi === midi && !isTarget;
-              const noteColor = colorNotes ? getNoteColorByMidi(midi) : '#1C1917';
+              const noteColor = colorNotes ? getNoteColorByMidi(midi, isDarkTheme) : '#1C1917';
 
               return (
                 <button
@@ -891,13 +928,13 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
                     isTarget
                       ? { backgroundColor: noteColor, borderColor: noteColor, color: '#FFFFFF' }
                       : isWrong
-                      ? { borderColor: '#B91C1C', color: '#B91C1C', backgroundColor: '#FEE2E2' }
+                      ? { borderColor: 'var(--cn-danger)', color: 'var(--cn-danger)', backgroundColor: 'var(--cn-danger-soft)' }
                       : undefined
                   }
                   className={`px-2 py-1 rounded-md border text-[11px] font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isTarget || isWrong
                       ? ''
-                      : 'border-[#D6D3CD] bg-[#292524] text-white hover:bg-[#44403C]'
+                      : 'border-[var(--cn-border-strong)] bg-[#292524] text-white hover:bg-[#44403C]'
                   }`}
                 >
                   {displayLabel}
@@ -909,7 +946,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
       </div>
 
       {/* Compact legend */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
             <span
@@ -921,27 +958,29 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
           {isRecorder && (
             <span>
               <span
-                className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle border border-[#1C1917]"
+                className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle border border-[var(--cn-ink)]"
                 style={{ background: `linear-gradient(90deg, ${activeColor} 50%, #FFFFFF 50%)` }}
               />
               Half-hole / pinched thumb
             </span>
           )}
           <span>
-            <span className="inline-block w-2.5 h-2.5 rounded-full border border-[#78716C] bg-white mr-1.5 align-middle" />
+            <span className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--cn-ink-subtle)] bg-white mr-1.5 align-middle" />
             {isRecorder ? 'Open hole' : 'Open key'}
           </span>
           {isWrongNote && detectedMidi !== null && (
             <span>
-              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#B91C1C] mr-1.5 align-middle" />
+              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
               Heard: {midiToNoteLabel(detectedMidi).replace('#', '♯')}
             </span>
           )}
         </div>
-        <span className="font-mono text-[11px] text-[#78716C]">
+        <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)]">
           {isRecorder ? 'Yamaha YRS-24B · A4 = 442 Hz · 8va sounding' : 'Concert pitch (A4 = 440 Hz)'}
         </span>
       </div>
+      </>
+      )}
     </div>
   );
 };

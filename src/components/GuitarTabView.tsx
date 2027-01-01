@@ -183,20 +183,22 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
     prevSystemIndexRef.current = activeSystemIndex;
   }, [activeSystemIndex, isStacked, settings.autoScroll]);
 
+  const isDarkTheme = settings.theme !== 'light';
+
   const getEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
-    if (ev.isRest) return '#78716C';
+    if (ev.isRest) return 'var(--cn-ink-subtle)';
     const noteMidi = ev.writtenMidi ?? ev.soundingMidi;
-    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi) : null;
+    const pitchColor = settings.colorNotes ? getNoteColorByMidi(noteMidi, isDarkTheme) : null;
     if (idx === currentIndex && feedback.kind !== 'complete') {
-      if (feedback.kind === 'matched' || feedback.kind === 'holding') return '#0F6B4E';
-      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return '#B45309';
-      if (feedback.kind === 'wrong-note') return '#B91C1C';
-      return pitchColor ?? '#1D4ED8';
+      if (feedback.kind === 'matched' || feedback.kind === 'holding') return 'var(--cn-accent)';
+      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return 'var(--cn-warn)';
+      if (feedback.kind === 'wrong-note') return 'var(--cn-danger)';
+      return pitchColor ?? 'var(--cn-accent-2)';
     }
-    if (status === 'skipped') return '#A8A29E';
+    if (status === 'skipped') return 'var(--cn-ink-subtle)';
     if (pitchColor) return pitchColor;
-    if (status === 'matched') return '#0F6B4E';
-    return '#1C1917';
+    if (status === 'matched') return 'var(--cn-accent)';
+    return 'var(--cn-note-ink)';
   };
 
   const wrongDetectedPos =
@@ -208,14 +210,14 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
     <div className={isStacked ? 'w-full' : 'w-full space-y-5'}>
       {systems.map((sys) => {
         const isActiveSystem = sys.systemIndex === activeSystemIndex;
-        const badgeBg = isActiveSystem ? '#FBFAF7' : '#FFFFFF';
+        const badgeBg = isActiveSystem ? 'var(--cn-surface-soft)' : 'var(--cn-staff-paper)';
 
         return (
           <div
             key={sys.systemIndex}
             ref={!isStacked && isActiveSystem ? activeSystemRef : null}
             className={`relative rounded-xl transition-colors duration-200 ${
-              isStacked ? '' : isActiveSystem ? 'bg-[#FBFAF7]' : 'bg-white'
+              isStacked ? '' : isActiveSystem ? 'bg-[var(--cn-surface-soft)]' : 'bg-[var(--cn-surface)]'
             }`}
           >
             <svg
@@ -240,7 +242,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         y={tabTopY - 12}
                         width={mr.xEnd - mr.xStart}
                         height={TAB_HEIGHT + 24}
-                        fill="rgba(15, 107, 78, 0.06)"
+                        fill="var(--cn-accent-soft)"
                       />
                       {!isStacked && (
                         <line
@@ -248,7 +250,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           y1={tabTopY - 12}
                           x2={mr.xEnd}
                           y2={tabTopY - 12}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2}
                         />
                       )}
@@ -258,7 +260,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           y1={tabTopY - 12}
                           x2={mr.xStart}
                           y2={tabTopY + TAB_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.6}
                         />
                       )}
@@ -268,7 +270,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           y1={tabTopY - 12}
                           x2={mr.xEnd}
                           y2={tabTopY + TAB_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.6}
                         />
                       )}
@@ -291,8 +293,8 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                     y={tabTopY - 14}
                     width={mr.xEnd - mr.xStart}
                     height={TAB_HEIGHT + 28}
-                    fill="rgba(29, 78, 216, 0.08)"
-                    stroke="#1D4ED8"
+                    fill="var(--cn-accent-2-soft)"
+                    stroke="var(--cn-accent-2)"
                     strokeWidth={1.6}
                     strokeDasharray="4 3"
                     rx={4}
@@ -336,22 +338,22 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         rx={5}
                         fill={
                           isHighlighted
-                            ? '#EFF6FF'
+                            ? 'var(--cn-accent-2-soft)'
                             : inLoop
-                            ? '#ECFDF5'
+                            ? 'var(--cn-accent-soft)'
                             : 'transparent'
                         }
                         stroke={
                           isHighlighted
-                            ? '#1D4ED8'
+                            ? 'var(--cn-accent-2)'
                             : inLoop
-                            ? '#A7F3D0'
+                            ? 'var(--cn-accent)'
                             : 'transparent'
                         }
                         strokeWidth={1}
                         className={
                           onMeasurePointerDown && !isHighlighted && !inLoop
-                            ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                            ? 'group-hover:fill-[var(--cn-accent-2-soft)] group-hover:stroke-[var(--cn-border-strong)] transition-colors'
                             : undefined
                         }
                       />
@@ -360,15 +362,15 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         y={labelY}
                         fill={
                           isHighlighted
-                            ? '#1D4ED8'
+                            ? 'var(--cn-accent-2)'
                             : inLoop
-                            ? '#0F6B4E'
-                            : '#78716C'
+                            ? 'var(--cn-accent)'
+                            : 'var(--cn-ink-subtle)'
                         }
                         fontSize={i === 0 ? '11' : '9.5'}
                         fontWeight={inLoop || isHighlighted ? '700' : '500'}
                         fontFamily="IBM Plex Mono, monospace"
-                        className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                        className={onMeasurePointerDown ? 'group-hover:fill-[var(--cn-accent-2)]' : undefined}
                       >
                         m.{mr.measure}
                       </text>
@@ -381,7 +383,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                 <text
                   x={SYSTEM_PADDING_LEFT}
                   y={tabTopY - 10}
-                  fill="#78716C"
+                  fill="var(--cn-ink-subtle)"
                   fontSize="10"
                   fontWeight="600"
                   fontFamily="IBM Plex Mono, monospace"
@@ -401,7 +403,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                       y1={y}
                       x2={VIEWBOX_WIDTH - SYSTEM_PADDING_RIGHT}
                       y2={y}
-                      stroke={i >= 3 ? '#78716C' : '#A8A29E'}
+                      stroke={i >= 3 ? 'var(--cn-ink-subtle)' : 'var(--cn-staff-line)'}
                       strokeWidth={0.9 + i * 0.14}
                     />
                     {/* String tuning name on the left edge */}
@@ -410,7 +412,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                       y={y + 3.5}
                       fontSize="10"
                       fontFamily="IBM Plex Mono, monospace"
-                      fill="#78716C"
+                      fill="var(--cn-ink-subtle)"
                       fontWeight="500"
                     >
                       {str.name}
@@ -421,7 +423,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
 
               {/* Vertical TAB header label */}
               <g
-                fill="#1C1917"
+                fill="var(--cn-note-ink)"
                 fontFamily="IBM Plex Mono, monospace"
                 fontWeight="700"
                 fontSize="15"
@@ -444,14 +446,14 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                 y1={tabTopY}
                 x2={SYSTEM_PADDING_LEFT}
                 y2={tabTopY + TAB_HEIGHT}
-                stroke="#292524"
+                stroke="var(--cn-ink-2)"
                 strokeWidth={1.5}
               />
 
               {/* Time signature on first system (standalone only) */}
               {!isStacked && sys.isFirstSystem && (
                 <g
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Fraunces, Georgia, serif"
                   fontWeight="700"
                   textAnchor="middle"
@@ -484,7 +486,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         y1={tabTopY}
                         x2={bx - 5}
                         y2={tabTopY + TAB_HEIGHT}
-                        stroke="#292524"
+                        stroke="var(--cn-ink-2)"
                         strokeWidth={1.15}
                       />
                       <line
@@ -492,7 +494,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         y1={tabTopY}
                         x2={bx}
                         y2={tabTopY + TAB_HEIGHT}
-                        stroke="#1C1917"
+                        stroke="var(--cn-note-ink)"
                         strokeWidth={3.5}
                       />
                     </g>
@@ -505,7 +507,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                     y1={tabTopY}
                     x2={bx}
                     y2={tabTopY + TAB_HEIGHT}
-                    stroke="#57534E"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.15}
                   />
                 );
@@ -515,17 +517,17 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
               {sys.events.map((pe) => {
                 if (pe.index !== currentIndex || feedback.kind === 'complete') return null;
 
-                let cursorFill = 'rgba(29, 78, 216, 0.09)';
-                let cursorStroke = '#1D4ED8';
+                let cursorFill = 'var(--cn-accent-2-soft)';
+                let cursorStroke = 'var(--cn-accent-2)';
                 if (feedback.kind === 'holding' || feedback.kind === 'matched') {
-                  cursorFill = 'rgba(15, 107, 78, 0.14)';
-                  cursorStroke = '#0F6B4E';
+                  cursorFill = 'var(--cn-accent-soft)';
+                  cursorStroke = 'var(--cn-accent)';
                 } else if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') {
-                  cursorFill = 'rgba(180, 83, 9, 0.12)';
-                  cursorStroke = '#B45309';
+                  cursorFill = 'var(--cn-warn-soft)';
+                  cursorStroke = 'var(--cn-warn)';
                 } else if (feedback.kind === 'wrong-note') {
-                  cursorFill = 'rgba(185, 28, 28, 0.11)';
-                  cursorStroke = '#B91C1C';
+                  cursorFill = 'var(--cn-danger-soft)';
+                  cursorStroke = 'var(--cn-danger)';
                 }
 
                 const holdProgress = feedback.kind === 'holding' ? feedback.progress : 0;
@@ -564,7 +566,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           width={32}
                           height={4}
                           rx={2}
-                          fill="#D6D3CD"
+                          fill="var(--cn-border-strong)"
                         />
                         <rect
                           x={pe.x - 16}
@@ -572,7 +574,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                           width={Math.max(4, 32 * holdProgress)}
                           height={4}
                           rx={2}
-                          fill="#0F6B4E"
+                          fill="var(--cn-accent)"
                         />
                       </g>
                     )}
@@ -594,8 +596,8 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         width={18}
                         height={17}
                         rx={4}
-                        fill="#FEE2E2"
-                        stroke="#B91C1C"
+                        fill="var(--cn-danger-soft)"
+                        stroke="var(--cn-danger)"
                         strokeWidth={1.4}
                         strokeDasharray="2 1.5"
                       />
@@ -606,7 +608,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         fontSize="11"
                         fontWeight="700"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#991B1B"
+                        fill="var(--cn-danger)"
                       >
                         {wrongDetectedPos.fret}
                       </text>
@@ -667,7 +669,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         textAnchor="middle"
                         fontSize="10.5"
                         fontWeight="700"
-                        fill="#0F6B4E"
+                        fill="var(--cn-accent)"
                       >
                         ✓
                       </text>
@@ -681,7 +683,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                         textAnchor="middle"
                         fontSize="12"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#78716C"
+                        fill="var(--cn-ink-subtle)"
                       >
                         —
                       </text>
@@ -700,9 +702,9 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                             isActive
                               ? color
                               : settings.colorNotes && status !== 'skipped'
-                              ? `${color}1A`
+                              ? 'var(--cn-staff-paper)'
                               : status === 'matched'
-                              ? '#E8F3EE'
+                              ? 'var(--cn-accent-soft)'
                               : badgeBg
                           }
                           stroke={
@@ -711,11 +713,11 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                               : settings.colorNotes && status !== 'skipped'
                               ? color
                               : status === 'matched'
-                              ? '#0F6B4E'
+                              ? 'var(--cn-accent)'
                               : 'none'
                           }
                           strokeWidth={isActive ? 1.2 : settings.colorNotes ? 1.15 : 0.8}
-                          className={!isActive ? 'group-hover:stroke-[#1D4ED8]/50' : ''}
+                          className={!isActive ? 'group-hover:stroke-[var(--cn-accent-2)]' : ''}
                         />
                         <text
                           x={x}
@@ -736,7 +738,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                             y={y - 5}
                             fontSize="8.5"
                             fontFamily="IBM Plex Mono, monospace"
-                            fill="#78716C"
+                            fill="var(--cn-ink-subtle)"
                           >
                             f{ev.finger}
                           </text>
@@ -762,10 +764,10 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                               settings.colorNotes
                                 ? color
                                 : isActive
-                                ? '#1D4ED8'
+                                ? 'var(--cn-accent-2)'
                                 : status === 'matched'
-                                ? '#0F6B4E'
-                                : '#57534E'
+                                ? 'var(--cn-accent)'
+                                : 'var(--cn-ink-muted)'
                             }
                           >
                             {formatWrittenNoteShort(ev.writtenNote)}
@@ -787,10 +789,10 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                               settings.colorNotes
                                 ? color
                                 : isActive
-                                ? '#1D4ED8'
+                                ? 'var(--cn-accent-2)'
                                 : status === 'matched'
-                                ? '#0F6B4E'
-                                : '#78716C'
+                                ? 'var(--cn-accent)'
+                                : 'var(--cn-ink-subtle)'
                             }
                           >
                             {ev.solfege}
@@ -808,7 +810,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                             fontSize="12"
                             fontWeight={isActive ? '700' : '400'}
                             fontFamily="Fraunces, Georgia, serif"
-                            fill={isActive ? '#1C1917' : '#44403C'}
+                            fill={isActive ? 'var(--cn-note-ink)' : 'var(--cn-ink-2)'}
                           >
                             {ev.lyric}
                           </text>
@@ -834,7 +836,8 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                       y={tabTopY - 14}
                       width={mr.xEnd - mr.xStart}
                       height={svgHeight - (tabTopY - 14)}
-                      fill="rgba(255, 255, 255, 0.58)"
+                      fill="var(--cn-staff-paper)"
+                      opacity={0.62}
                       style={{ pointerEvents: 'none' }}
                     />
                   );
@@ -853,7 +856,7 @@ export const GuitarTabView: React.FC<GuitarTabViewProps> = ({
                     height={svgHeight - (tabTopY - 14)}
                     fill="transparent"
                     onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
-                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                    className="cursor-crosshair hover:fill-[var(--cn-accent-2-soft)] transition-colors"
                   />
                 ))}
             </svg>

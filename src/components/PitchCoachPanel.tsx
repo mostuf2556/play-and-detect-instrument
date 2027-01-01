@@ -84,7 +84,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
   const renderFeedbackBanner = () => {
     if (feedback.kind === 'complete') {
       return (
-        <div className="flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+        <div className="flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] text-sm font-medium">
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>Lesson complete — every note played accurately.</span>
@@ -103,7 +103,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (feedback.kind === 'holding') {
       return (
-        <div className="py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+        <div className="py-2.5 px-3.5 rounded-lg bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] text-sm font-medium">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -113,9 +113,9 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
               {feedback.cents >= 0 ? `+${feedback.cents}` : feedback.cents}¢
             </span>
           </div>
-          <div className="mt-2 h-1.5 w-full rounded-full bg-[#0F6B4E]/20 overflow-hidden">
+          <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--cn-accent)]/20 overflow-hidden">
             <div
-              className="h-full bg-[#0F6B4E] transition-[width] duration-75"
+              className="h-full bg-[var(--cn-accent)] transition-[width] duration-75"
               style={{ width: `${Math.round(feedback.progress * 100)}%` }}
             />
           </div>
@@ -125,7 +125,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (feedback.kind === 'matched') {
       return (
-        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#0F6B4E]/10 text-[#0F6B4E] text-sm font-medium">
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] text-sm font-medium">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>Matched {feedback.detectedLabel} — advancing cursor</span>
         </div>
@@ -134,7 +134,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (feedback.kind === 'close-sharp') {
       return (
-        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B45309]/10 text-[#92400E] text-sm font-medium">
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[var(--cn-warn-soft)] text-[var(--cn-warn)] text-sm font-medium">
           <ArrowDown className="w-4 h-4 shrink-0" />
           <span>
             Right note ({feedback.detectedLabel}), slightly sharp ({feedback.cents > 0 ? `+${feedback.cents}` : feedback.cents}¢) — ease finger pressure or tune slightly down.
@@ -145,7 +145,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (feedback.kind === 'close-flat') {
       return (
-        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B45309]/10 text-[#92400E] text-sm font-medium">
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[var(--cn-warn-soft)] text-[var(--cn-warn)] text-sm font-medium">
           <ArrowUp className="w-4 h-4 shrink-0" />
           <span>
             Right note ({feedback.detectedLabel}), slightly flat ({feedback.cents}¢) — press closer to the fret wire or tune slightly up.
@@ -156,7 +156,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (feedback.kind === 'wrong-note') {
       return (
-        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#B91C1C]/10 text-[#991B1B] text-sm font-medium">
+        <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] text-sm font-medium">
           <XCircle className="w-4 h-4 shrink-0" />
           <span>
             Heard <span className="font-mono">{feedback.detectedLabel}</span> — play a{' '}
@@ -168,9 +168,9 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
     if (!micActive) {
       return (
-        <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[#F3F1EC] text-[#44403C] text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 px-3.5 rounded-lg bg-[var(--cn-surface-muted)] text-[var(--cn-ink-2)] text-sm">
           <span className="flex items-center gap-2">
-            <MicOff className="w-4 h-4 shrink-0 text-[#78716C]" />
+            <MicOff className="w-4 h-4 shrink-0 text-[var(--cn-ink-subtle)]" />
             <span>
               {instrument === 'flute'
                 ? 'Click Start Practice to use your mic (permission prompts automatically), or click any note below.'
@@ -182,7 +182,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
           <button
             type="button"
             onClick={onStartMic}
-            className="text-xs font-semibold text-[#0F6B4E] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-xs font-semibold text-[var(--cn-accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             Allow mic
           </button>
@@ -191,7 +191,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
     }
 
     return (
-      <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[#1D4ED8]/8 text-[#1E40AF] text-sm font-medium">
+      <div className="flex items-center gap-2 py-2.5 px-3.5 rounded-lg bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)] text-sm font-medium">
         <Mic className="w-4 h-4 shrink-0" />
         <span>
           {instrument === 'piano' && pianoHint
@@ -216,34 +216,34 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#78716C]">Pointed note</p>
+          <p className="text-xs font-medium text-[var(--cn-ink-subtle)]">Pointed note</p>
           {targetNote && !targetNote.isRest ? (
             <div className="flex items-baseline gap-3 mt-1">
-              <span className="font-serif text-4xl font-semibold text-[#1C1917] leading-none">
+              <span className="font-serif text-4xl font-semibold text-[var(--cn-ink)] leading-none">
                 {targetNote.writtenNote?.replace('#', '♯')}
               </span>
-              <span className="font-serif text-2xl text-[#57534E]">
+              <span className="font-serif text-2xl text-[var(--cn-ink-muted)]">
                 {targetNote.solfege}
               </span>
               {targetNote.lyric && (
-                <span className="text-base italic text-[#78716C]">
+                <span className="text-base italic text-[var(--cn-ink-subtle)]">
                   “{targetNote.lyric}”
                 </span>
               )}
             </div>
           ) : (
-            <p className="font-serif text-2xl text-[#57534E] mt-1">
+            <p className="font-serif text-2xl text-[var(--cn-ink-muted)] mt-1">
               {feedback.kind === 'complete' ? 'Finished' : 'Rest'}
             </p>
           )}
 
           {targetNote && !targetNote.isRest && instrument === 'piano' && pianoHint && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
-              <span className="font-medium text-[#0F6B4E]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--cn-ink-muted)]">
+              <span className="font-medium text-[var(--cn-accent)]">
                 RH finger {pianoHint.rhFinger}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-medium text-[#1D4ED8]">
+              <span className="font-medium text-[var(--cn-accent-2)]">
                 LH {pianoHint.chordSymbol}: {pianoHint.lhNotes}
               </span>
               <span aria-hidden="true">·</span>
@@ -255,12 +255,12 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
           )}
 
           {targetNote && !targetNote.isRest && instrument === 'flute' && fluteHint && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
-              <span className="font-medium text-[#0F6B4E]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--cn-ink-muted)]">
+              <span className="font-medium text-[var(--cn-accent)]">
                 {fluteHint.register} register
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-xs text-[#1C1917]">{fluteHint.summary}</span>
+              <span className="font-mono text-xs text-[var(--cn-ink)]">{fluteHint.summary}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-xs tabular-nums">
                 {fluteHint.writtenLabel
@@ -271,7 +271,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
           )}
 
           {targetNote && !targetNote.isRest && instrument === 'guitar' && stringInfo && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#57534E]">
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--cn-ink-muted)]">
               <span>
                 String {targetNote.string} ({stringInfo.name})
               </span>
@@ -292,7 +292,7 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
           type="button"
           onClick={onHearTarget}
           disabled={!targetNote || targetNote.isRest}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Volume2 className="w-3.5 h-3.5" />
           Hear note
@@ -311,10 +311,10 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
       {renderFeedbackBanner()}
 
       {/* Real-time tuning needle & live mic signal meter */}
-      <div className="pt-2 space-y-3 border-t border-[#E5E2DC]">
-        <div className="flex items-center justify-between text-xs text-[#57534E]">
+      <div className="pt-2 space-y-3 border-t border-[var(--cn-border)]">
+        <div className="flex items-center justify-between text-xs text-[var(--cn-ink-muted)]">
           <span>Live pitch monitor</span>
-          <span className="font-mono tabular-nums text-[#1C1917]">
+          <span className="font-mono tabular-nums text-[var(--cn-ink)]">
             {latestPitch
               ? `${latestPitch.label} · ${latestPitch.frequency.toFixed(1)} Hz · ${
                   latestPitch.cents >= 0 ? `+${latestPitch.cents}` : latestPitch.cents
@@ -331,10 +331,10 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
         {/* Cents tuning bar */}
         <div className="relative h-6 flex items-center">
-          <div className="w-full h-1.5 rounded-full bg-[#E5E2DC] relative overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[var(--cn-border)] relative overflow-hidden">
             {/* Accepted tolerance window */}
             <div
-              className="absolute top-0 bottom-0 bg-[#0F6B4E]/22"
+              className="absolute top-0 bottom-0 bg-[var(--cn-accent)]/25"
               style={{
                 left: `${50 - Math.min(48, centsTolerance)}%`,
                 width: `${Math.min(96, centsTolerance * 2)}%`,
@@ -342,22 +342,22 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
             />
           </div>
           {/* Center tick */}
-          <div className="absolute left-1/2 -translate-x-1/2 w-0.5 h-4 bg-[#78716C]/60" />
+          <div className="absolute left-1/2 -translate-x-1/2 w-0.5 h-4 bg-[var(--cn-ink-subtle)]" />
           {/* Live needle */}
           <div
-            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-white shadow-sm transition-[left,background-color] duration-75 ${
+            className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[var(--cn-surface)] shadow-sm transition-[left,background-color] duration-75 ${
               !latestPitch
-                ? 'bg-[#A8A29E] opacity-50'
+                ? 'bg-[var(--cn-ink-subtle)] opacity-50'
                 : feedback.kind === 'holding' || feedback.kind === 'matched'
-                ? 'bg-[#0F6B4E]'
+                ? 'bg-[var(--cn-accent)]'
                 : feedback.kind === 'wrong-note'
-                ? 'bg-[#B91C1C]'
-                : 'bg-[#B45309]'
+                ? 'bg-[var(--cn-danger)]'
+                : 'bg-[var(--cn-warn)]'
             }`}
             style={{ left: `${needlePct}%` }}
           />
         </div>
-        <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#78716C] -mt-2">
+        <div className="flex justify-between text-[11px] font-mono tabular-nums text-[var(--cn-ink-subtle)] -mt-2">
           <span>-50¢ flat</span>
           <span>0¢ in tune</span>
           <span>+50¢ sharp</span>
@@ -365,25 +365,25 @@ export const PitchCoachPanel: React.FC<PitchCoachPanelProps> = ({
 
         {/* Input loudness bar with active noise gate tick */}
         <div className="flex items-center gap-3 pt-1">
-          <span className="text-[11px] text-[#78716C] whitespace-nowrap shrink-0">
+          <span className="text-[11px] text-[var(--cn-ink-subtle)] whitespace-nowrap shrink-0">
             Mic level
           </span>
-          <div className="relative flex-1 h-2 rounded-full bg-[#E5E2DC] overflow-visible">
+          <div className="relative flex-1 h-2 rounded-full bg-[var(--cn-border)] overflow-visible">
             <div className="w-full h-full rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-[width] duration-75 ${
-                  rmsLevel >= effectiveRmsThreshold ? 'bg-[#0F6B4E]' : 'bg-[#A8A29E]'
+                  rmsLevel >= effectiveRmsThreshold ? 'bg-[var(--cn-accent)]' : 'bg-[var(--cn-ink-subtle)]'
                 }`}
                 style={{ width: `${micActive ? levelPct : 0}%` }}
               />
             </div>
             <div
               title={`Detection gate: ${(effectiveRmsThreshold * 1000).toFixed(1)} mRMS`}
-              className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[#1C1917] rounded-full"
+              className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[var(--cn-ink)] rounded-full"
               style={{ left: `${thresholdPct}%` }}
             />
           </div>
-          <span className="font-mono text-[10px] tabular-nums text-[#78716C] whitespace-nowrap shrink-0">
+          <span className="font-mono text-[10px] tabular-nums text-[var(--cn-ink-subtle)] whitespace-nowrap shrink-0">
             Gate {(effectiveRmsThreshold * 1000).toFixed(0)}
           </span>
         </div>

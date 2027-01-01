@@ -99,35 +99,35 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
     <div
       className={`rounded-xl border text-xs ${
         report.success
-          ? 'bg-[#FBFAF7] border-[#D6D3CD] text-[#1C1917]'
-          : 'bg-[#FEF2F2] border-[#FECACA] text-[#7F1D1D]'
+          ? 'bg-[var(--cn-surface-soft)] border-[var(--cn-border-strong)] text-[var(--cn-ink)]'
+          : 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]/40 text-[var(--cn-danger)]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {report.success ? (
-            <CheckCircle2 className="w-4 h-4 text-[#0F6B4E] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--cn-accent)] shrink-0" />
           ) : (
-            <XCircle className="w-4 h-4 text-[#B91C1C] shrink-0" />
+            <XCircle className="w-4 h-4 text-[var(--cn-danger)] shrink-0" />
           )}
           <span className="font-semibold">
             {report.success ? 'Song search report' : 'Song search failed'}
           </span>
-          <span aria-hidden="true" className="text-[#A8A29E]">·</span>
+          <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
           <span className="font-mono">{report.providerLabel}</span>
           {report.winningModel && (
             <>
-              <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-              <span className="font-mono text-[#0F6B4E] font-medium">
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+              <span className="font-mono text-[var(--cn-accent)] font-medium">
                 {report.winningModel}
               </span>
             </>
           )}
-          <span aria-hidden="true" className="text-[#A8A29E]">·</span>
+          <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
           <span className="font-mono tabular-nums">
             {(report.totalDurationMs / 1000).toFixed(2)}s
           </span>
-          <span aria-hidden="true" className="text-[#A8A29E]">·</span>
+          <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
           <span className="tabular-nums">
             {report.attempts.length}/{report.totalCandidates} tried ({report.succeededCount} ok,{' '}
             {report.failedCount} failed, {report.cancelledCount} cancelled)
@@ -138,7 +138,7 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
           <button
             type="button"
             onClick={() => handleCopy('md', buildMarkdownReport())}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#0F6B4E]/40 bg-white text-[#0F6B4E] font-medium hover:bg-[#0F6B4E]/5 cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cn-accent)]/40 bg-[var(--cn-surface)] text-[var(--cn-accent)] font-medium hover:bg-[var(--cn-accent-soft)] cursor-pointer whitespace-nowrap shrink-0"
           >
             {copiedKey === 'md' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
             {copiedKey === 'md' ? 'Copied' : 'Copy full report'}
@@ -146,16 +146,16 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
           <button
             type="button"
             onClick={() => handleCopy('json', JSON.stringify(report, null, 2))}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
           >
-            {copiedKey === 'json' ? <Check className="w-3 h-3 text-[#0F6B4E]" /> : <Copy className="w-3 h-3" />}
+            {copiedKey === 'json' ? <Check className="w-3 h-3 text-[var(--cn-accent)]" /> : <Copy className="w-3 h-3" />}
             {copiedKey === 'json' ? 'Copied' : 'Copy JSON'}
           </button>
           <button
             type="button"
             onClick={handleDownloadJson}
             aria-label="Download full report JSON"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Download className="w-3 h-3" />
             Save
@@ -164,7 +164,7 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
             <button
               type="button"
               onClick={onOpenFullLogs}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
             >
               <ScrollText className="w-3 h-3" />
               All logs
@@ -173,7 +173,7 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap shrink-0"
           >
             {expanded ? (
               <>
@@ -192,7 +192,7 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss report"
-              className="p-1 rounded hover:bg-black/5 cursor-pointer"
+              className="p-1 rounded hover:bg-[var(--cn-surface-well)] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -201,9 +201,9 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
       </div>
 
       {expanded && (
-        <div className="px-4 pb-4 pt-3 border-t border-[#E5E2DC] space-y-3">
+        <div className="px-4 pb-4 pt-3 border-t border-[var(--cn-border)] space-y-3">
           {/* Sub-navigation tabs */}
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#ECEAE4] rounded-lg w-fit">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--cn-surface-muted)] rounded-lg w-fit">
             {(
               [
                 ['overview', `Overview (${report.attempts.length})`],
@@ -219,10 +219,10 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                 onClick={() => setTab(key)}
                 className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === key
-                    ? 'bg-white text-[#1C1917] shadow-sm'
+                    ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
                     : key === 'errors' && (failedAttempts.length > 0 || report.errorMessage)
-                    ? 'text-[#B91C1C]'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    ? 'text-[var(--cn-danger)]'
+                    : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                 }`}
               >
                 {label}
@@ -233,40 +233,40 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
           {tab === 'overview' && (
             <div className="space-y-3">
               {report.summary && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-2 px-3 rounded-lg bg-white border border-[#E5E2DC]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-2 px-3 rounded-lg bg-[var(--cn-surface)] border border-[var(--cn-border)]">
                   <div>
-                    <div className="text-[11px] text-[#78716C]">Arrangement</div>
-                    <div className="font-semibold text-[#1C1917] truncate">
+                    <div className="text-[11px] text-[var(--cn-ink-muted)]">Arrangement</div>
+                    <div className="font-semibold text-[var(--cn-ink)] truncate">
                       {report.summary.title}
                     </div>
-                    <div className="text-[11px] text-[#57534E] truncate">
+                    <div className="text-[11px] text-[var(--cn-ink-2)] truncate">
                       {report.summary.composer}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#78716C]">Structure</div>
-                    <div className="font-mono tabular-nums text-[#1C1917]">
+                    <div className="text-[11px] text-[var(--cn-ink-muted)]">Structure</div>
+                    <div className="font-mono tabular-nums text-[var(--cn-ink)]">
                       {report.summary.measures} bars · {report.summary.bpm} BPM
                     </div>
-                    <div className="text-[11px] text-[#57534E]">
+                    <div className="text-[11px] text-[var(--cn-ink-2)]">
                       {report.summary.keySignature}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#78716C]">Notes</div>
-                    <div className="font-mono tabular-nums text-[#1C1917]">
+                    <div className="text-[11px] text-[var(--cn-ink-muted)]">Notes</div>
+                    <div className="font-mono tabular-nums text-[var(--cn-ink)]">
                       {report.summary.playableNotes} playable · {report.summary.rests} rests
                     </div>
-                    <div className="text-[11px] text-[#57534E]">
+                    <div className="text-[11px] text-[var(--cn-ink-2)]">
                       {report.summary.fretsUsed}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#78716C]">Pitch range</div>
-                    <div className="font-mono text-[#1C1917]">
+                    <div className="text-[11px] text-[var(--cn-ink-muted)]">Pitch range</div>
+                    <div className="font-mono text-[var(--cn-ink)]">
                       {report.summary.lowestNote} → {report.summary.highestNote}
                     </div>
-                    <div className="text-[11px] text-[#57534E]">
+                    <div className="text-[11px] text-[var(--cn-ink-2)]">
                       {report.timestamp}
                     </div>
                   </div>
@@ -274,8 +274,8 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
               )}
 
               {report.summary && report.summary.normalizationNotes.length > 0 && (
-                <div className="space-y-1 text-[11px] text-[#57534E]">
-                  <div className="font-semibold text-[#1C1917]">Normalization adjustments</div>
+                <div className="space-y-1 text-[11px] text-[var(--cn-ink-2)]">
+                  <div className="font-semibold text-[var(--cn-ink)]">Normalization adjustments</div>
                   {report.summary.normalizationNotes.map((note, idx) => (
                     <div key={idx}>• {note}</div>
                   ))}
@@ -284,10 +284,10 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
 
               {report.attempts.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="font-semibold text-[#1C1917]">
+                  <div className="font-semibold text-[var(--cn-ink)]">
                     Attempt log ({report.attempts.length} models)
                   </div>
-                  <div className="max-h-72 overflow-y-auto rounded-lg border border-[#E5E2DC] bg-white divide-y divide-[#EFECE6]">
+                  <div className="max-h-72 overflow-y-auto rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface)] divide-y divide-[var(--cn-border-subtle)]">
                     {report.attempts.map((a) => {
                       const errCopyText = [
                         `Model: ${a.model} (${a.provider})`,
@@ -302,17 +302,17 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                       return (
                         <div key={`${a.provider}-${a.model}`} className="p-2.5 space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                            <span className="font-semibold text-[#1C1917] break-all">
+                            <span className="font-semibold text-[var(--cn-ink)] break-all">
                               {a.model}
                             </span>
                             <div className="flex items-center gap-2 shrink-0">
                               <span
                                 className={`whitespace-nowrap ${
                                   a.status === 'succeeded'
-                                    ? 'text-[#0F6B4E] font-semibold'
+                                    ? 'text-[var(--cn-accent)] font-semibold'
                                     : a.status === 'failed'
-                                    ? 'text-[#B91C1C]'
-                                    : 'text-[#78716C]'
+                                    ? 'text-[var(--cn-danger)]'
+                                    : 'text-[var(--cn-ink-muted)]'
                                 }`}
                               >
                                 W{a.wave} · {a.status}
@@ -322,10 +322,10 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleCopy(`att-${a.model}`, errCopyText)}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#D6D3CD] bg-white text-[10px] font-sans text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[10px] font-sans text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                               >
                                 {copiedKey === `att-${a.model}` ? (
-                                  <Check className="w-2.5 h-2.5 text-[#0F6B4E]" />
+                                  <Check className="w-2.5 h-2.5 text-[var(--cn-accent)]" />
                                 ) : (
                                   <Copy className="w-2.5 h-2.5" />
                                 )}
@@ -338,25 +338,25 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                             </div>
                           </div>
                           {a.detail && (
-                            <div className="text-[11px] text-[#57534E] break-words">{a.detail}</div>
+                            <div className="text-[11px] text-[var(--cn-ink-2)] break-words">{a.detail}</div>
                           )}
                           {a.networkExchange && (
                             <details className="text-[10px]">
-                              <summary className="cursor-pointer text-[#0F6B4E] hover:underline">
+                              <summary className="cursor-pointer text-[var(--cn-accent)] hover:underline">
                                 Full network request &amp; response (
                                 {a.networkExchange.response?.bodyByteLength ?? 0} B)
                               </summary>
-                              <pre className="mt-1 p-2.5 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
+                              <pre className="mt-1 p-2.5 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
                                 {formatNetworkExchangeText(a.networkExchange)}
                               </pre>
                             </details>
                           )}
                           {a.stack && a.status === 'failed' && (
                             <details className="text-[10px]">
-                              <summary className="cursor-pointer text-[#B91C1C] hover:underline">
+                              <summary className="cursor-pointer text-[var(--cn-danger)] hover:underline">
                                 Show stack trace
                               </summary>
-                              <pre className="mt-1 p-2 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all select-all">
+                              <pre className="mt-1 p-2 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all select-all">
                                 {a.stack}
                               </pre>
                             </details>
@@ -384,34 +384,34 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                   return (
                     <div
                       key={rec.id}
-                      className={`rounded-lg border bg-white p-3 space-y-2 ${
+                      className={`rounded-lg border bg-[var(--cn-surface)] p-3 space-y-2 ${
                         isReq
-                          ? 'border-[#BFDBFE]'
+                          ? 'border-[var(--cn-accent-2)]/40'
                           : isErr
-                          ? 'border-[#FECACA]'
-                          : 'border-[#BBF7D0]'
+                          ? 'border-[var(--cn-danger)]/45'
+                          : 'border-[var(--cn-accent)]/40'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-mono text-[11px] text-[#1C1917] break-all flex flex-wrap items-center gap-1.5">
+                        <div className="font-mono text-[11px] text-[var(--cn-ink)] break-all flex flex-wrap items-center gap-1.5">
                           <span
                             className={`font-bold px-1.5 py-0.5 rounded text-[10px] ${
                               isReq
-                                ? 'bg-[#DBEAFE] text-[#1E40AF]'
+                                ? 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
                                 : isErr
-                                ? 'bg-[#FEE2E2] text-[#991B1B]'
-                                : 'bg-[#D1FAE5] text-[#065F46]'
+                                ? 'bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]'
+                                : 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
                             }`}
                           >
                             {isReq ? 'REQ →' : 'RES ←'}
                           </span>
-                          <span className="font-semibold text-[#57534E]">{method}</span>
+                          <span className="font-semibold text-[var(--cn-ink-2)]">{method}</span>
                           <span>{url}</span>
-                          <span className="text-[10px] text-[#78716C]">pair:{rec.correlationId}</span>
+                          <span className="text-[10px] text-[var(--cn-ink-muted)]">pair:{rec.correlationId}</span>
                           {rec.response && (
                             <span
                               className={`font-semibold ${
-                                rec.response.ok ? 'text-[#0F6B4E]' : 'text-[#B91C1C]'
+                                rec.response.ok ? 'text-[var(--cn-accent)]' : 'text-[var(--cn-danger)]'
                               }`}
                             >
                               HTTP {rec.response.status} · {rec.durationMs}ms
@@ -422,10 +422,10 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCopy(`rec-${rec.id}`, formatNetworkRecordText(rec))}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                           >
                             {copiedKey === `rec-${rec.id}` ? (
-                              <Check className="w-2.5 h-2.5 text-[#0F6B4E]" />
+                              <Check className="w-2.5 h-2.5 text-[var(--cn-accent)]" />
                             ) : (
                               <Copy className="w-2.5 h-2.5" />
                             )}
@@ -441,10 +441,10 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                               onClick={() =>
                                 handleCopy(`pair-${rec.id}`, formatNetworkExchangeText(linkedEx))
                               }
-                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                             >
                               {copiedKey === `pair-${rec.id}` ? (
-                                <Check className="w-2.5 h-2.5 text-[#0F6B4E]" />
+                                <Check className="w-2.5 h-2.5 text-[var(--cn-accent)]" />
                               ) : (
                                 <Copy className="w-2.5 h-2.5" />
                               )}
@@ -453,34 +453,34 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                           )}
                         </div>
                       </div>
-                      <pre className="p-2.5 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
+                      <pre className="p-2.5 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
                         {formatNetworkRecordText(rec)}
                       </pre>
                     </div>
                   );
                 })
               ) : networkExchanges.length === 0 ? (
-                <div className="text-[11px] text-[#78716C]">
+                <div className="text-[11px] text-[var(--cn-ink-muted)]">
                   No network records recorded for this run.
                 </div>
               ) : (
                 networkExchanges.map((ex) => (
                   <div
                     key={ex.id}
-                    className={`rounded-lg border bg-white p-3 space-y-2 ${
+                    className={`rounded-lg border bg-[var(--cn-surface)] p-3 space-y-2 ${
                       ex.error || (ex.response && !ex.response.ok)
-                        ? 'border-[#FECACA]'
-                        : 'border-[#E5E2DC]'
+                        ? 'border-[var(--cn-danger)]/45'
+                        : 'border-[var(--cn-border)]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-mono text-[11px] text-[#1C1917] break-all">
-                        <span className="font-semibold text-[#1D4ED8] mr-1">{ex.request.method}</span>
+                      <div className="font-mono text-[11px] text-[var(--cn-ink)] break-all">
+                        <span className="font-semibold text-[var(--cn-accent-2)] mr-1">{ex.request.method}</span>
                         {ex.request.url}
                         {ex.response && (
                           <span
                             className={`ml-2 font-semibold ${
-                              ex.response.ok ? 'text-[#0F6B4E]' : 'text-[#B91C1C]'
+                              ex.response.ok ? 'text-[var(--cn-accent)]' : 'text-[var(--cn-danger)]'
                             }`}
                           >
                             HTTP {ex.response.status} · {ex.durationMs}ms
@@ -490,17 +490,17 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopy(`net-${ex.id}`, formatNetworkExchangeText(ex))}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] rounded border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer shrink-0"
                       >
                         {copiedKey === `net-${ex.id}` ? (
-                          <Check className="w-2.5 h-2.5 text-[#0F6B4E]" />
+                          <Check className="w-2.5 h-2.5 text-[var(--cn-accent)]" />
                         ) : (
                           <Copy className="w-2.5 h-2.5" />
                         )}
                         {copiedKey === `net-${ex.id}` ? 'Copied' : 'Copy pair'}
                       </button>
                     </div>
-                    <pre className="p-2.5 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
+                    <pre className="p-2.5 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all max-h-60 overflow-y-auto select-all">
                       {formatNetworkExchangeText(ex)}
                     </pre>
                   </div>
@@ -512,16 +512,16 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
           {tab === 'client' && (
             <div className="space-y-1.5 max-h-72 overflow-y-auto">
               {clientLogs.length === 0 ? (
-                <div className="text-[11px] text-[#78716C]">No client log entries for this run.</div>
+                <div className="text-[11px] text-[var(--cn-ink-muted)]">No client log entries for this run.</div>
               ) : (
                 clientLogs.map((l) => (
                   <div
                     key={l.id}
-                    className={`rounded-lg border bg-white p-2.5 space-y-1 ${
-                      l.level === 'error' ? 'border-[#FECACA]' : 'border-[#E5E2DC]'
+                    className={`rounded-lg border bg-[var(--cn-surface)] p-2.5 space-y-1 ${
+                      l.level === 'error' ? 'border-[var(--cn-danger)]/45' : 'border-[var(--cn-border)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#78716C]">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--cn-ink-muted)]">
                       <span>
                         [{l.level.toUpperCase()}] {l.category} · {l.timestamp}
                       </span>
@@ -535,15 +535,15 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                             }${l.stack ? `\n${l.stack}` : ''}`
                           )
                         }
-                        className="inline-flex items-center gap-1 text-[#44403C] hover:text-[#1C1917] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer"
                       >
                         <Copy className="w-2.5 h-2.5" />
                         {copiedKey === l.id ? 'Copied' : 'Copy'}
                       </button>
                     </div>
-                    <div className="text-[11px] text-[#1C1917] break-words">{l.message}</div>
+                    <div className="text-[11px] text-[var(--cn-ink)] break-words">{l.message}</div>
                     {l.details !== undefined && (
-                      <pre className="p-2 rounded bg-[#F8F7F4] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all">
+                      <pre className="p-2 rounded bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink-2)] overflow-x-auto whitespace-pre-wrap break-all">
                         {formatJson(l.details)}
                       </pre>
                     )}
@@ -555,25 +555,25 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
 
           {tab === 'server' && (
             <div className="space-y-2 max-h-72 overflow-y-auto">
-              <div className="text-[11px] text-[#57534E] bg-white border border-[#E5E2DC] rounded-lg px-3 py-2">
-                Corda Note runs in <span className="font-semibold text-[#1C1917]">client-only mode</span> (no backend app server). Entries below reflect upstream AI provider server responses, request IDs, and HTTP headers.
+              <div className="text-[11px] text-[var(--cn-ink-2)] bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-lg px-3 py-2">
+                Corda Note runs in <span className="font-semibold text-[var(--cn-ink)]">client-only mode</span> (no backend app server). Entries below reflect upstream AI provider server responses, request IDs, and HTTP headers.
               </div>
               {serverLogs.length === 0 ? (
-                <div className="text-[11px] text-[#78716C]">No server/upstream log entries for this run.</div>
+                <div className="text-[11px] text-[var(--cn-ink-muted)]">No server/upstream log entries for this run.</div>
               ) : (
                 serverLogs.map((l) => (
                   <div
                     key={l.id}
-                    className={`rounded-lg border bg-white p-2.5 space-y-1 ${
-                      l.level === 'error' ? 'border-[#FECACA]' : 'border-[#E5E2DC]'
+                    className={`rounded-lg border bg-[var(--cn-surface)] p-2.5 space-y-1 ${
+                      l.level === 'error' ? 'border-[var(--cn-danger)]/45' : 'border-[var(--cn-border)]'
                     }`}
                   >
-                    <div className="font-mono text-[10px] text-[#78716C]">
+                    <div className="font-mono text-[10px] text-[var(--cn-ink-muted)]">
                       [{l.level.toUpperCase()}] {l.category} · {l.timestamp}
                     </div>
-                    <div className="text-[11px] text-[#1C1917] break-words">{l.message}</div>
+                    <div className="text-[11px] text-[var(--cn-ink)] break-words">{l.message}</div>
                     {l.details !== undefined && (
-                      <pre className="p-2 rounded bg-[#F8F7F4] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all">
+                      <pre className="p-2 rounded bg-[var(--cn-canvas)] border border-[var(--cn-border)] font-mono text-[10px] text-[var(--cn-ink-2)] overflow-x-auto whitespace-pre-wrap break-all">
                         {formatJson(l.details)}
                       </pre>
                     )}
@@ -588,17 +588,17 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
               {(report.errorMessage || report.errorStack) && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-semibold text-[#991B1B]">Full error &amp; stack trace</div>
+                    <div className="font-semibold text-[var(--cn-danger)]">Full error &amp; stack trace</div>
                     <button
                       type="button"
                       onClick={() => handleCopy('top-err', buildMarkdownReport())}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#FCA5A5] bg-white text-[10px] text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--cn-danger)]/40 bg-[var(--cn-surface)] text-[10px] text-[var(--cn-danger)] hover:bg-[var(--cn-danger-soft)] cursor-pointer"
                     >
                       {copiedKey === 'top-err' ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
                       {copiedKey === 'top-err' ? 'Copied' : 'Copy full error report'}
                     </button>
                   </div>
-                  <pre className="p-3 rounded-lg bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all select-all max-h-56 overflow-y-auto">
+                  <pre className="p-3 rounded-lg bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all select-all max-h-56 overflow-y-auto">
                     {report.errorMessage && `${report.errorMessage}\n\n`}
                     {report.errorStack || '(No stack trace available)'}
                   </pre>
@@ -606,7 +606,7 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
               )}
 
               {failedAttempts.length === 0 && !report.errorMessage ? (
-                <div className="text-[11px] text-[#0F6B4E]">No errors recorded in this search run.</div>
+                <div className="text-[11px] text-[var(--cn-accent)]">No errors recorded in this search run.</div>
               ) : (
                 failedAttempts.map((a) => {
                   const fullAttemptErr = [
@@ -622,16 +622,16 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                   return (
                     <div
                       key={`err-${a.provider}-${a.model}`}
-                      className="rounded-lg border border-[#FECACA] bg-white p-2.5 space-y-1.5"
+                      className="rounded-lg border border-[var(--cn-danger)]/40 bg-[var(--cn-surface)] p-2.5 space-y-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-[#991B1B] break-all">
+                        <span className="font-mono text-[11px] font-semibold text-[var(--cn-danger)] break-all">
                           {a.model} {a.httpStatus ? `(HTTP ${a.httpStatus})` : ''}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopy(`err-${a.model}`, fullAttemptErr)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#FCA5A5] bg-white text-[10px] text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--cn-danger)]/40 bg-[var(--cn-surface)] text-[10px] text-[var(--cn-danger)] hover:bg-[var(--cn-danger-soft)] cursor-pointer shrink-0"
                         >
                           {copiedKey === `err-${a.model}` ? (
                             <Check className="w-2.5 h-2.5" />
@@ -641,23 +641,23 @@ export const SongSearchReportPanel: React.FC<SongSearchReportPanelProps> = ({
                           {copiedKey === `err-${a.model}` ? 'Copied' : 'Copy error + req/res'}
                         </button>
                       </div>
-                      <div className="text-[11px] text-[#7F1D1D] break-words">{a.detail}</div>
+                      <div className="text-[11px] text-[var(--cn-danger)] break-words">{a.detail}</div>
                       {a.networkExchange && (
                         <details className="text-[10px]">
-                          <summary className="cursor-pointer text-[#1C1917] font-medium">
+                          <summary className="cursor-pointer text-[var(--cn-ink)] font-medium">
                             Full request &amp; response
                           </summary>
-                          <pre className="mt-1 p-2 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all max-h-56 overflow-y-auto select-all">
+                          <pre className="mt-1 p-2 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all max-h-56 overflow-y-auto select-all">
                             {formatNetworkExchangeText(a.networkExchange)}
                           </pre>
                         </details>
                       )}
                       {a.stack && (
                         <details className="text-[10px]">
-                          <summary className="cursor-pointer text-[#B91C1C]">
+                          <summary className="cursor-pointer text-[var(--cn-danger)]">
                             Stack trace
                           </summary>
-                          <pre className="mt-1 p-2 rounded bg-[#1C1917] text-[#F8FAFC] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all select-all">
+                          <pre className="mt-1 p-2 rounded bg-[#0F1117] border border-[var(--cn-border)] text-[#E2E8F0] font-mono text-[10px] overflow-x-auto whitespace-pre-wrap break-all select-all">
                             {a.stack}
                           </pre>
                         </details>

@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Mic,
   MicOff,
   Minus,
@@ -76,6 +78,22 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
   onToggleGuideAudio,
   onToggleMic,
 }) => {
+  const [minimized, setMinimized] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('corda-note-detection-min-v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-detection-min-v1', minimized ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [minimized]);
+
   const clampedCents = latestPitch ? Math.max(-50, Math.min(50, latestPitch.cents)) : 0;
   const needlePct = 50 + clampedCents;
   const levelPct = Math.min(100, Math.round(rmsLevel * 650));
@@ -103,42 +121,42 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
     if (feedback.kind === 'complete') {
       return {
         label: 'Complete',
-        className: 'bg-[#0F6B4E]/12 text-[#0F6B4E]',
+        className: 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]',
         icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (feedback.kind === 'matched') {
       return {
         label: `Matched ${feedback.detectedLabel}`,
-        className: 'bg-[#0F6B4E]/12 text-[#0F6B4E]',
+        className: 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]',
         icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (feedback.kind === 'holding') {
       return {
         label: `Hold ${feedback.detectedLabel}`,
-        className: 'bg-[#0F6B4E]/10 text-[#0F6B4E]',
+        className: 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]',
         icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (feedback.kind === 'close-sharp') {
       return {
         label: `Sharp +${feedback.cents}¢`,
-        className: 'bg-[#B45309]/12 text-[#92400E]',
+        className: 'bg-[var(--cn-warn-soft)] text-[var(--cn-warn)]',
         icon: <ArrowDown className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (feedback.kind === 'close-flat') {
       return {
         label: `Flat ${feedback.cents}¢`,
-        className: 'bg-[#B45309]/12 text-[#92400E]',
+        className: 'bg-[var(--cn-warn-soft)] text-[var(--cn-warn)]',
         icon: <ArrowUp className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (feedback.kind === 'wrong-note') {
       return {
         label: `Heard ${feedback.detectedLabel} (${feedback.direction === 'higher' ? 'lower' : 'higher'})`,
-        className: 'bg-[#B91C1C]/12 text-[#991B1B]',
+        className: 'bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]',
         icon: <XCircle className="w-3.5 h-3.5 shrink-0" />,
       };
     }
@@ -152,27 +170,27 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             : micActive
             ? 'Tempo + Detecting'
             : 'Tempo (on-screen)',
-        className: 'bg-[#1D4ED8]/10 text-[#1E40AF]',
+        className: 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]',
         icon: <Radio className="w-3.5 h-3.5 shrink-0 animate-pulse" />,
       };
     }
     if (micActive) {
       return {
         label: 'Listening',
-        className: 'bg-[#1D4ED8]/10 text-[#1E40AF]',
+        className: 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]',
         icon: <Mic className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     if (micPermission === 'denied' || micPermission === 'unsupported') {
       return {
         label: micPermission === 'unsupported' ? 'Mic unavailable' : 'Mic blocked',
-        className: 'bg-[#FEF2F2] text-[#991B1B]',
+        className: 'bg-[var(--cn-danger-soft)] text-[var(--cn-danger)]',
         icon: <MicOff className="w-3.5 h-3.5 shrink-0" />,
       };
     }
     return {
       label: 'Ready',
-      className: 'bg-[#EFECE6] text-[#57534E]',
+      className: 'bg-[var(--cn-surface-well)] text-[var(--cn-ink-muted)]',
       icon: <MicOff className="w-3.5 h-3.5 shrink-0" />,
     };
   })();
@@ -184,18 +202,82 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
   const accuracyPct =
     playAlongAttempted > 0 ? Math.round((playAlongMatched / playAlongAttempted) * 100) : null;
 
+  if (minimized) {
+    return (
+      <div
+        className={`rounded-xl border px-3 py-1.5 transition-colors flex items-center justify-between gap-2 ${
+          feedback.kind === 'matched' || feedback.kind === 'holding'
+            ? 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]/40'
+            : feedback.kind === 'wrong-note'
+            ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]/40'
+            : feedback.kind === 'close-sharp' || feedback.kind === 'close-flat'
+            ? 'bg-[var(--cn-warn-soft)] border-[var(--cn-warn)]/40'
+            : isPlayAlong
+            ? 'bg-[var(--cn-accent-2-soft)] border-[var(--cn-accent-2)]/40'
+            : 'bg-[var(--cn-surface)] border-[var(--cn-border)]'
+        }`}
+        aria-label="Minimized detection feedback bar"
+      >
+        <div className="flex items-center gap-2 min-w-0 overflow-x-auto">
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+          >
+            {statusMeta.icon}
+            {statusMeta.label}
+          </span>
+          <span className="font-serif text-sm font-semibold text-[var(--cn-ink)] whitespace-nowrap shrink-0">
+            {targetNote && !targetNote.isRest ? targetNote.writtenNote?.replace('#', '♯') : '—'}
+          </span>
+          <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] text-xs shrink-0">→</span>
+          <span className="font-mono text-xs font-semibold tabular-nums text-[var(--cn-ink-2)] whitespace-nowrap shrink-0">
+            {latestPitch ? latestPitch.label.replace('#', '♯') : '—'}
+          </span>
+          {playAlongAttempted > 0 && (
+            <span className="font-mono text-[10.5px] tabular-nums text-[var(--cn-accent)] bg-[var(--cn-accent-soft)] px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
+              {playAlongMatched}/{playAlongAttempted}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onTogglePlayAlong}
+            className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isPlayAlong
+                ? 'bg-[var(--cn-accent-2)] text-white'
+                : 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
+            }`}
+          >
+            {isPlayAlong ? <Square className="w-2.5 h-2.5 fill-current" /> : <Radio className="w-3 h-3" />}
+            {isPlayAlong ? 'Stop' : 'Start'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMinimized(false)}
+            aria-expanded={false}
+            title="Expand detection bar"
+            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer whitespace-nowrap"
+          >
+            <ChevronDown className="w-3.5 h-3.5" />
+            Show
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`rounded-xl border px-3.5 py-2.5 transition-colors shadow-[0_1px_2px_rgba(28,25,23,0.03)] ${
+      className={`rounded-xl border px-3.5 py-2.5 transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${
         feedback.kind === 'matched' || feedback.kind === 'holding'
-          ? 'bg-[#F3FAF7] border-[#B7DFCF]'
+          ? 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)]/40'
           : feedback.kind === 'wrong-note'
-          ? 'bg-[#FEF6F6] border-[#F2C6C6]'
+          ? 'bg-[var(--cn-danger-soft)] border-[var(--cn-danger)]/40'
           : feedback.kind === 'close-sharp' || feedback.kind === 'close-flat'
-          ? 'bg-[#FFFBF2] border-[#EED7A1]'
+          ? 'bg-[var(--cn-warn-soft)] border-[var(--cn-warn)]/40'
           : isPlayAlong
-          ? 'bg-[#F4F8FF] border-[#C6DAF9]'
-          : 'bg-white border-[#E5E2DC]'
+          ? 'bg-[var(--cn-accent-2-soft)] border-[var(--cn-accent-2)]/40'
+          : 'bg-[var(--cn-surface)] border-[var(--cn-border)]'
       }`}
       aria-label="Live note detection feedback"
     >
@@ -211,37 +293,37 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
 
           {/* Target */}
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[11px] font-medium text-[#78716C]">Target</span>
-            <span className="font-serif text-lg font-semibold leading-none text-[#1C1917]">
+            <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)]">Target</span>
+            <span className="font-serif text-lg font-semibold leading-none text-[var(--cn-ink)]">
               {targetNote && !targetNote.isRest
                 ? targetNote.writtenNote?.replace('#', '♯')
                 : '—'}
             </span>
             {targetNote && !targetNote.isRest && targetNote.solfege && (
-              <span className="text-xs text-[#57534E]">{targetNote.solfege}</span>
+              <span className="text-xs text-[var(--cn-ink-muted)]">{targetNote.solfege}</span>
             )}
             {targetHint && (
-              <span className="font-mono text-[11px] text-[#78716C]">{targetHint}</span>
+              <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)]">{targetHint}</span>
             )}
           </div>
 
-          <span aria-hidden="true" className="text-[#D6D3CD] hidden sm:inline">
+          <span aria-hidden="true" className="text-[var(--cn-border-strong)] hidden sm:inline">
             |
           </span>
 
           {/* Heard */}
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[11px] font-medium text-[#78716C]">Heard</span>
-            <span className="font-mono text-sm font-semibold tabular-nums text-[#1C1917]">
+            <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)]">Heard</span>
+            <span className="font-mono text-sm font-semibold tabular-nums text-[var(--cn-ink)]">
               {latestPitch ? latestPitch.label.replace('#', '♯') : '—'}
             </span>
             {latestPitch ? (
-              <span className="font-mono text-[11px] tabular-nums text-[#57534E]">
+              <span className="font-mono text-[11px] tabular-nums text-[var(--cn-ink-muted)]">
                 {latestPitch.frequency.toFixed(0)}Hz ·{' '}
                 {latestPitch.cents >= 0 ? `+${latestPitch.cents}` : latestPitch.cents}¢
               </span>
             ) : targetMidi !== null ? (
-              <span className="font-mono text-[10.5px] tabular-nums text-[#A8A29E]">
+              <span className="font-mono text-[10.5px] tabular-nums text-[var(--cn-ink-subtle)]">
                 ({midiToNoteLabel(targetMidi)} · {midiToFrequency(targetMidi).toFixed(0)}Hz)
               </span>
             ) : null}
@@ -249,7 +331,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
 
           {/* Play-along live score */}
           {playAlongAttempted > 0 && (
-            <span className="font-mono text-[11px] tabular-nums text-[#0F6B4E] bg-[#0F6B4E]/10 px-2 py-0.5 rounded-md whitespace-nowrap">
+            <span className="font-mono text-[11px] tabular-nums text-[var(--cn-accent)] bg-[var(--cn-accent-soft)] px-2 py-0.5 rounded-md whitespace-nowrap">
               {playAlongMatched}/{playAlongAttempted} hit
               {accuracyPct !== null ? ` (${accuracyPct}%)` : ''}
             </span>
@@ -260,33 +342,33 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
         <div className="flex flex-1 min-w-[210px] max-w-[340px] items-center gap-3">
           <div className="flex-1 space-y-1">
             <div className="relative h-4 flex items-center">
-              <div className="w-full h-1.5 rounded-full bg-[#E5E2DC] relative overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[var(--cn-border)] relative overflow-hidden">
                 <div
-                  className="absolute top-0 bottom-0 bg-[#0F6B4E]/22"
+                  className="absolute top-0 bottom-0 bg-[var(--cn-accent)]/25"
                   style={{
                     left: `${50 - Math.min(48, centsTolerance)}%`,
                     width: `${Math.min(96, centsTolerance * 2)}%`,
                   }}
                 />
               </div>
-              <div className="absolute left-1/2 -translate-x-1/2 w-0.5 h-3 bg-[#78716C]/70" />
+              <div className="absolute left-1/2 -translate-x-1/2 w-0.5 h-3 bg-[var(--cn-ink-subtle)]" />
               <div
-                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-white shadow-sm transition-[left,background-color] duration-75 ${
+                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-[var(--cn-surface)] shadow-sm transition-[left,background-color] duration-75 ${
                   !latestPitch
-                    ? 'bg-[#A8A29E] opacity-50'
+                    ? 'bg-[var(--cn-ink-subtle)] opacity-50'
                     : feedback.kind === 'holding' || feedback.kind === 'matched'
-                    ? 'bg-[#0F6B4E]'
+                    ? 'bg-[var(--cn-accent)]'
                     : feedback.kind === 'wrong-note'
-                    ? 'bg-[#B91C1C]'
-                    : 'bg-[#B45309]'
+                    ? 'bg-[var(--cn-danger)]'
+                    : 'bg-[var(--cn-warn)]'
                 }`}
                 style={{ left: `${needlePct}%` }}
               />
             </div>
             {holdProgress > 0 && (
-              <div className="h-1 w-full rounded-full bg-[#0F6B4E]/18 overflow-hidden">
+              <div className="h-1 w-full rounded-full bg-[var(--cn-accent-soft)] overflow-hidden">
                 <div
-                  className="h-full bg-[#0F6B4E] transition-[width] duration-75"
+                  className="h-full bg-[var(--cn-accent)] transition-[width] duration-75"
                   style={{ width: `${holdProgress}%` }}
                 />
               </div>
@@ -297,21 +379,21 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             className="w-16 space-y-0.5 shrink-0"
             title={`Mic level vs gate (${(effectiveRmsThreshold * 1000).toFixed(0)})`}
           >
-            <div className="relative h-1.5 w-full rounded-full bg-[#E5E2DC] overflow-visible">
+            <div className="relative h-1.5 w-full rounded-full bg-[var(--cn-border)] overflow-visible">
               <div className="w-full h-full rounded-full overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-[width] duration-75 ${
-                    rmsLevel >= effectiveRmsThreshold ? 'bg-[#0F6B4E]' : 'bg-[#A8A29E]'
+                    rmsLevel >= effectiveRmsThreshold ? 'bg-[var(--cn-accent)]' : 'bg-[var(--cn-ink-subtle)]'
                   }`}
                   style={{ width: `${micActive ? levelPct : 0}%` }}
                 />
               </div>
               <div
-                className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[#1C1917] rounded-full"
+                className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[var(--cn-ink)] rounded-full"
                 style={{ left: `${gatePct}%` }}
               />
             </div>
-            <div className="flex justify-between text-[9.5px] font-mono text-[#78716C] leading-none">
+            <div className="flex justify-between text-[9.5px] font-mono text-[var(--cn-ink-subtle)] leading-none">
               <span>Mic</span>
               <span>G{(effectiveRmsThreshold * 1000).toFixed(0)}</span>
             </div>
@@ -332,8 +414,8 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
             }
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isPlayAlong
-                ? 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
-                : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+                ? 'bg-[var(--cn-accent-2)] text-white hover:opacity-90'
+                : 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
             }`}
           >
             {isPlayAlong ? (
@@ -350,7 +432,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
           </button>
 
           <div
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#ECEAE4] border border-[#E5E2DC] shrink-0"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[var(--cn-surface-well)] border border-[var(--cn-border)] shrink-0"
             role="group"
             aria-label="Cursor progression mode"
           >
@@ -360,8 +442,8 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               title="Wait for note: holds cursor until you play the right note"
               className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 playMode === 'wait'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               Wait for note
@@ -372,8 +454,8 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               title="Steady tempo: advances at BPM while grading live input"
               className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 playMode === 'free'
-                  ? 'bg-white text-[#1E40AF] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-accent-2)] shadow-sm'
+                  : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
               }`}
             >
               Tempo
@@ -381,7 +463,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
           </div>
 
           <div
-            className="inline-flex items-center rounded-lg border border-[#E5E2DC] bg-[#FBFAF7] shrink-0"
+            className="inline-flex items-center rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] shrink-0"
             role="group"
             aria-label="Practice and play speed"
           >
@@ -391,7 +473,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               disabled={bpm <= 36}
               aria-label="Decrease speed by 4 BPM"
               title="Slower (-4 BPM)"
-              className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
+              className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-l-lg disabled:opacity-35 transition-colors cursor-pointer"
             >
               <Minus className="w-3 h-3" />
             </button>
@@ -399,7 +481,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               type="button"
               onClick={() => onChangeBpm(defaultBpm)}
               title={`Practice/play speed (${(bpm / Math.max(1, defaultBpm)).toFixed(2).replace(/\.?0+$/, '')}×). Click to reset to song tempo (${defaultBpm} BPM).`}
-              className="px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1C1917] hover:bg-[#ECEAE4] transition-colors whitespace-nowrap cursor-pointer"
+              className="px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap cursor-pointer"
             >
               {bpm} BPM
             </button>
@@ -409,7 +491,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               disabled={bpm >= 220}
               aria-label="Increase speed by 4 BPM"
               title="Faster (+4 BPM)"
-              className="p-1.5 text-[#57534E] hover:text-[#1C1917] hover:bg-[#ECEAE4] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
+              className="p-1.5 text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] rounded-r-lg disabled:opacity-35 transition-colors cursor-pointer"
             >
               <Plus className="w-3 h-3" />
             </button>
@@ -427,8 +509,8 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               aria-label={playAlongGuideAudio ? 'Mute guide audio' : 'Enable guide audio'}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 playAlongGuideAudio
-                  ? 'border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                  : 'border-[#E5E2DC] bg-[#F3F1EC] text-[#78716C] hover:text-[#1C1917]'
+                  ? 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
+                  : 'border-[var(--cn-border)] bg-[var(--cn-surface-muted)] text-[var(--cn-ink-subtle)] hover:text-[var(--cn-ink)]'
               }`}
             >
               {playAlongGuideAudio ? (
@@ -447,12 +529,22 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               type="button"
               onClick={onToggleMic}
               aria-label="Mute microphone"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-danger)]/40 bg-[var(--cn-danger-soft)] text-[var(--cn-danger)] hover:opacity-90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MicOff className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Mute mic</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setMinimized(true)}
+            aria-expanded={true}
+            title="Minimize detection bar"
+            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors shrink-0 cursor-pointer"
+          >
+            <ChevronUp className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
       {!micActive && (micError || micPermission === 'denied' || micPermission === 'unsupported') && (

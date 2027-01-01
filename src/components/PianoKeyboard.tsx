@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react';
 import { formatShortNoteName, isBlackKey } from '../music/pianoHarmony';
 import { PianoHandPractice, midiToNoteLabel } from '../types/music';
 
@@ -28,16 +28,16 @@ interface PianoKeyboardProps {
 const MIN_MIDI = 36; // C2
 const MAX_MIDI = 84; // C6
 const WHITE_KEY_W = 36;
-const WHITE_KEY_H = 152;
+const WHITE_KEY_H = 144;
 const BLACK_KEY_W = 22;
-const BLACK_KEY_H = 96;
-const TOP_PAD = 28;
+const BLACK_KEY_H = 90;
+const TOP_PAD = 26;
 
 const SIZE_PRESETS: Array<{ label: string; value: number }> = [
   { label: 'S', value: 0.72 },
-  { label: 'M', value: 0.9 },
+  { label: 'M', value: 0.88 },
   { label: 'L', value: 1.0 },
-  { label: 'XL', value: 1.2 },
+  { label: 'XL', value: 1.18 },
 ];
 
 interface KeyGeom {
@@ -63,6 +63,22 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
   isPopup = false,
   onTogglePopup,
 }) => {
+  const [folded, setFolded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('corda-note-piano-folded-v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('corda-note-piano-folded-v1', folded ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [folded]);
+
   const { whiteKeys, blackKeys, totalWidth, middleCX } = useMemo(() => {
     const whites: KeyGeom[] = [];
     const blacks: KeyGeom[] = [];
@@ -96,12 +112,11 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
   }, [leftHandMidis, leftHandFingers]);
 
   const clampedScale = Math.max(0.6, Math.min(1.3, scale));
-  const svgHeight = TOP_PAD + WHITE_KEY_H + 14;
+  const svgHeight = TOP_PAD + WHITE_KEY_H + 12;
   const scaledWidthPx = Math.round(totalWidth * clampedScale);
 
   const matchedSet = useMemo(() => new Set(matchedMidis), [matchedMidis]);
 
-  // Always present both hands on the keyboard regardless of which hand drives next-note advancement
   const showRH = true;
   const showLH = true;
 
@@ -117,28 +132,38 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
 
   return (
     <div className="w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
           {!isPopup ? (
             <>
-              <h2 className="font-serif text-xl font-semibold text-[#1C1917] tracking-tight">
-                Interactive Piano Keyboard
+              <h2 className="font-serif text-lg font-semibold text-[var(--cn-ink)] tracking-tight">
+                Piano Keyboard
               </h2>
-              <p className="text-sm text-[#57534E] mt-0.5">
-                C2–C6 (left &amp; right hands) · Press any right-hand key to see matching left-hand options in the top menu
-              </p>
+              <span className="text-xs text-[var(--cn-ink-muted)] hidden sm:inline">
+                C2–C6 · Two-hand guide
+              </span>
+              {rightHandMidi !== null && (
+                <span className="text-xs font-mono font-semibold text-[var(--cn-accent)]">
+                  RH {formatShortNoteName(rightHandMidi)}
+                </span>
+              )}
+              {leftHandMidis.length > 0 && (
+                <span className="text-xs font-mono font-semibold text-[var(--cn-accent-2)]">
+                  LH {leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}
+                </span>
+              )}
             </>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#1C1917]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
               {rightHandMidi !== null && (
-                <span className="font-semibold text-[#0F6B4E]">
+                <span className="font-semibold text-[var(--cn-accent)]">
                   RH: {formatShortNoteName(rightHandMidi)} (f{rightHandFinger})
                 </span>
               )}
               {leftHandMidis.length > 0 && (
                 <>
-                  <span aria-hidden="true" className="text-[#A8A29E]">·</span>
-                  <span className="font-semibold text-[#1D4ED8]">
+                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
+                  <span className="font-semibold text-[var(--cn-accent-2)]">
                     LH: {leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}
                   </span>
                 </>
@@ -147,50 +172,68 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
           )}
         </div>
 
-        {/* Size & Popup controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-md">
-              {SIZE_PRESETS.map((preset) => {
-                const active = Math.abs(clampedScale - preset.value) < 0.04;
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => onScaleChange(preset.value)}
-                    className={`px-2 py-1 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+        {/* Size, Fold & Popup controls */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!folded && (
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-md">
+                {SIZE_PRESETS.map((preset) => {
+                  const active = Math.abs(clampedScale - preset.value) < 0.04;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => onScaleChange(preset.value)}
+                      className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                          : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <label className="hidden md:flex items-center gap-1.5 text-[11px] text-[var(--cn-ink-muted)]">
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.3}
+                  step={0.05}
+                  value={clampedScale}
+                  onChange={(e) => onScaleChange(Number(e.target.value))}
+                  aria-label="Piano keyboard size"
+                  className="studio-slider w-16"
+                />
+                <span className="font-mono tabular-nums w-8 text-right text-[var(--cn-ink)]">
+                  {Math.round(clampedScale * 100)}%
+                </span>
+              </label>
             </div>
-            <label className="hidden sm:flex items-center gap-2 text-[11px] text-[#57534E]">
-              <input
-                type="range"
-                min={0.6}
-                max={1.3}
-                step={0.05}
-                value={clampedScale}
-                onChange={(e) => onScaleChange(Number(e.target.value))}
-                aria-label="Piano keyboard size"
-                className="studio-slider w-20"
-              />
-              <span className="font-mono tabular-nums w-9 text-right text-[#1C1917]">
-                {Math.round(clampedScale * 100)}%
-              </span>
-            </label>
-          </div>
+          )}
+
+          {!isPopup && (
+            <button
+              type="button"
+              onClick={() => setFolded((f) => !f)}
+              aria-expanded={!folded}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {folded ? 'Unfold' : 'Fold'}
+              {folded ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
 
           {onTogglePopup && (
             <button
               type="button"
               onClick={onTogglePopup}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isPopup ? (
                 <>
@@ -209,7 +252,9 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
       </div>
 
       {/* Piano Keyboard SVG */}
-      <div className="w-full overflow-x-auto pb-1 rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] p-2">
+      {!folded && (
+      <>
+      <div className="w-full overflow-x-auto pb-1 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-2">
         <svg
           viewBox={`0 0 ${totalWidth} ${svgHeight}`}
           style={{
@@ -224,20 +269,20 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
           {/* Hand zone headers above the keys */}
           <rect
             x={0}
-            y={4}
+            y={3}
             width={middleCX - 2}
-            height={18}
+            height={17}
             rx={4}
-            fill="rgba(29, 78, 216, 0.08)"
+            fill="rgba(56, 189, 248, 0.14)"
           />
           <text
             x={(middleCX - 2) / 2}
-            y={16.5}
+            y={15}
             textAnchor="middle"
             fontSize="10"
             fontWeight="700"
             fontFamily="IBM Plex Mono, monospace"
-            fill="#1D4ED8"
+            fill="var(--cn-accent-2)"
             letterSpacing="0.06em"
           >
             ← LEFT HAND (BASS / CHORDS)
@@ -245,20 +290,20 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
 
           <rect
             x={middleCX + 2}
-            y={4}
+            y={3}
             width={totalWidth - middleCX - 2}
-            height={18}
+            height={17}
             rx={4}
-            fill="rgba(15, 107, 78, 0.08)"
+            fill="rgba(16, 185, 129, 0.14)"
           />
           <text
             x={middleCX + 2 + (totalWidth - middleCX - 2) / 2}
-            y={16.5}
+            y={15}
             textAnchor="middle"
             fontSize="10"
             fontWeight="700"
             fontFamily="IBM Plex Mono, monospace"
-            fill="#0F6B4E"
+            fill="var(--cn-accent)"
             letterSpacing="0.06em"
           >
             RIGHT HAND (MELODY) →
@@ -269,11 +314,11 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
             x1={middleCX}
             y1={0}
             x2={middleCX}
-            y2={TOP_PAD + WHITE_KEY_H + 8}
-            stroke="#B45309"
+            y2={TOP_PAD + WHITE_KEY_H + 6}
+            stroke="var(--cn-warn)"
             strokeWidth={1.6}
             strokeDasharray="3 2"
-            opacity={0.55}
+            opacity={0.6}
           />
 
           {/* White keys */}
@@ -420,31 +465,33 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
           <span>
-            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#0F6B4E] mr-1.5 align-middle" />
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent)] mr-1.5 align-middle" />
             Right hand (finger 1–5)
           </span>
           <span>
-            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#1D4ED8] mr-1.5 align-middle" />
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent-2)] mr-1.5 align-middle" />
             Left hand voicing (finger 5–1)
           </span>
           <span>
-            <span className="inline-block w-2 h-2 rounded-full bg-[#B45309] mr-1.5 align-middle" />
+            <span className="inline-block w-2 h-2 rounded-full bg-[var(--cn-warn)] mr-1.5 align-middle" />
             Middle C (C4)
           </span>
           {isWrongNote && detectedMidi !== null && (
             <span>
-              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#B91C1C] mr-1.5 align-middle" />
+              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
               Heard: {midiToNoteLabel(detectedMidi)}
             </span>
           )}
         </div>
-        <span className="hidden md:inline font-mono text-[11px] text-[#78716C]">
+        <span className="hidden md:inline font-mono text-[11px] text-[var(--cn-ink-subtle)]">
           Keys: A–K melody (C4–C5) · Z–M bass
         </span>
       </div>
+      </>
+      )}
     </div>
   );
 };

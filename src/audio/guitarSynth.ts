@@ -22,11 +22,11 @@ class NylonGuitarSynth {
       const gain = ctx.createGain();
       gain.gain.value = this.masterVolume;
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -8;
-      limiter.knee.value = 12;
+      limiter.threshold.value = -6;
+      limiter.knee.value = 10;
       limiter.ratio.value = 6;
-      limiter.attack.value = 0.004;
-      limiter.release.value = 0.14;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.12;
       gain.connect(limiter);
       limiter.connect(ctx.destination);
       this.outputGain = gain;
@@ -49,42 +49,74 @@ class NylonGuitarSynth {
     return this.ctx;
   }
 
-  playMidi(soundingMidi: number, durationSec = 1.4, volume = 0.28): void {
+  playMidi(soundingMidi: number, durationSec = 1.4, volume = 0.36, referenceHz = 440): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const freq = midiToFrequency(soundingMidi);
+    const freq = midiToFrequency(soundingMidi, referenceHz);
     const now = ctx.currentTime;
+    const isLow = soundingMidi < 55;
+    const isMidLow = soundingMidi < 62;
+    const effectiveDur = isLow ? Math.max(durationSec, 1.75) : Math.max(0.55, durationSec);
+
+    // Compensate for phone/laptop speakers rolling off guitar's 8vb low register and match piano/flute loudness
+    const lowBoost = isLow ? 1.32 : isMidLow ? 1.16 : 1.04;
+    const peakGain = Math.min(0.95, volume * 1.95 * lowBoost);
 
     const masterGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(Math.min(4200, freq * 8.5), now);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.8), now + durationSec * 0.7);
-    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(
+      Math.min(isLow ? 6000 : 6400, freq * (isLow ? 12.0 : 10.0)),
+      now
+    );
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.max(isLow ? 780 : 680, freq * (isLow ? 3.2 : 2.4)),
+      now + effectiveDur * 0.72
+    );
+    filter.Q.value = 1.0;
 
-    // Gentle body resonance bump around 180 Hz
+    // Gentle acoustic body warmth around 190 Hz
     const bodyFilter = ctx.createBiquadFilter();
     bodyFilter.type = 'peaking';
-    bodyFilter.frequency.value = 185;
+    bodyFilter.frequency.value = 190;
     bodyFilter.gain.value = 3.5;
-    bodyFilter.Q.value = 1.8;
+    bodyFilter.Q.value = 1.5;
+
+    // Subtle upper-mid string presence so plucks stay clear on small speakers
+    const presenceFilter = ctx.createBiquadFilter();
+    presenceFilter.type = 'peaking';
+    presenceFilter.frequency.value = 1550;
+    presenceFilter.gain.value = 3.0;
+    presenceFilter.Q.value = 1.2;
 
     masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(volume, now + 0.012);
-    masterGain.gain.exponentialRampToValueAtTime(volume * 0.42, now + 0.14);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    masterGain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
+    masterGain.gain.exponentialRampToValueAtTime(
+      peakGain * (isLow ? 0.74 : 0.68),
+      now + 0.16
+    );
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + effectiveDur);
 
     filter.connect(bodyFilter);
-    bodyFilter.connect(masterGain);
+    bodyFilter.connect(presenceFilter);
+    presenceFilter.connect(masterGain);
     masterGain.connect(this.getOutputNode(ctx));
 
-    // Combine soft triangle fundamental with gentle 2nd & 3rd nylon harmonics
-    const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> = [
-      { ratio: 1, gain: 0.75, type: 'triangle' },
-      { ratio: 2, gain: 0.26, type: 'sine' },
-      { ratio: 3, gain: 0.1, type: 'sine' },
-    ];
+    // Combine triangle fundamental with audible harmonics (stronger upper partials on wound bass strings)
+    const partials: Array<{ ratio: number; gain: number; type: OscillatorType }> = isLow
+      ? [
+          { ratio: 1, gain: 0.52, type: 'triangle' },
+          { ratio: 2, gain: 0.36, type: 'sine' },
+          { ratio: 3, gain: 0.22, type: 'sine' },
+          { ratio: 4, gain: 0.12, type: 'sine' },
+        ]
+      : [
+          { ratio: 1, gain: 0.6, type: 'triangle' },
+          { ratio: 2, gain: 0.3, type: 'sine' },
+          { ratio: 3, gain: 0.14, type: 'sine' },
+          { ratio: 4, gain: 0.06, type: 'sine' },
+        ];
 
     partials.forEach(({ ratio, gain, type }) => {
       const osc = ctx.createOscillator();
@@ -95,13 +127,13 @@ class NylonGuitarSynth {
       osc.connect(oscGain);
       oscGain.connect(filter);
       osc.start(now);
-      osc.stop(now + durationSec + 0.05);
+      osc.stop(now + effectiveDur + 0.06);
     });
   }
 
-  playChord(soundingMidis: number[], durationSec = 1.6, volume = 0.22, strumMs = 28): void {
+  playChord(soundingMidis: number[], durationSec = 1.6, volume = 0.3, strumMs = 28): void {
     const sorted = [...soundingMidis].sort((a, b) => a - b);
-    const perNoteVol = Math.max(0.11, volume / Math.sqrt(Math.max(1, sorted.length)));
+    const perNoteVol = Math.max(0.16, volume / Math.sqrt(Math.max(1, sorted.length)));
     sorted.forEach((midi, idx) => {
       if (idx === 0 || strumMs <= 0) {
         this.playMidi(midi, durationSec, perNoteVol);

@@ -1,12 +1,14 @@
-import { FluteModel, InstrumentMode } from '../types/music';
+import { FluteModel, InstrumentMode, SongRegion, ThemeMode } from '../types/music';
 import { ActiveGuitarGameId } from '../components/GuitarGamesHub';
 
-export type UrlAppMode = 'practice' | 'songs' | 'record' | 'game';
+export type UrlAppMode = 'practice' | 'songs' | 'record' | 'game' | 'tuner';
 export type UrlSongViewMode = 'grid' | 'list';
 export type UrlSongCategory = 'all' | 'rhyme' | 'classical' | 'folk' | 'study' | 'custom';
+export type UrlSongRegion = 'all' | SongRegion | 'Custom';
 
 export interface ParsedUrlState {
   mode?: UrlAppMode;
+  theme?: ThemeMode;
   songId?: string;
   instrument?: InstrumentMode;
   fluteModel?: FluteModel;
@@ -18,10 +20,12 @@ export interface ParsedUrlState {
   gameId?: ActiveGuitarGameId;
   songsView?: UrlSongViewMode;
   songsCategory?: UrlSongCategory;
+  songsRegion?: UrlSongRegion;
   songsQuery?: string;
 }
 
-const VALID_MODES = new Set<UrlAppMode>(['practice', 'songs', 'record', 'game']);
+const VALID_MODES = new Set<UrlAppMode>(['practice', 'songs', 'record', 'game', 'tuner']);
+const VALID_THEMES = new Set<ThemeMode>(['light', 'dark', 'dark-blue']);
 const VALID_INSTRUMENTS = new Set<InstrumentMode>(['guitar', 'piano', 'flute']);
 const VALID_FLUTES = new Set<FluteModel>(['yamaha-yrs24b', 'boehm-flute']);
 const VALID_GAMES = new Set<ActiveGuitarGameId>([
@@ -39,6 +43,18 @@ const VALID_SONG_CATEGORIES = new Set<UrlSongCategory>([
   'study',
   'custom',
 ]);
+const VALID_SONG_REGIONS = new Set<UrlSongRegion>([
+  'all',
+  'Israeli / Hebrew',
+  'Italian',
+  'English',
+  'American',
+  'French',
+  'German / Austrian',
+  'Spanish',
+  'International',
+  'Custom',
+]);
 
 export function readUrlState(): ParsedUrlState {
   if (typeof window === 'undefined') return {};
@@ -48,6 +64,9 @@ export function readUrlState(): ParsedUrlState {
 
     const mode = params.get('mode') as UrlAppMode | null;
     if (mode && VALID_MODES.has(mode)) out.mode = mode;
+
+    const theme = params.get('theme') as ThemeMode | null;
+    if (theme && VALID_THEMES.has(theme)) out.theme = theme;
 
     const song = params.get('song')?.trim();
     if (song) out.songId = song;
@@ -96,6 +115,9 @@ export function readUrlState(): ParsedUrlState {
     const cat = params.get('cat') as UrlSongCategory | null;
     if (cat && VALID_SONG_CATEGORIES.has(cat)) out.songsCategory = cat;
 
+    const region = params.get('region') as UrlSongRegion | null;
+    if (region && VALID_SONG_REGIONS.has(region)) out.songsRegion = region;
+
     const q = params.get('q');
     if (q !== null && q.trim()) out.songsQuery = q.trim();
 
@@ -107,6 +129,7 @@ export function readUrlState(): ParsedUrlState {
 
 export interface UrlStateSnapshot {
   mode: UrlAppMode;
+  theme?: ThemeMode;
   songId: string;
   defaultSongId: string;
   instrument: InstrumentMode;
@@ -121,6 +144,7 @@ export interface UrlStateSnapshot {
   gameId: ActiveGuitarGameId;
   songsView?: UrlSongViewMode;
   songsCategory?: UrlSongCategory;
+  songsRegion?: UrlSongRegion;
   songsQuery?: string;
 }
 
@@ -129,6 +153,9 @@ export function buildUrlSearch(state: UrlStateSnapshot): string {
 
   if (state.mode !== 'practice') {
     params.set('mode', state.mode);
+  }
+  if (state.theme && state.theme !== 'light') {
+    params.set('theme', state.theme);
   }
 
   if (state.mode === 'game') {
@@ -139,6 +166,9 @@ export function buildUrlSearch(state: UrlStateSnapshot): string {
     if (state.songsView === 'list') params.set('view', 'list');
     if (state.songsCategory && state.songsCategory !== 'all') {
       params.set('cat', state.songsCategory);
+    }
+    if (state.songsRegion && state.songsRegion !== 'all') {
+      params.set('region', state.songsRegion);
     }
     if (state.songsQuery && state.songsQuery.trim()) {
       params.set('q', state.songsQuery.trim());

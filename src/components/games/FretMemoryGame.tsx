@@ -250,30 +250,30 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
             clearTimers();
             onBackToHub();
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           All Games
         </button>
-        <div className="text-xs text-[#57534E] tabular-nums">
-          Best sequence: <strong className="text-[#0F6B4E]">{bestRound} notes</strong>
+        <div className="text-xs text-[var(--cn-ink-2)] tabular-nums">
+          Best sequence: <strong className="text-[var(--cn-accent)]">{bestRound} notes</strong>
         </div>
       </div>
 
       {phase === 'menu' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="space-y-1.5 max-w-xl">
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--cn-ink)]">
               Note Memory Match
             </h2>
-            <p className="text-sm text-[#57534E] leading-relaxed">
+            <p className="text-sm text-[var(--cn-ink-2)] leading-relaxed">
               Ear training meets fretboard recall. Watch and listen to a growing sequence of guitar notes, then play the pattern back on your guitar or by tapping the neck.
             </p>
           </div>
 
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-[#57534E]">Difficulty</span>
-            <div className="inline-flex flex-wrap p-1 bg-[#ECEAE4] rounded-lg">
+            <span className="text-xs font-semibold text-[var(--cn-ink-2)]">Difficulty</span>
+            <div className="inline-flex flex-wrap p-1 bg-[var(--cn-surface-well)] rounded-lg">
               {(
                 [
                   ['open', 'Starter · Open strings'],
@@ -287,8 +287,8 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
                   onClick={() => setDifficulty(d)}
                   className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                     difficulty === d
-                      ? 'bg-white text-[#1C1917] shadow-sm'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                      : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
                   }`}
                 >
                   {label}
@@ -300,7 +300,7 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
           <button
             type="button"
             onClick={startGame}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
             Start Memory Game
@@ -310,19 +310,19 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
 
       {(phase === 'showing' || phase === 'listening' || phase === 'success') && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#E5E2DC] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm tabular-nums">
-              <span>
-                Round <strong className="font-mono text-[#1C1917]">{sequence.length}</strong>
+              <span className="text-[var(--cn-ink-2)]">
+                Round <strong className="font-mono text-[var(--cn-ink)]">{sequence.length}</strong>
               </span>
-              <span className="text-[#57534E]">{statusMessage}</span>
+              <span className="text-[var(--cn-ink-2)]">{statusMessage}</span>
             </div>
             <div className="flex items-center gap-2">
               {phase === 'listening' && (
                 <button
                   type="button"
                   onClick={() => playSequence(sequence)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#EFECE6] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                   Replay
@@ -333,8 +333,8 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
                 onClick={() => (micActive ? onStopMic() : onStartMic())}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                   micActive
-                    ? 'border-[#B7DFCF] bg-[#F3FAF7] text-[#0F6B4E]'
-                    : 'border-[#D6D3CD] bg-white text-[#57534E]'
+                    ? 'border-[var(--cn-accent)]/45 bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)]'
                 }`}
               >
                 {micActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
@@ -362,12 +362,12 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
                   key={i}
                   className={`w-10 h-10 rounded-full border-2 flex items-center justify-center font-mono text-xs font-bold transition-transform ${
                     isLit
-                      ? 'scale-110 text-white border-[#1C1917]'
+                      ? 'scale-110 text-white border-[var(--cn-ink)]'
                       : done
-                      ? 'bg-[#0F6B4E]/15 border-[#0F6B4E] text-[#0F6B4E]'
+                      ? 'bg-[var(--cn-accent-soft)] border-[var(--cn-accent)] text-[var(--cn-accent)]'
                       : i === inputIndex && phase === 'listening'
-                      ? 'bg-[#1D4ED8]/10 border-[#1D4ED8] text-[#1D4ED8]'
-                      : 'bg-white border-[#E5E2DC] text-[#A8A29E]'
+                      ? 'bg-[var(--cn-accent-2-soft)] border-[var(--cn-accent-2)] text-[var(--cn-accent-2)]'
+                      : 'bg-[var(--cn-surface)] border-[var(--cn-border)] text-[var(--cn-ink-subtle)]'
                   }`}
                   style={isLit ? { backgroundColor: STRING_COLORS[step.stringNumber] } : undefined}
                 >
@@ -378,10 +378,10 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
           </div>
 
           {/* Interactive Neck Grid */}
-          <div className="bg-white border border-[#E5E2DC] rounded-2xl p-5 overflow-x-auto">
+          <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-5 overflow-x-auto">
             <div className="min-w-[360px] max-w-2xl mx-auto space-y-2">
               <div
-                className="grid gap-2 text-[11px] font-mono text-[#78716C] text-center"
+                className="grid gap-2 text-[11px] font-mono text-[var(--cn-ink-muted)] text-center"
                 style={{ gridTemplateColumns: `64px repeat(${fretColumns.length}, minmax(56px, 1fr))` }}
               >
                 <span />
@@ -397,7 +397,7 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
                     className="grid gap-2 items-center"
                     style={{ gridTemplateColumns: `64px repeat(${fretColumns.length}, minmax(56px, 1fr))` }}
                   >
-                    <span className="text-xs font-mono font-semibold text-[#57534E] text-right pr-2">
+                    <span className="text-xs font-mono font-semibold text-[var(--cn-ink-2)] text-right pr-2">
                       S{sn} · {info.name}
                     </span>
                     {fretColumns.map((f) => {
@@ -410,8 +410,8 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
                           onClick={() => handleTap(sn, f)}
                           className={`h-11 rounded-xl border text-xs font-mono font-semibold transition-all cursor-pointer ${
                             isLit
-                              ? 'text-white border-[#1C1917] scale-[1.04] shadow-md'
-                              : 'bg-[#FBFAF7] border-[#D6D3CD] text-[#44403C] hover:bg-[#EFECE6]'
+                              ? 'text-white border-[var(--cn-ink)] scale-[1.04] shadow-md'
+                              : 'bg-[var(--cn-surface-soft)] border-[var(--cn-border-strong)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-muted)] hover:text-[var(--cn-ink)]'
                           }`}
                           style={isLit ? { backgroundColor: STRING_COLORS[sn] } : undefined}
                         >
@@ -424,8 +424,8 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
               })}
             </div>
             {latestPitch && phase === 'listening' && (
-              <p className="text-center text-xs text-[#78716C] mt-4 font-mono">
-                Mic heard: <strong className="text-[#1C1917]">{latestPitch.label.replace('#', '♯')}</strong>
+              <p className="text-center text-xs text-[var(--cn-ink-muted)] mt-4 font-mono">
+                Mic heard: <strong className="text-[var(--cn-ink)]">{latestPitch.label.replace('#', '♯')}</strong>
               </p>
             )}
           </div>
@@ -433,19 +433,19 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
       )}
 
       {phase === 'gameover' && (
-        <div className="bg-white border border-[#E5E2DC] rounded-2xl p-8 text-center space-y-5 max-w-md mx-auto">
-          <Trophy className="w-9 h-9 text-[#D97706] mx-auto" />
+        <div className="bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl p-8 text-center space-y-5 max-w-md mx-auto">
+          <Trophy className="w-9 h-9 text-[var(--cn-warn)] mx-auto" />
           <div className="space-y-1">
-            <h2 className="font-serif text-2xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-2xl font-semibold text-[var(--cn-ink)]">
               Cleared {Math.max(0, sequence.length - 1)} {sequence.length - 1 === 1 ? 'note' : 'notes'}
             </h2>
-            <p className="text-sm text-[#57534E]">{statusMessage}</p>
+            <p className="text-sm text-[var(--cn-ink-2)]">{statusMessage}</p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={startGame}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[#0F6B4E] text-white hover:bg-[#0B543D] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold rounded-xl bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               Try Again
@@ -453,7 +453,7 @@ export const FretMemoryGame: React.FC<FretMemoryGameProps> = ({
             <button
               type="button"
               onClick={() => setPhase('menu')}
-              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+              className="px-4 py-2.5 text-sm font-semibold rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)] cursor-pointer"
             >
               Change Level
             </button>

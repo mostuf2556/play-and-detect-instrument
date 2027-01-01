@@ -285,7 +285,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Import or export song"
@@ -293,13 +293,13 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white border border-[#E5E2DC] rounded-2xl shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#EFECE6]">
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-[var(--cn-surface)] border border-[var(--cn-border)] rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--cn-border-subtle)]">
           <div>
-            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+            <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)]">
               Import &amp; Export Songs
             </h2>
-            <p className="text-xs text-[#78716C] mt-0.5">
+            <p className="text-xs text-[var(--cn-ink-muted)] mt-0.5">
               Import MIDI, MusicXML (.musicxml / .xml / .mxl), ABC, or JSON directly into your custom library.
             </p>
           </div>
@@ -307,7 +307,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close import and export modal"
-            className="p-1.5 rounded-lg text-[#57534E] hover:bg-[#F3F1EC] hover:text-[#1C1917] transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] hover:text-[var(--cn-ink)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -316,7 +316,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
         {/* Mode Tabs: Import is independent of any selected song */}
         <div className="px-5 pt-4">
           <div
-            className="inline-flex items-center p-1 rounded-xl bg-[#ECEAE4] border border-[#E5E2DC]"
+            className="inline-flex items-center p-1 rounded-xl bg-[var(--cn-surface-muted)] border border-[var(--cn-border)]"
             role="tablist"
             aria-label="Import or Export view"
           >
@@ -327,8 +327,8 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
               onClick={() => setActiveTab('import')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 activeTab === 'import'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
@@ -341,8 +341,8 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
               onClick={() => setActiveTab('export')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 activeTab === 'export'
-                  ? 'bg-white text-[#1C1917] shadow-sm'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
+                  ? 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                  : 'text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)]'
               }`}
             >
               <Download className="w-3.5 h-3.5" />
@@ -358,11 +358,11 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#1C1917]">
+                    <h3 className="text-sm font-semibold text-[var(--cn-ink)]">
                       Name &amp; review imported {stagedSongs.length === 1 ? 'song' : `songs (${stagedSongs.length})`}
                     </h3>
-                    <p className="text-xs text-[#78716C]">
-                      Source: <span className="font-mono text-[#44403C]">{stagedSourceLabel}</span> · Rename below to avoid duplicate song names.
+                    <p className="text-xs text-[var(--cn-ink-muted)]">
+                      Source: <span className="font-mono text-[var(--cn-ink-2)]">{stagedSourceLabel}</span> · Rename below to avoid duplicate song names.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -370,7 +370,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                       <button
                         type="button"
                         onClick={handleAutoRenameDuplicates}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#F59E0B]/50 bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--cn-warn)]/50 bg-[var(--cn-warn-soft)] text-[var(--cn-warn)] hover:opacity-90 transition-colors cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         Auto-rename duplicates
@@ -383,7 +383,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                         setStagedSourceLabel('');
                         setImportError(null);
                       }}
-                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                     >
                       Choose another file
                     </button>
@@ -399,15 +399,15 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                         key={item.id}
                         className={`rounded-xl border p-4 space-y-3 transition-colors ${
                           validation?.isDuplicate
-                            ? 'border-[#F59E0B] bg-[#FFFDF7]'
-                            : 'border-[#E5E2DC] bg-[#FBFAF7]'
+                            ? 'border-[var(--cn-warn)] bg-[var(--cn-warn-soft)]'
+                            : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)]'
                         }`}
                       >
                         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                           <div className="flex-1 space-y-1">
                             <label
                               htmlFor={`staged-title-${idx}`}
-                              className="block text-xs font-semibold text-[#44403C]"
+                              className="block text-xs font-semibold text-[var(--cn-ink-2)]"
                             >
                               Song name
                             </label>
@@ -422,12 +422,12 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                 setImportError(null);
                               }}
                               placeholder="Enter a unique song name…"
-                              className={`w-full px-3 py-2 text-sm font-medium rounded-lg border bg-white text-[#1C1917] focus:outline-none focus:ring-2 ${
+                              className={`w-full px-3 py-2 text-sm font-medium rounded-lg border bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 ${
                                 validation?.isEmpty
-                                  ? 'border-[#DC2626] focus:ring-[#DC2626]/25'
+                                  ? 'border-[var(--cn-danger)] focus:ring-[var(--cn-danger)]/25'
                                   : validation?.isDuplicate
-                                  ? 'border-[#D97706] focus:ring-[#D97706]/25'
-                                  : 'border-[#D6D3CD] focus:ring-[#0F6B4E]/25 focus:border-[#0F6B4E]'
+                                  ? 'border-[var(--cn-warn)] focus:ring-[var(--cn-warn)]/25'
+                                  : 'border-[var(--cn-border-strong)] focus:ring-[var(--cn-accent)]/25 focus:border-[var(--cn-accent)]'
                               }`}
                             />
                           </div>
@@ -435,7 +435,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                           <div className="w-full sm:w-28 space-y-1">
                             <label
                               htmlFor={`staged-bpm-${idx}`}
-                              className="block text-xs font-semibold text-[#44403C]"
+                              className="block text-xs font-semibold text-[var(--cn-ink-2)]"
                             >
                               Default BPM
                             </label>
@@ -453,12 +453,12 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                   });
                                 }
                               }}
-                              className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/25 focus:border-[#0F6B4E]"
+                              className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/25 focus:border-[var(--cn-accent)]"
                             />
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-2)]">
                           <span className="font-mono tabular-nums">
                             {item.totalMeasures} bars · {noteCount} notes · {item.keySignature}
                           </span>
@@ -466,7 +466,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                         </div>
 
                         {validation?.isDuplicate && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FEF3C7]/70 border border-[#F59E0B]/40 text-xs text-[#92400E]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--cn-warn-soft)] border border-[var(--cn-warn)]/40 text-xs text-[var(--cn-warn)]">
                             <span className="inline-flex items-center gap-1.5 font-medium">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               {validation.matchesExisting
@@ -480,7 +480,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                   title: validation.uniqueSuggestion,
                                 })
                               }
-                              className="px-2.5 py-1 rounded-md bg-white border border-[#D97706]/40 font-semibold text-[#92400E] hover:bg-[#FFFBEB] transition-colors cursor-pointer"
+                              className="px-2.5 py-1 rounded-md bg-[var(--cn-surface)] border border-[var(--cn-warn)]/40 font-semibold text-[var(--cn-warn)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                             >
                               Use “{validation.uniqueSuggestion}”
                             </button>
@@ -492,16 +492,16 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                 </div>
 
                 {importError && (
-                  <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-medium text-[#991B1B]">
+                  <div className="p-3 rounded-xl bg-[var(--cn-danger-soft)] border border-[var(--cn-danger)]/35 text-xs font-medium text-[var(--cn-danger)]">
                     {importError}
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#EFECE6]">
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--cn-border-subtle)]">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -509,7 +509,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     type="button"
                     onClick={handleConfirmImport}
                     disabled={hasEmptyStaged}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] disabled:opacity-45 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                     {stagedSongs.length === 1
@@ -539,21 +539,21 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                   onDrop={handleDropFile}
                   className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
                     isDraggingFile
-                      ? 'border-[#0F6B4E] bg-[#F3FAF7]'
-                      : 'border-[#D6D3CD] bg-[#FBFAF7]'
+                      ? 'border-[var(--cn-accent)] bg-[var(--cn-accent-soft)]'
+                      : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)]'
                   }`}
                 >
-                  <FileMusic className="w-7 h-7 mx-auto text-[#0F6B4E] mb-2" />
-                  <p className="text-sm font-semibold text-[#1C1917]">
+                  <FileMusic className="w-7 h-7 mx-auto text-[var(--cn-accent)] mb-2" />
+                  <p className="text-sm font-semibold text-[var(--cn-ink)]">
                     Drop a MIDI, MusicXML, MXL, ABC, or JSON file here
                   </p>
-                  <p className="text-xs text-[#78716C] mt-1 mb-3">
+                  <p className="text-xs text-[var(--cn-ink-muted)] mt-1 mb-3">
                     Supports .mid, .midi, .musicxml, .xml, .mxl, .abc, and .corda.json — review &amp; rename before saving.
                   </p>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#1C1917] text-white hover:bg-[#292524] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-ink)] text-[var(--cn-canvas)] hover:opacity-90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Choose song file
@@ -562,7 +562,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="import-song-json" className="text-xs font-medium text-[#57534E]">
+                    <label htmlFor="import-song-json" className="text-xs font-medium text-[var(--cn-ink-2)]">
                       Or paste MusicXML, ABC notation, or Corda JSON
                     </label>
                     <button
@@ -571,7 +571,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                         setPastedJson(buildBlankSongTemplate());
                         setImportError(null);
                       }}
-                      className="text-xs text-[#0F6B4E] hover:underline cursor-pointer"
+                      className="text-xs text-[var(--cn-accent)] hover:underline cursor-pointer"
                     >
                       Load JSON template
                     </button>
@@ -586,28 +586,28 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     rows={6}
                     spellCheck={false}
                     placeholder={'Paste ABC (X:1 / T:Title / M:4/4 / K:C ...), MusicXML (<score-partwise>...), or Corda JSON'}
-                    className="w-full p-3 text-xs font-mono rounded-xl border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#0F6B4E]/30 focus:border-[#0F6B4E]"
+                    className="w-full p-3 text-xs font-mono rounded-xl border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] placeholder:text-[var(--cn-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent)]/30 focus:border-[var(--cn-accent)]"
                   />
                 </div>
 
                 {importError && (
-                  <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-medium text-[#991B1B]">
+                  <div className="p-3 rounded-xl bg-[var(--cn-danger-soft)] border border-[var(--cn-danger)]/35 text-xs font-medium text-[var(--cn-danger)]">
                     {importError}
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#EFECE6]">
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[var(--cn-border-subtle)]">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                   >
                     Close
                   </button>
                   <button
                     type="button"
                     onClick={handleStageText}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     Parse &amp; Review
@@ -619,15 +619,15 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
             /* Export & Custom Song Management Tab */
             <div className="space-y-5">
               {activeSong ? (
-                <div className="rounded-xl border border-[#E5E2DC] bg-[#FBFAF7] p-4 space-y-3">
+                <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-4 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <div className="text-xs font-medium text-[#78716C]">Export current song</div>
-                      <div className="font-serif text-lg font-semibold text-[#1C1917]">
+                      <div className="text-xs font-medium text-[var(--cn-ink-muted)]">Export current song</div>
+                      <div className="font-serif text-lg font-semibold text-[var(--cn-ink)]">
                         {activeSong.title}
                       </div>
                     </div>
-                    <span className="font-mono text-xs tabular-nums text-[#57534E]">
+                    <span className="font-mono text-xs tabular-nums text-[var(--cn-ink-2)]">
                       {activeSong.totalMeasures} bars · {playableCount} notes · {activeSong.defaultBpm} BPM
                     </span>
                   </div>
@@ -636,7 +636,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     <button
                       type="button"
                       onClick={() => downloadSongJson(activeSong)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <FileJson className="w-3.5 h-3.5" />
                       Export .corda.json
@@ -644,7 +644,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     <button
                       type="button"
                       onClick={() => exportSongToMidi(activeSong, instrument)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <FileMusic className="w-3.5 h-3.5" />
                       Export .mid
@@ -652,7 +652,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     <button
                       type="button"
                       onClick={() => downloadSongAbc(activeSong)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <FileMusic className="w-3.5 h-3.5" />
                       Export .abc
@@ -660,16 +660,16 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                     <button
                       type="button"
                       onClick={handleCopyCurrentJson}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {copiedJson ? <Check className="w-3.5 h-3.5 text-[#0F6B4E]" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedJson ? <Check className="w-3.5 h-3.5 text-[var(--cn-accent)]" /> : <Copy className="w-3.5 h-3.5" />}
                       {copiedJson ? 'Copied JSON' : 'Copy JSON'}
                     </button>
                     {customSongs.length > 0 && (
                       <button
                         type="button"
                         onClick={() => downloadCustomSongsBundle(customSongs)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         Export all custom ({customSongs.length})
@@ -678,14 +678,14 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[#78716C]">
+                <p className="text-xs text-[var(--cn-ink-muted)]">
                   Select a song in Practice to export it, or manage your custom imported songs below.
                 </p>
               )}
 
               {customSongs.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-[#57534E]">
+                  <div className="text-xs font-semibold text-[var(--cn-ink-2)]">
                     Custom &amp; imported songs ({customSongs.length})
                   </div>
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -694,7 +694,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                       return (
                         <div
                           key={cs.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#E5E2DC] bg-white"
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--cn-border)] bg-[var(--cn-surface)]"
                         >
                           {isEditing ? (
                             <form
@@ -713,18 +713,18 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                 onChange={(e) => setRenameDraft(e.target.value)}
                                 maxLength={100}
                                 autoFocus
-                                className="flex-1 px-2.5 py-1 text-xs rounded-md border border-[#0F6B4E] bg-white text-[#1C1917] focus:outline-none"
+                                className="flex-1 px-2.5 py-1 text-xs rounded-md border border-[var(--cn-accent)] bg-[var(--cn-surface)] text-[var(--cn-ink)] focus:outline-none"
                               />
                               <button
                                 type="submit"
-                                className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#0F6B4E] text-white cursor-pointer"
+                                className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[var(--cn-accent)] text-white cursor-pointer"
                               >
                                 Save
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setRenamingId(null)}
-                                className="px-2 py-1 text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                                className="px-2 py-1 text-xs text-[var(--cn-ink-2)] hover:text-[var(--cn-ink)] cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -732,10 +732,10 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                           ) : (
                             <>
                               <div className="min-w-0">
-                                <div className="text-xs font-semibold text-[#1C1917] truncate">
+                                <div className="text-xs font-semibold text-[var(--cn-ink)] truncate">
                                   {cs.title}
                                 </div>
-                                <div className="text-[11px] font-mono text-[#78716C]">
+                                <div className="text-[11px] font-mono text-[var(--cn-ink-muted)]">
                                   {cs.totalMeasures} bars · {cs.defaultBpm} BPM
                                 </div>
                               </div>
@@ -747,7 +747,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                       setRenamingId(cs.id);
                                       setRenameDraft(cs.title);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#D6D3CD] text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-border-strong)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                                   >
                                     <Pencil className="w-3 h-3" />
                                     Rename
@@ -756,7 +756,7 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => exportSongToMidi(cs, instrument)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded-md border border-[#D6D3CD] text-[#44403C] hover:bg-[#F3F1EC] cursor-pointer"
+                                  className="px-2 py-1 text-[11px] font-medium rounded-md border border-[var(--cn-border-strong)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
                                 >
                                   .mid
                                 </button>
@@ -770,11 +770,11 @@ export const ImportExportSongModal: React.FC<ImportExportSongModalProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end pt-2 border-t border-[#EFECE6]">
+              <div className="flex justify-end pt-2 border-t border-[var(--cn-border-subtle)]">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
                 >
                   Close
                 </button>

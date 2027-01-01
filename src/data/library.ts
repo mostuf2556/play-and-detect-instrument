@@ -19,6 +19,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 1,
     accentColor: '#D97706',
     practiceTip:
@@ -36,6 +37,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 9,
     measuresPerSystem: 3,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 2,
     accentColor: '#E11D48',
     practiceTip:
@@ -53,6 +55,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 3,
     accentColor: '#0F6B4E',
     practiceTip:
@@ -70,6 +73,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 4,
     accentColor: '#C2410C',
     practiceTip:
@@ -87,6 +91,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 5,
     accentColor: '#2563EB',
     practiceTip:
@@ -104,6 +109,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 6,
     accentColor: '#0891B2',
     practiceTip:
@@ -121,6 +127,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'French',
     popularityRank: 7,
     accentColor: '#7C3AED',
     practiceTip:
@@ -138,6 +145,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 8,
     accentColor: '#B45309',
     practiceTip:
@@ -155,6 +163,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 9,
     accentColor: '#9333EA',
     practiceTip:
@@ -172,6 +181,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 4,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 10,
     accentColor: '#DC2626',
     practiceTip:
@@ -189,6 +199,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'American',
     popularityRank: 11,
     accentColor: '#0284C7',
     practiceTip:
@@ -196,20 +207,21 @@ export const SONG_LIBRARY: SongSummary[] = [
   },
   {
     id: 'fur-elise',
-    title: 'Für Elise (Main Theme)',
-    subtitle: 'Bagatelle No. 25 · Classic Rondo Motif (A Minor)',
+    title: 'Für Elise (Full Rondo)',
+    subtitle: 'Bagatelle No. 25, WoO 59 · Complete A–B–A–C–A Arrangement (A Minor)',
     composer: 'Ludwig van Beethoven',
     difficulty: 'Intermediate',
     keySignature: 'A Minor',
     timeSignature: { beatsPerMeasure: 3, beatUnit: 4 },
     defaultBpm: 96,
-    totalMeasures: 12,
+    totalMeasures: 68,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 12,
     accentColor: '#4338CA',
     practiceTip:
-      'Keep the opening E5–D#5 alternation crisp and even; use light fingers on the descending arpeggio sequence in measures 10–11.',
+      'Written in 3/4 (double original 3/8 values) so every 16th note is an eighth note. Keep the E5–D#5 motif crisp, relax into the B-section sequences (m.18–24), and loop the pedal-A storm and arpeggio climb (m.48–60).',
   },
   {
     id: 'ode-to-joy',
@@ -223,6 +235,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 13,
     accentColor: '#1D4ED8',
     practiceTip:
@@ -230,20 +243,21 @@ export const SONG_LIBRARY: SongSummary[] = [
   },
   {
     id: 'moonlight-sonata',
-    title: 'Moonlight Sonata (Op. 27, No. 2)',
-    subtitle: '6/8 Opening Adagio · A Minor Arrangement',
+    title: 'Moonlight Sonata (Full 1st Mvt)',
+    subtitle: 'Op. 27, No. 2 · Adagio sostenuto (Complete Form, A Minor)',
     composer: 'Ludwig van Beethoven',
     difficulty: 'Intermediate',
     keySignature: 'A Minor',
     timeSignature: { beatsPerMeasure: 6, beatUnit: 8 },
-    defaultBpm: 60,
-    totalMeasures: 12,
+    defaultBpm: 58,
+    totalMeasures: 84,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 14,
     accentColor: '#3730A3',
     practiceTip:
-      'Play the lower arpeggio softly and evenly so the high sustained melody notes float clearly above it.',
+      'Complete 84-measure 6/8 Adagio transposed from C# minor into A minor. Keep the broken-triad accompaniment hushed and steady so the sustained top melody and the E-pedal development (m.43–58) sing clearly.',
   },
   {
     id: 'canon-in-d',
@@ -257,6 +271,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 15,
     accentColor: '#0F766E',
     practiceTip:
@@ -274,6 +289,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'English',
     popularityRank: 16,
     accentColor: '#15803D',
     practiceTip:
@@ -291,6 +307,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'study',
+    region: 'American',
     popularityRank: 17,
     accentColor: '#334155',
     practiceTip:
@@ -308,6 +325,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 18,
     accentColor: '#9F1239',
     practiceTip:
@@ -325,6 +343,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'English',
     popularityRank: 19,
     accentColor: '#166534',
     practiceTip:
@@ -342,6 +361,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'American',
     popularityRank: 20,
     accentColor: '#9A3412',
     practiceTip:
@@ -359,6 +379,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'Italian',
     popularityRank: 21,
     accentColor: '#B91C1C',
     practiceTip:
@@ -376,6 +397,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'German / Austrian',
     popularityRank: 22,
     accentColor: '#6D28D9',
     practiceTip:
@@ -393,6 +415,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'classical',
+    region: 'Spanish',
     popularityRank: 23,
     accentColor: '#881337',
     practiceTip:
@@ -410,6 +433,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'English',
     popularityRank: 24,
     accentColor: '#0D9488',
     practiceTip:
@@ -427,6 +451,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'folk',
+    region: 'American',
     popularityRank: 25,
     accentColor: '#A16207',
     practiceTip:
@@ -444,6 +469,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 5,
     measuresPerSystem: 5,
     category: 'study',
+    region: 'International',
     popularityRank: 26,
     accentColor: '#57534E',
     practiceTip:
@@ -461,6 +487,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 12,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 27,
     accentColor: '#475569',
     practiceTip:
@@ -478,6 +505,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 28,
     accentColor: '#2563EB',
     practiceTip:
@@ -495,6 +523,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 29,
     accentColor: '#EC4899',
     practiceTip:
@@ -512,6 +541,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 30,
     accentColor: '#059669',
     practiceTip:
@@ -529,6 +559,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 31,
     accentColor: '#EA580C',
     practiceTip:
@@ -546,6 +577,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 32,
     accentColor: '#9333EA',
     practiceTip:
@@ -563,6 +595,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 33,
     accentColor: '#D97706',
     practiceTip:
@@ -580,6 +613,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 34,
     accentColor: '#0284C7',
     practiceTip:
@@ -597,6 +631,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 35,
     accentColor: '#7C3AED',
     practiceTip:
@@ -614,6 +649,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 16,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'German / Austrian',
     popularityRank: 36,
     accentColor: '#6366F1',
     practiceTip:
@@ -631,6 +667,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 37,
     accentColor: '#0D9488',
     practiceTip:
@@ -648,6 +685,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 38,
     accentColor: '#E11D48',
     practiceTip:
@@ -665,6 +703,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 39,
     accentColor: '#EA580C',
     practiceTip:
@@ -682,6 +721,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 40,
     accentColor: '#15803D',
     practiceTip:
@@ -699,6 +739,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 41,
     accentColor: '#9A3412',
     practiceTip:
@@ -716,6 +757,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 42,
     accentColor: '#DB2777',
     practiceTip:
@@ -733,6 +775,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 43,
     accentColor: '#B45309',
     practiceTip:
@@ -750,6 +793,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 44,
     accentColor: '#F59E0B',
     practiceTip:
@@ -767,6 +811,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 45,
     accentColor: '#CA8A04',
     practiceTip:
@@ -784,6 +829,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 46,
     accentColor: '#7E22CE',
     practiceTip:
@@ -801,6 +847,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 47,
     accentColor: '#EC4899',
     practiceTip:
@@ -818,6 +865,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 48,
     accentColor: '#10B981',
     practiceTip:
@@ -835,6 +883,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 4,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 49,
     accentColor: '#0284C7',
     practiceTip:
@@ -852,6 +901,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 50,
     accentColor: '#16A34A',
     practiceTip:
@@ -869,6 +919,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 51,
     accentColor: '#65A30D',
     practiceTip:
@@ -886,6 +937,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 52,
     accentColor: '#9333EA',
     practiceTip:
@@ -903,6 +955,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 53,
     accentColor: '#0891B2',
     practiceTip:
@@ -920,6 +973,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 54,
     accentColor: '#4338CA',
     practiceTip:
@@ -937,6 +991,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 55,
     accentColor: '#DC2626',
     practiceTip:
@@ -954,6 +1009,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 56,
     accentColor: '#9F1239',
     practiceTip:
@@ -971,6 +1027,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 57,
     accentColor: '#0F766E',
     practiceTip:
@@ -988,6 +1045,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 58,
     accentColor: '#DB2777',
     practiceTip:
@@ -1005,6 +1063,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 59,
     accentColor: '#EA580C',
     practiceTip:
@@ -1022,6 +1081,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 60,
     accentColor: '#16A34A',
     practiceTip:
@@ -1039,6 +1099,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'French',
     popularityRank: 61,
     accentColor: '#3B82F6',
     practiceTip:
@@ -1056,6 +1117,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'English',
     popularityRank: 62,
     accentColor: '#8B5CF6',
     practiceTip:
@@ -1073,6 +1135,7 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'French',
     popularityRank: 63,
     accentColor: '#0F6B4E',
     practiceTip:
@@ -1090,10 +1153,227 @@ export const SONG_LIBRARY: SongSummary[] = [
     totalMeasures: 8,
     measuresPerSystem: 4,
     category: 'rhyme',
+    region: 'American',
     popularityRank: 64,
     accentColor: '#D97706',
     practiceTip:
       'Chug evenly through the quarter notes on open strings D4, G4, and B4—prepare F#4 cleanly before resolving.',
+  },
+  {
+    id: 'giro-giro-tondo',
+    title: 'Giro Giro Tondo',
+    subtitle: 'Traditional Italian Circle Rhyme · C Major',
+    composer: 'Traditional Italian',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 96,
+    totalMeasures: 12,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    region: 'Italian',
+    popularityRank: 65,
+    accentColor: '#16A34A',
+    practiceTip:
+      'Keep a playful steady bounce on the classic Sol–Mi–La circle-game melody, dropping gently onto C4 on "terra!".',
+  },
+  {
+    id: 'la-donna-e-mobile',
+    title: 'La donna è mobile',
+    subtitle: 'Verdi · Rigoletto Act III · G Major (3/4)',
+    composer: 'Giuseppe Verdi / Francesco Maria Piave',
+    difficulty: 'Beginner',
+    keySignature: 'G Major',
+    timeSignature: { beatsPerMeasure: 3, beatUnit: 4 },
+    defaultBpm: 138,
+    totalMeasures: 24,
+    measuresPerSystem: 4,
+    category: 'classical',
+    region: 'Italian',
+    popularityRank: 74,
+    accentColor: '#7C3AED',
+    practiceTip:
+      'Written in doubled 3/4 values (original 3/8) in open-position G Major (D4–E5). Keep the three-beat waltz bounce crisp and lighthearted, accenting beat 1 gently.',
+  },
+  {
+    id: 'o-sole-mio',
+    title: "'O sole mio",
+    subtitle: 'Classic Neapolitan Song · G Major (E. Di Capua, 1898)',
+    composer: 'Eduardo Di Capua / Giovanni Capurro',
+    difficulty: 'Intermediate',
+    keySignature: 'G Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 140,
+    totalMeasures: 32,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 75,
+    accentColor: '#CA8A04',
+    practiceTip:
+      'Written in doubled 4/4 values (original 2/4 at 72 BPM) for smooth reading. Enjoy the expressive D♯5 dramatic peak in the chorus (bar 26, 2nd string fret 4 on guitar).',
+  },
+  {
+    id: 'funiculi-funicula',
+    title: 'Funiculì, Funiculà',
+    subtitle: 'Neapolitan 6/8 Classic · C Major (L. Denza, 1880)',
+    composer: 'Luigi Denza / Peppino Turco',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 6, beatUnit: 8 },
+    defaultBpm: 168,
+    totalMeasures: 25,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 76,
+    accentColor: '#059669',
+    practiceTip:
+      'Feel the bouncy 6/8 gallop (quarter–eighth, quarter–eighth) in C Major open position (C4–D5). Start around 132 BPM before bringing the chorus up to speed!',
+  },
+  {
+    id: 'quel-mazzolin-di-fiori',
+    title: 'Quel mazzolin di fiori',
+    subtitle: 'Traditional Northern Italian Folk Song · C Major',
+    composer: 'Traditional Italian',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 120,
+    totalMeasures: 31,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 77,
+    accentColor: '#DB2777',
+    practiceTip:
+      'A warm, singing Alpine folk song in C Major open position (G3–C5), written in doubled 4/4 values. Notice the sweet F♯4 passing tone in bars 3 and 11!',
+  },
+  {
+    id: 'santa-lucia',
+    title: 'Santa Lucia (Verse)',
+    subtitle: 'Traditional Neapolitan Barcarolle · 3/4 (C Major)',
+    composer: 'Teodoro Cottrau (Traditional Neapolitan)',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 3, beatUnit: 4 },
+    defaultBpm: 92,
+    totalMeasures: 10,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 78,
+    accentColor: '#0369A1',
+    practiceTip:
+      'Think of a gently rocking boat in 3/4 waltz time; let the long notes in bars 3, 6, and 10 breathe naturally.',
+  },
+  {
+    id: 'o-pescator',
+    title: "O pescator dell'onda",
+    subtitle: 'Traditional Venetian Folk Song · D Major',
+    composer: 'Traditional Venetian',
+    difficulty: 'Beginner',
+    keySignature: 'D Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 120,
+    totalMeasures: 12,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 79,
+    accentColor: '#0D9488',
+    practiceTip:
+      'Charming Venetian folk melody in D Major open position (A3–B4). Written in doubled 4/4 values—keep the eighth-note "fidelin, lin, là" runs light and even.',
+  },
+  {
+    id: 'tarantella-napoletana',
+    title: 'Tarantella Napoletana (Study)',
+    subtitle: 'Southern Italian 6/8 Instrumental Study · A Minor',
+    composer: 'Traditional Southern Italian',
+    difficulty: 'Intermediate',
+    keySignature: 'A Minor',
+    timeSignature: { beatsPerMeasure: 6, beatUnit: 8 },
+    defaultBpm: 112,
+    totalMeasures: 12,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 80,
+    accentColor: '#B91C1C',
+    practiceTip:
+      'Start at 80 BPM with brisk alternating i-m fingers on the treble strings, emphasizing the harmonic minor G#4.',
+  },
+  {
+    id: 'la-biondina-in-gondoleta',
+    title: 'La biondina in gondoleta',
+    subtitle: 'Traditional Venetian Barcarolle · 6/8 (D Major)',
+    composer: 'Anton Maria Lamberti / Traditional Italian (attr. S. Mayr)',
+    difficulty: 'Intermediate',
+    keySignature: 'D Major',
+    timeSignature: { beatsPerMeasure: 6, beatUnit: 8 },
+    defaultBpm: 99,
+    totalMeasures: 23,
+    measuresPerSystem: 4,
+    category: 'folk',
+    region: 'Italian',
+    popularityRank: 81,
+    accentColor: '#0284C7',
+    practiceTip:
+      'Feel the gentle swaying 6/8 barcarolle pulse (2 beats per measure). Watch the F♮4→F♯4 sighing appoggiatura in bars 5 and 19, and the G♯4 accidental in bars 11 and 14. Use Oct +1 for the original flute register.',
+  },
+  {
+    id: 'yonatan-hakatan',
+    title: 'Yonatan HaKatan (יונתן הקטן)',
+    subtitle: "Classic Israeli Children's Rhyme · C Major (Hänschen klein)",
+    composer: 'Israel Dushman / Traditional German Melody',
+    difficulty: 'Starter',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 100,
+    totalMeasures: 16,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    region: 'Israeli / Hebrew',
+    popularityRank: 85,
+    accentColor: '#2563EB',
+    practiceTip:
+      'One of the first melodies taught in Israel—stay relaxed in C Major open position (C4–G4) with even quarter-note plucks.',
+  },
+  {
+    id: 'yom-huledet-sameach',
+    title: 'Yom Huledet Sameach (יום הולדת שמח)',
+    subtitle: 'Hebrew Birthday Song (Happy Birthday Tune) · 3/4 (C Major)',
+    composer: 'Patty & Mildred Hill (Hebrew lyrics)',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 3, beatUnit: 4 },
+    defaultBpm: 96,
+    totalMeasures: 9,
+    measuresPerSystem: 3,
+    category: 'rhyme',
+    region: 'Israeli / Hebrew',
+    popularityRank: 86,
+    accentColor: '#F59E0B',
+    practiceTip:
+      'Count "1-2" before the two pickup eighth notes on beat 3, and prepare your ring finger for G5 (3rd fret, 1st string) in bar 6.',
+  },
+  {
+    id: 'eser-etzbaot-li-yesh',
+    title: 'Eser Etzbaot Li Yesh (עשר אצבעות לי יש)',
+    subtitle: "Classic Israeli Children's Song · C Major (Rivka Davidit / David Zehavi)",
+    composer: 'Rivka Davidit / David Zehavi',
+    difficulty: 'Beginner',
+    keySignature: 'C Major',
+    timeSignature: { beatsPerMeasure: 4, beatUnit: 4 },
+    defaultBpm: 132,
+    totalMeasures: 16,
+    measuresPerSystem: 4,
+    category: 'rhyme',
+    region: 'Israeli / Hebrew',
+    popularityRank: 87,
+    accentColor: '#0D9488',
+    practiceTip:
+      'Written in doubled 4/4 values for easy reading (gives a lively 2/4 pulse at 132 BPM). Stay in C Major open position (G3–G4) and watch the low G3 on "hen", "mish-ka-fa-yim", and "ha-".',
   },
 ];
 
@@ -1167,6 +1447,18 @@ const SONG_LOADERS: Record<string, SongModuleLoader> = {
   'lavenders-blue': () => import('./songs/lavenders-blue'),
   alouette: () => import('./songs/alouette'),
   'down-by-the-station': () => import('./songs/down-by-the-station'),
+  'giro-giro-tondo': () => import('./songs/giro-giro-tondo'),
+  'la-donna-e-mobile': () => import('./songs/la-donna-e-mobile'),
+  'o-sole-mio': () => import('./songs/o-sole-mio'),
+  'funiculi-funicula': () => import('./songs/funiculi-funicula'),
+  'quel-mazzolin-di-fiori': () => import('./songs/quel-mazzolin-di-fiori'),
+  'santa-lucia': () => import('./songs/santa-lucia'),
+  'o-pescator': () => import('./songs/o-pescator'),
+  'tarantella-napoletana': () => import('./songs/tarantella-napoletana'),
+  'la-biondina-in-gondoleta': () => import('./songs/la-biondina-in-gondoleta'),
+  'yonatan-hakatan': () => import('./songs/yonatan-hakatan'),
+  'yom-huledet-sameach': () => import('./songs/yom-huledet-sameach'),
+  'eser-etzbaot-li-yesh': () => import('./songs/eser-etzbaot-li-yesh'),
 };
 
 const songCache = new Map<string, Song>();

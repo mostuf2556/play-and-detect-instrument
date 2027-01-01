@@ -411,19 +411,21 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
   const rhOpacity = 1;
   const lhOpacity = 1;
 
+  const isDarkTheme = settings.theme !== 'light';
+
   const getRHEventColor = (ev: MusicEvent, idx: number, status: NoteStatus): string => {
-    if (ev.isRest) return '#57534E';
-    const pitchColor = settings.colorNotes ? getNoteColorByMidi(getPianoMelodyMidi(ev)) : null;
+    if (ev.isRest) return 'var(--cn-ink-muted)';
+    const pitchColor = settings.colorNotes ? getNoteColorByMidi(getPianoMelodyMidi(ev), isDarkTheme) : null;
     if (idx === currentIndex && feedback.kind !== 'complete') {
-      if (feedback.kind === 'matched' || feedback.kind === 'holding') return '#0F6B4E';
-      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return '#B45309';
-      if (feedback.kind === 'wrong-note') return '#B91C1C';
-      return pitchColor ?? '#0F6B4E';
+      if (feedback.kind === 'matched' || feedback.kind === 'holding') return 'var(--cn-accent)';
+      if (feedback.kind === 'close-sharp' || feedback.kind === 'close-flat') return 'var(--cn-warn)';
+      if (feedback.kind === 'wrong-note') return 'var(--cn-danger)';
+      return pitchColor ?? 'var(--cn-accent)';
     }
-    if (status === 'skipped') return '#A8A29E';
+    if (status === 'skipped') return 'var(--cn-ink-subtle)';
     if (pitchColor) return pitchColor;
-    if (status === 'matched') return '#0F6B4E';
-    return '#1C1917';
+    if (status === 'matched') return 'var(--cn-accent)';
+    return 'var(--cn-note-ink)';
   };
 
   return (
@@ -437,7 +439,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
             key={sys.systemIndex}
             ref={isActiveSystem ? activeSystemRef : null}
             className={`relative rounded-xl transition-colors duration-200 ${
-              isActiveSystem ? 'bg-[#FBFAF7]' : 'bg-white'
+              isActiveSystem ? 'bg-[var(--cn-surface-soft)]' : 'bg-[var(--cn-surface)]'
             }`}
           >
             <svg
@@ -462,14 +464,14 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         y={trebleTopY - 26}
                         width={mr.xEnd - mr.xStart}
                         height={bassTopY + STAFF_HEIGHT - (trebleTopY - 26) + 12}
-                        fill="rgba(15, 107, 78, 0.055)"
+                        fill="var(--cn-accent-soft)"
                       />
                       <line
                         x1={mr.xStart}
                         y1={trebleTopY - 26}
                         x2={mr.xEnd}
                         y2={trebleTopY - 26}
-                        stroke="#0F6B4E"
+                        stroke="var(--cn-accent)"
                         strokeWidth={2}
                       />
                       {isStart && (
@@ -478,7 +480,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           y1={trebleTopY - 26}
                           x2={mr.xStart}
                           y2={bassTopY + STAFF_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.5}
                         />
                       )}
@@ -488,7 +490,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           y1={trebleTopY - 26}
                           x2={mr.xEnd}
                           y2={bassTopY + STAFF_HEIGHT}
-                          stroke="#0F6B4E"
+                          stroke="var(--cn-accent)"
                           strokeWidth={2.5}
                         />
                       )}
@@ -511,8 +513,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     y={trebleTopY - 28}
                     width={mr.xEnd - mr.xStart}
                     height={bassTopY + STAFF_HEIGHT - (trebleTopY - 28) + 14}
-                    fill="rgba(29, 78, 216, 0.08)"
-                    stroke="#1D4ED8"
+                    fill="var(--cn-accent-2-soft)"
+                    stroke="var(--cn-accent-2)"
                     strokeWidth={1.6}
                     strokeDasharray="4 3"
                     rx={4}
@@ -556,22 +558,22 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         rx={5}
                         fill={
                           isHighlighted
-                            ? '#EFF6FF'
+                            ? 'var(--cn-accent-2-soft)'
                             : inLoop
-                            ? '#ECFDF5'
+                            ? 'var(--cn-accent-soft)'
                             : 'transparent'
                         }
                         stroke={
                           isHighlighted
-                            ? '#1D4ED8'
+                            ? 'var(--cn-accent-2)'
                             : inLoop
-                            ? '#A7F3D0'
+                            ? 'var(--cn-accent)'
                             : 'transparent'
                         }
                         strokeWidth={1}
                         className={
                           onMeasurePointerDown && !isHighlighted && !inLoop
-                            ? 'group-hover:fill-[#EFF6FF] group-hover:stroke-[#BFDBFE] transition-colors'
+                            ? 'group-hover:fill-[var(--cn-accent-2-soft)] group-hover:stroke-[var(--cn-border-strong)] transition-colors'
                             : undefined
                         }
                       />
@@ -582,13 +584,13 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         fontFamily="IBM Plex Mono, monospace"
                         fill={
                           isHighlighted
-                            ? '#1D4ED8'
+                            ? 'var(--cn-accent-2)'
                             : inLoop
-                            ? '#0F6B4E'
-                            : '#78716C'
+                            ? 'var(--cn-accent)'
+                            : 'var(--cn-ink-subtle)'
                         }
                         fontWeight={inLoop || isHighlighted ? '700' : '500'}
-                        className={onMeasurePointerDown ? 'group-hover:fill-[#1D4ED8]' : undefined}
+                        className={onMeasurePointerDown ? 'group-hover:fill-[var(--cn-accent-2)]' : undefined}
                       >
                         m.{mr.measure}
                       </text>
@@ -599,7 +601,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       fontSize="11.5"
                       fontWeight="700"
                       fontFamily="Fraunces, Georgia, serif"
-                      fill={isCurrentM ? '#1D4ED8' : '#57534E'}
+                      fill={isCurrentM ? 'var(--cn-accent-2)' : 'var(--cn-ink-muted)'}
                     >
                       {mr.chord.symbol}
                     </text>
@@ -611,7 +613,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
               <path
                 d={`M ${SYSTEM_PADDING_LEFT - 6} ${trebleTopY} C ${SYSTEM_PADDING_LEFT - 18} ${trebleTopY + 10}, ${SYSTEM_PADDING_LEFT - 10} ${(trebleTopY + bassTopY + STAFF_HEIGHT) / 2 - 8}, ${SYSTEM_PADDING_LEFT - 20} ${(trebleTopY + bassTopY + STAFF_HEIGHT) / 2} C ${SYSTEM_PADDING_LEFT - 10} ${(trebleTopY + bassTopY + STAFF_HEIGHT) / 2 + 8}, ${SYSTEM_PADDING_LEFT - 18} ${bassTopY + STAFF_HEIGHT - 10}, ${SYSTEM_PADDING_LEFT - 6} ${bassTopY + STAFF_HEIGHT}`}
                 fill="none"
-                stroke="#1C1917"
+                stroke="var(--cn-note-ink)"
                 strokeWidth={2}
                 strokeLinecap="round"
               />
@@ -620,7 +622,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                 y1={trebleTopY}
                 x2={SYSTEM_PADDING_LEFT}
                 y2={bassTopY + STAFF_HEIGHT}
-                stroke="#292524"
+                stroke="var(--cn-ink-2)"
                 strokeWidth={1.6}
               />
 
@@ -631,7 +633,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                 fontSize="8.5"
                 fontFamily="IBM Plex Mono, monospace"
                 fontWeight="700"
-                fill="#0F6B4E"
+                fill="var(--cn-accent)"
                 opacity={rhOpacity}
               >
                 RH
@@ -642,7 +644,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                 fontSize="8.5"
                 fontFamily="IBM Plex Mono, monospace"
                 fontWeight="700"
-                fill="#1D4ED8"
+                fill="var(--cn-accent-2)"
                 opacity={lhOpacity}
               >
                 LH
@@ -657,7 +659,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     y1={trebleTopY + line * LINE_GAP}
                     x2={VIEWBOX_WIDTH - SYSTEM_PADDING_RIGHT}
                     y2={trebleTopY + line * LINE_GAP}
-                    stroke="#292524"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.1}
                   />
                 ))}
@@ -666,7 +668,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                   x={SYSTEM_PADDING_LEFT + 8}
                   y={trebleTopY + 38}
                   fontSize="60"
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Times New Roman, Georgia, serif"
                 >
                   𝄞
@@ -682,7 +684,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     y1={bassTopY + line * LINE_GAP}
                     x2={VIEWBOX_WIDTH - SYSTEM_PADDING_RIGHT}
                     y2={bassTopY + line * LINE_GAP}
-                    stroke="#292524"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.1}
                   />
                 ))}
@@ -691,7 +693,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                   x={SYSTEM_PADDING_LEFT + 10}
                   y={bassTopY + 34}
                   fontSize="44"
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Times New Roman, Georgia, serif"
                 >
                   𝄢
@@ -701,7 +703,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
               {/* Time signatures on first system */}
               {sys.isFirstSystem && (
                 <g
-                  fill="#1C1917"
+                  fill="var(--cn-note-ink)"
                   fontFamily="Fraunces, Georgia, serif"
                   fontWeight="700"
                   textAnchor="middle"
@@ -752,7 +754,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         y1={trebleTopY}
                         x2={bx - 5}
                         y2={bassTopY + STAFF_HEIGHT}
-                        stroke="#292524"
+                        stroke="var(--cn-ink-2)"
                         strokeWidth={1.1}
                       />
                       <line
@@ -760,7 +762,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         y1={trebleTopY}
                         x2={bx}
                         y2={bassTopY + STAFF_HEIGHT}
-                        stroke="#1C1917"
+                        stroke="var(--cn-note-ink)"
                         strokeWidth={3.4}
                       />
                     </g>
@@ -773,7 +775,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     y1={trebleTopY}
                     x2={bx}
                     y2={bassTopY + STAFF_HEIGHT}
-                    stroke="#57534E"
+                    stroke="var(--cn-staff-line)"
                     strokeWidth={1.15}
                   />
                 );
@@ -784,10 +786,10 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                 if (pe.index !== currentIndex || feedback.kind === 'complete') return null;
                 const cursorColor =
                   feedback.kind === 'wrong-note'
-                    ? '#B91C1C'
+                    ? 'var(--cn-danger)'
                     : feedback.kind === 'close-sharp' || feedback.kind === 'close-flat'
-                    ? '#B45309'
-                    : '#0F6B4E';
+                    ? 'var(--cn-warn)'
+                    : 'var(--cn-accent)';
                 const mr = sys.measures.find((m) => m.measure === pe.event.measure);
                 let cursorX = pe.x;
                 if (isPlaying && mr) {
@@ -834,8 +836,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       rx={7}
                       fill={
                         feedback.kind === 'wrong-note'
-                          ? 'rgba(185, 28, 28, 0.1)'
-                          : 'rgba(15, 107, 78, 0.09)'
+                          ? 'var(--cn-danger-soft)'
+                          : 'var(--cn-accent-soft)'
                       }
                     />
                     <line
@@ -898,11 +900,13 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                             const y = getBassY(dIdx, bassTopY);
                             const ledgers = getBassLedgers(dIdx, bassTopY);
                             const fill = settings.colorNotes
-                              ? getNoteColorByMidi(midi)
+                              ? getNoteColorByMidi(midi, isDarkTheme)
                               : isActiveLhGroup
-                              ? '#0F6B4E'
+                              ? 'var(--cn-accent)'
                               : isActiveM
-                              ? '#1D4ED8'
+                              ? 'var(--cn-accent-2)'
+                              : isDarkTheme
+                              ? '#60A5FA'
                               : '#3B82F6';
                             return (
                               <g key={`lh-n-${midi}-${gi}`}>
@@ -916,7 +920,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                                     fill={
                                       settings.colorNotes
                                         ? `${fill}22`
-                                        : 'rgba(15, 107, 78, 0.16)'
+                                        : 'var(--cn-accent-soft)'
                                     }
                                     stroke={fill}
                                     strokeWidth={1.1}
@@ -955,7 +959,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                                     settings.leftHandStyle === 'broken-arpeggio' ||
                                     settings.leftHandStyle === 'alberti'
                                       ? fill
-                                      : '#FFFFFF'
+                                      : 'var(--cn-staff-paper)'
                                   }
                                   stroke={fill}
                                   strokeWidth={isActiveLhGroup ? 2.1 : 1.7}
@@ -973,11 +977,13 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                               y2={getBassY(midiToDiatonicIndex(group.midis[0]), bassTopY) - 24}
                               stroke={
                                 settings.colorNotes
-                                  ? getNoteColorByMidi(group.midis[0])
+                                  ? getNoteColorByMidi(group.midis[0], isDarkTheme)
                                   : isActiveLhGroup
-                                  ? '#0F6B4E'
+                                  ? 'var(--cn-accent)'
                                   : isActiveM
-                                  ? '#1D4ED8'
+                                  ? 'var(--cn-accent-2)'
+                                  : isDarkTheme
+                                  ? '#60A5FA'
                                   : '#3B82F6'
                               }
                               strokeWidth={1.25}
@@ -993,7 +999,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         y={bassTopY + STAFF_HEIGHT + 18}
                         fontSize="9.5"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill={isActiveM ? '#1D4ED8' : '#78716C'}
+                        fill={isActiveM ? 'var(--cn-accent-2)' : 'var(--cn-ink-subtle)'}
                       >
                         {mr.lhNoteNames}
                       </text>
@@ -1041,7 +1047,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           y={trebleTopY + LINE_GAP * 2.5}
                           textAnchor="middle"
                           fontSize="13"
-                          fill="#57534E"
+                          fill="var(--cn-ink-muted)"
                         >
                           𝄽
                         </text>
@@ -1054,7 +1060,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           textAnchor="middle"
                           fontSize="10"
                           fontWeight="700"
-                          fill="#0F6B4E"
+                          fill="var(--cn-accent)"
                         >
                           ✓
                         </text>
@@ -1067,7 +1073,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           textAnchor="middle"
                           fontSize="10.5"
                           fontWeight="700"
-                          fill="#B91C1C"
+                          fill="var(--cn-danger)"
                         >
                           ×
                         </text>
@@ -1083,7 +1089,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                               fontSize="9.5"
                               fontWeight={isActive ? '700' : '500'}
                               fontFamily="IBM Plex Mono, monospace"
-                              fill={isActive ? '#0F6B4E' : '#78716C'}
+                              fill={isActive ? 'var(--cn-accent)' : 'var(--cn-ink-subtle)'}
                             >
                               {getPianoRightHandFinger(melodyMidi)}
                             </text>
@@ -1134,7 +1140,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                                 ? undefined
                                 : `rotate(-18 ${x} ${y})`
                             }
-                            fill={isHollow ? '#FFFFFF' : color}
+                            fill={isHollow ? 'var(--cn-staff-paper)' : color}
                             stroke={color}
                             strokeWidth={isHollow ? 1.9 : 1}
                           />
@@ -1156,8 +1162,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                                 settings.colorNotes
                                   ? color
                                   : isActive
-                                  ? '#0F6B4E'
-                                  : '#57534E'
+                                  ? 'var(--cn-accent)'
+                                  : 'var(--cn-ink-muted)'
                               }
                             >
                               {settings.showNoteNames && melodyMidi !== null
@@ -1174,7 +1180,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                               fontSize="10.5"
                               fontWeight={isActive ? '700' : '400'}
                               fontFamily="Fraunces, Georgia, serif"
-                              fill={isActive ? '#1C1917' : '#57534E'}
+                              fill={isActive ? 'var(--cn-note-ink)' : 'var(--cn-ink-muted)'}
                             >
                               {ev.lyric}
                             </text>
@@ -1223,7 +1229,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           y1={ly}
                           x2={ghostX + 9}
                           y2={ly}
-                          stroke="#B91C1C"
+                          stroke="var(--cn-danger)"
                           strokeWidth={1.25}
                         />
                       ))}
@@ -1232,7 +1238,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                           x={ghostX - 13}
                           y={ghostY + 4.5}
                           fontSize="14"
-                          fill="#B91C1C"
+                          fill="var(--cn-danger)"
                           fontFamily="Times New Roman, serif"
                         >
                           ♯
@@ -1244,8 +1250,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         rx={5.9}
                         ry={4.1}
                         transform={`rotate(-18 ${ghostX} ${ghostY})`}
-                        fill="rgba(185, 28, 28, 0.24)"
-                        stroke="#B91C1C"
+                        fill="var(--cn-danger-soft)"
+                        stroke="var(--cn-danger)"
                         strokeWidth={1.6}
                       />
                       <text
@@ -1255,7 +1261,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                         fontSize="9.5"
                         fontWeight="700"
                         fontFamily="IBM Plex Mono, monospace"
-                        fill="#B91C1C"
+                        fill="var(--cn-danger)"
                       >
                         {`${wrongLabel} ${arrow}`}
                       </text>
@@ -1277,7 +1283,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       y={trebleTopY - 28}
                       width={mr.xEnd - mr.xStart}
                       height={svgHeight - (trebleTopY - 28)}
-                      fill="rgba(255, 255, 255, 0.58)"
+                      fill="var(--cn-staff-paper)"
+                      opacity={0.62}
                       style={{ pointerEvents: 'none' }}
                     />
                   );
@@ -1296,7 +1303,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                     height={svgHeight - (trebleTopY - 28)}
                     fill="transparent"
                     onPointerDown={(e) => onMeasurePointerDown(mr.measure, e)}
-                    className="cursor-crosshair hover:fill-[#1D4ED8]/10 transition-colors"
+                    className="cursor-crosshair hover:fill-[var(--cn-accent-2-soft)] transition-colors"
                   />
                 ))}
             </svg>

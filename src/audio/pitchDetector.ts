@@ -10,7 +10,9 @@ export function detectPitchYIN(
   sampleRate: number,
   rmsThreshold: number,
   yinThreshold = 0.16,
-  referencePitchHz = 440
+  referencePitchHz = 440,
+  minFreqHz = 70,
+  maxFreqHz = 2600
 ): { rms: number; reading: PitchReading | null } {
   const size = buffer.length;
 
@@ -26,9 +28,11 @@ export function detectPitchYIN(
     return { rms, reading: null };
   }
 
-  // 2. Define lag search range for guitar, piano, concert flute & soprano recorder (70 Hz - 2600 Hz)
-  const minTau = Math.max(2, Math.floor(sampleRate / 2600));
-  const maxTau = Math.min(Math.floor(size / 2), Math.floor(sampleRate / 70));
+  // 2. Define lag search range (defaults to 70–2600 Hz; Piano Tuner expands to 27–4200 Hz)
+  const safeMinFreq = Math.max(20, minFreqHz);
+  const safeMaxFreq = Math.min(sampleRate / 4, Math.max(safeMinFreq + 20, maxFreqHz));
+  const minTau = Math.max(2, Math.floor(sampleRate / safeMaxFreq));
+  const maxTau = Math.min(Math.floor(size / 2) - 1, Math.floor(sampleRate / safeMinFreq));
   const halfLen = Math.floor(size / 2);
 
   if (maxTau <= minTau) {
@@ -100,7 +104,7 @@ export function detectPitchYIN(
   }
 
   const frequency = sampleRate / refinedTau;
-  if (!Number.isFinite(frequency) || frequency < 70 || frequency > 2600) {
+  if (!Number.isFinite(frequency) || frequency < safeMinFreq || frequency > safeMaxFreq) {
     return { rms, reading: null };
   }
 
@@ -141,7 +145,13 @@ export class MicrophonePitchEngine {
 
   async start(
     onFrame: (rms: number, reading: PitchReading | null) => void,
-    getParams: () => { rmsThreshold: number; yinThreshold: number; referencePitchHz?: number },
+    getParams: () => {
+      rmsThreshold: number;
+      yinThreshold: number;
+      referencePitchHz?: number;
+      minFreqHz?: number;
+      maxFreqHz?: number;
+    },
     onSpectrumFrame?: (frame: SpectrumFrame) => void
   ): Promise<void> {
     if (this.running) return;
@@ -189,13 +199,15 @@ export class MicrophonePitchEngine {
     const loop = () => {
       if (!this.running || !this.analyser || !this.audioContext) return;
       this.analyser.getFloatTimeDomainData(this.buffer);
-      const { rmsThreshold, yinThreshold, referencePitchHz } = getParams();
+      const { rmsThreshold, yinThreshold, referencePitchHz, minFreqHz, maxFreqHz } = getParams();
       const { rms, reading } = detectPitchYIN(
         this.buffer,
         this.audioContext.sampleRate,
         rmsThreshold,
         yinThreshold,
-        referencePitchHz ?? 440
+        referencePitchHz ?? 440,
+        minFreqHz ?? 70,
+        maxFreqHz ?? 2600
       );
       onFrame(rms, reading);
 

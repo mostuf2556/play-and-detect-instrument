@@ -213,7 +213,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/20 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[1px]"
       onClick={onDismiss}
       role="status"
       aria-live="polite"
@@ -226,29 +226,29 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
       />
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-sm bg-white/95 backdrop-blur-md border border-[#E5E2DC] rounded-2xl p-6 shadow-2xl text-center space-y-4"
+        className="relative z-10 w-full max-w-sm bg-[var(--cn-surface)]/95 backdrop-blur-md border border-[var(--cn-border)] rounded-2xl p-6 shadow-2xl text-center space-y-4"
       >
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Close celebration"
-          className="absolute top-3 right-3 p-1.5 rounded-lg text-[#78716C] hover:text-[#1C1917] hover:bg-[#F3F1EC] cursor-pointer"
+          className="absolute top-3 right-3 p-1.5 rounded-lg text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
-        <div className="mx-auto w-11 h-11 rounded-full bg-[#0F6B4E]/10 text-[#0F6B4E] flex items-center justify-center">
+        <div className="mx-auto w-11 h-11 rounded-full bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] flex items-center justify-center">
           <Sparkles className="w-5 h-5" />
         </div>
 
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F6B4E]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--cn-accent)]">
             {completedMode === 'practice' ? 'Practice complete' : 'Playback complete'}
           </p>
-          <h2 className="font-serif text-2xl font-semibold text-[#1C1917] tracking-tight">
+          <h2 className="font-serif text-2xl font-semibold text-[var(--cn-ink)] tracking-tight">
             Bravo!
           </h2>
-          <p className="text-sm text-[#57534E] truncate">{songTitle}</p>
+          <p className="text-sm text-[var(--cn-ink-2)] truncate">{songTitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -259,7 +259,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
                 onDismiss();
                 onPractice();
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#0F6B4E] text-white hover:bg-[#0B543D] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)] transition-colors cursor-pointer"
             >
               {completedMode === 'practice' ? (
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -277,8 +277,8 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
             }}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
               onPractice
-                ? 'border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC]'
-                : 'bg-[#0F6B4E] text-white hover:bg-[#0B543D]'
+                ? 'border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)]'
+                : 'bg-[var(--cn-accent)] text-white hover:bg-[var(--cn-accent-hover)]'
             }`}
           >
             {completedMode === 'practice' ? (
@@ -294,7 +294,7 @@ export const FireworksOverlay: React.FC<FireworksOverlayProps> = ({
               onDismiss();
               onBrowseSongs();
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-white text-[#1C1917] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer"
           >
             <Library className="w-3.5 h-3.5" />
             Songs

@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronDown, ChevronUp, RotateCcw, Volume2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronRight, ChevronUp, RotateCcw, Volume2 } from 'lucide-react';
 import {
   ChordOption,
   LeftHandOption,
@@ -30,10 +30,10 @@ interface LeftHandOptionsPanelProps {
 }
 
 const DIFFICULTY_STYLES: Record<LeftHandOption['difficulty'], string> = {
-  Easy: 'bg-[#0F6B4E]/10 text-[#0F6B4E]',
-  Smooth: 'bg-[#1D4ED8]/10 text-[#1D4ED8]',
-  Classic: 'bg-[#B45309]/10 text-[#92400E]',
-  Full: 'bg-[#1C1917]/10 text-[#1C1917]',
+  Easy: 'bg-[var(--cn-accent-soft)] text-[var(--cn-accent)]',
+  Smooth: 'bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]',
+  Classic: 'bg-[var(--cn-warn-soft)] text-[var(--cn-warn)]',
+  Full: 'bg-[var(--cn-surface-well)] text-[var(--cn-ink)]',
 };
 
 export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
@@ -50,9 +50,12 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
   handPractice,
   onSelectHandPractice,
   topMenu = false,
-  expanded = true,
+  expanded = false,
   onToggleExpand,
 }) => {
+  const [chordAccordionOpen, setChordAccordionOpen] = useState(true);
+  const [patternAccordionOpen, setPatternAccordionOpen] = useState(false);
+
   const parsedKey = parseKeySignature(keySignature);
   const activeChord =
     chordOptions.find((c) => c.id === selectedChordId) ?? chordOptions[0];
@@ -63,39 +66,233 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
 
   if (!activeChord) return null;
 
+  const bothAccordionsOpen = chordAccordionOpen && patternAccordionOpen;
+  const toggleBothAccordions = () => {
+    const next = !bothAccordionsOpen;
+    setChordAccordionOpen(next);
+    setPatternAccordionOpen(next);
+  };
+
+  const renderAccordionSections = (compactGrid: boolean) => (
+    <div className="space-y-2">
+      {/* Accordion 1: Chord for RH */}
+      <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setChordAccordionOpen((prev) => !prev)}
+          aria-expanded={chordAccordionOpen}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[var(--cn-surface-muted)] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {chordAccordionOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] shrink-0" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] shrink-0" />
+            )}
+            <span className="text-xs font-semibold text-[var(--cn-ink)] truncate">
+              1. Harmony Chord for RH {rhLabel}
+            </span>
+          </div>
+          <span className="font-mono text-[11px] font-semibold text-[var(--cn-accent-2)] whitespace-nowrap shrink-0">
+            {activeChord.symbol} ({activeChord.roman})
+          </span>
+        </button>
+
+        {chordAccordionOpen && (
+          <div className="px-3 pb-2.5 pt-1.5 border-t border-[var(--cn-border-subtle)] flex flex-wrap gap-1.5">
+            {chordOptions.map((chord) => {
+              const isSelected = chord.id === activeChord.id;
+              return (
+                <button
+                  key={chord.id}
+                  type="button"
+                  onClick={() => onSelectChord(chord)}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] shadow-xs'
+                      : 'border-[var(--cn-border)] bg-[var(--cn-surface)] hover:bg-[var(--cn-surface-muted)]'
+                  }`}
+                >
+                  <span
+                    className={`font-serif text-sm font-bold ${
+                      isSelected ? 'text-[var(--cn-accent-2)]' : 'text-[var(--cn-ink)]'
+                    }`}
+                  >
+                    {chord.symbol}
+                  </span>
+                  <div className="leading-tight">
+                    <div className="font-mono text-[10px] font-semibold text-[var(--cn-ink-subtle)]">
+                      {chord.roman}
+                    </div>
+                    <div className="text-[10px] text-[var(--cn-ink-muted)]">{chord.feel}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Accordion 2: Left-Hand Accompaniment Pattern */}
+      <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-[var(--cn-surface-muted)] transition-colors">
+          <button
+            type="button"
+            onClick={() => setPatternAccordionOpen((prev) => !prev)}
+            aria-expanded={patternAccordionOpen}
+            className="flex-1 flex items-center justify-between gap-2 text-left min-w-0 cursor-pointer"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {patternAccordionOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] shrink-0" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--cn-ink-muted)] shrink-0" />
+              )}
+              <span className="text-xs font-semibold text-[var(--cn-ink)] truncate">
+                2. Left-Hand Pattern ({activeChord.symbol})
+              </span>
+            </div>
+            {activeOption && (
+              <span className="font-mono text-[11px] font-medium text-[var(--cn-ink-muted)] whitespace-nowrap shrink-0">
+                {activeOption.label} · {activeOption.noteLabels.join(' ')}
+              </span>
+            )}
+          </button>
+
+          {activeOption && (
+            <button
+              type="button"
+              onClick={() => onAuditionOption(activeOption)}
+              title={`Hear ${activeOption.label} with ${rhLabel}`}
+              aria-label={`Hear ${activeOption.label} with ${rhLabel}`}
+              className="p-1 rounded-md border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:text-[var(--cn-accent-2)] cursor-pointer shrink-0"
+            >
+              <Volume2 className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        {patternAccordionOpen && (
+          <div
+            className={`px-3 pb-3 pt-2 border-t border-[var(--cn-border-subtle)] grid gap-2 ${
+              compactGrid
+                ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
+            {allOptions.map((opt) => {
+              const isActive = opt.id === selectedStyle;
+              return (
+                <div
+                  key={opt.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectStyle(opt.id, opt)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectStyle(opt.id, opt);
+                    }
+                  }}
+                  className={`group flex flex-col justify-between gap-2 p-2.5 rounded-xl border transition-all cursor-pointer ${
+                    isActive
+                      ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] ring-1 ring-[var(--cn-accent-2)]/25'
+                      : 'border-[var(--cn-border)] bg-[var(--cn-surface)] hover:border-[var(--cn-border-strong)] hover:bg-[var(--cn-surface-muted)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`text-xs font-semibold ${
+                            isActive ? 'text-[var(--cn-accent-2)]' : 'text-[var(--cn-ink)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${DIFFICULTY_STYLES[opt.difficulty]}`}
+                        >
+                          {opt.difficulty}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--cn-ink-muted)] mt-0.5 leading-snug line-clamp-2">
+                        {opt.description}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAuditionOption(opt);
+                      }}
+                      title={`Hear ${opt.label} with right-hand ${rhLabel}`}
+                      aria-label={`Hear ${opt.label} with right-hand ${rhLabel}`}
+                      className={`p-1.5 rounded-lg border transition-colors shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'border-[var(--cn-accent-2)]/40 bg-[var(--cn-surface)] text-[var(--cn-accent-2)]'
+                          : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:text-[var(--cn-accent-2)]'
+                      }`}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--cn-border-subtle)]">
+                    <span className="font-mono text-[11px] font-semibold text-[var(--cn-ink)] tracking-tight">
+                      {opt.noteLabels.join(
+                        opt.id === 'broken-arpeggio' || opt.id === 'alberti' ? ' → ' : ' + '
+                      )}
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--cn-accent-2)] font-medium whitespace-nowrap">
+                      LH {opt.fingers.join('·')}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   if (topMenu) {
     return (
       <div
-        className={`rounded-2xl border bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-colors ${
-          handPractice === 'left' ? 'border-[#1D4ED8]/45 bg-[#F8FAFF]' : 'border-[#E5E2DC]'
+        className={`rounded-2xl border bg-[var(--cn-surface)] px-3 py-2 sm:px-4 sm:py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-colors ${
+          handPractice === 'left'
+            ? 'border-[var(--cn-accent-2)]/50 bg-[var(--cn-accent-2-soft)]'
+            : 'border-[var(--cn-border)]'
         }`}
         aria-label="Piano left-hand options top menu"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left cluster: Title + Hand selector */}
+        {/* Single-line compact piano control bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="font-serif text-sm sm:text-base font-semibold text-[#1C1917] whitespace-nowrap">
-              Left-Hand Options
+            <span className="font-serif text-sm font-semibold text-[var(--cn-ink)] whitespace-nowrap">
+              Piano Controls
             </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0F6B4E]/10 text-[#0F6B4E] font-mono text-[11px] font-semibold whitespace-nowrap">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] font-mono text-[11px] font-semibold whitespace-nowrap">
               RH {rhLabel}
             </span>
-            <span className="text-[11px] text-[#78716C] hidden md:inline whitespace-nowrap">
+            <span className="text-[11px] text-[var(--cn-ink-subtle)] hidden lg:inline whitespace-nowrap">
               {parsedKey.label}
             </span>
 
             {onSelectHandPractice && (
               <div
-                className="inline-flex items-center p-0.5 bg-[#ECEAE4] rounded-lg shrink-0"
+                className="inline-flex items-center p-0.5 bg-[var(--cn-surface-well)] rounded-lg shrink-0"
                 role="group"
                 aria-label="Piano hand mode"
                 title="Choose which hand(s) advance the cursor (both hands stay visible on staff & keyboard)"
               >
                 {(
                   [
-                    ['left', 'Left hand'],
-                    ['both', 'Both hands'],
-                    ['right', 'Right hand'],
+                    ['left', 'Left'],
+                    ['both', 'Both'],
+                    ['right', 'Right'],
                   ] as const
                 ).map(([mode, label]) => (
                   <button
@@ -105,9 +302,9 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
                     className={`px-2 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       handPractice === mode
                         ? mode === 'left'
-                          ? 'bg-[#1D4ED8] text-white shadow-sm'
-                          : 'bg-white text-[#1C1917] shadow-sm'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
+                          ? 'bg-[var(--cn-accent-2)] text-white shadow-sm'
+                          : 'bg-[var(--cn-surface)] text-[var(--cn-ink)] shadow-sm'
+                        : 'text-[var(--cn-ink-muted)] hover:text-[var(--cn-ink)]'
                     }`}
                   >
                     {label}
@@ -120,7 +317,7 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
               <button
                 type="button"
                 onClick={onResetToSongNote}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3 h-3" />
                 Sync
@@ -128,10 +325,10 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
             )}
           </div>
 
-          {/* Center/Right cluster: Quick chord + style selector + audition + Expand toggle */}
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Chord choices">
-              {chordOptions.map((chord) => {
+          {/* Right cluster: Quick Chord + Quick Style + Audition + Accordion Drawer toggle */}
+          <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+            <div className="hidden sm:flex items-center gap-1" role="group" aria-label="Quick chord choices">
+              {chordOptions.slice(0, 4).map((chord) => {
                 const isSelected = chord.id === activeChord.id;
                 return (
                   <button
@@ -141,8 +338,8 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
                     title={`${chord.symbol} (${chord.roman} · ${chord.feel})`}
                     className={`px-2 py-1 rounded-lg border text-xs font-serif font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       isSelected
-                        ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                        : 'border-[#E5E2DC] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#F3F1EC]'
+                        ? 'border-[var(--cn-accent-2)] bg-[var(--cn-accent-2-soft)] text-[var(--cn-accent-2)]'
+                        : 'border-[var(--cn-border)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-muted)]'
                     }`}
                   >
                     {chord.symbol}
@@ -164,7 +361,7 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
                     const match = allOptions.find((o) => o.id === nextStyle);
                     if (match) onSelectStyle(nextStyle, match);
                   }}
-                  className="px-2 py-1 text-xs font-semibold rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] focus:outline-none focus:ring-2 focus:ring-[#1D4ED8]/30 cursor-pointer"
+                  className="px-2 py-1 text-xs font-semibold rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--cn-accent-2)]/30 cursor-pointer max-w-[190px]"
                 >
                   {allOptions.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -177,7 +374,7 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
                   onClick={() => onAuditionOption(activeOption)}
                   title={`Hear ${activeOption.label} with ${rhLabel}`}
                   aria-label={`Hear ${activeOption.label} with ${rhLabel}`}
-                  className="p-1.5 rounded-lg border border-[#D6D3CD] bg-white text-[#44403C] hover:text-[#1D4ED8] hover:border-[#1D4ED8]/40 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface)] text-[var(--cn-ink-2)] hover:text-[var(--cn-accent-2)] transition-colors cursor-pointer shrink-0"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>
@@ -191,11 +388,11 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
                 aria-expanded={expanded}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   expanded
-                    ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                    : 'border-[#D6D3CD] bg-[#FBFAF7] text-[#1C1917] hover:bg-[#EFECE6]'
+                    ? 'border-[var(--cn-ink)] bg-[var(--cn-ink)] text-[var(--cn-canvas)]'
+                    : 'border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink)] hover:bg-[var(--cn-surface-well)]'
                 }`}
               >
-                {expanded ? 'Collapse' : 'Expand'}
+                {expanded ? 'Fold' : 'Accordions'}
                 {expanded ? (
                   <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
@@ -206,134 +403,24 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
           </div>
         </div>
 
+        {/* Fold/Unfold Accordion Menu */}
         {expanded && (
-          <div className="mt-3 pt-3 border-t border-[#EFECE6] space-y-4">
-            <p className="text-xs text-[#57534E]">
-              {isCustomPress
-                ? `Showing left-hand chords and accompaniment styles that fit your pressed ${rhLabel} key.`
-                : `Choose which chord and playing style to use with your left hand when pressing ${rhLabel}. Your choice updates both the keyboard and the Grand Staff.`}
-            </p>
-
-            {/* Step 1: Pick which chord harmonizes the pressed right-hand note */}
-            <div className="space-y-2">
-              <span className="text-xs font-medium text-[#57534E]">
-                1. Pick a chord that fits <strong className="text-[#1C1917]">{rhLabel}</strong>
+          <div className="mt-2.5 pt-2.5 border-t border-[var(--cn-border-subtle)] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--cn-ink-muted)]">
+              <span>
+                {isCustomPress
+                  ? `Showing left-hand chords and styles fitted to pressed ${rhLabel}.`
+                  : `Pick a chord & pattern for ${rhLabel}; updates staff and keyboard.`}
               </span>
-              <div className="flex flex-wrap gap-2">
-                {chordOptions.map((chord) => {
-                  const isSelected = chord.id === activeChord.id;
-                  return (
-                    <button
-                      key={chord.id}
-                      type="button"
-                      onClick={() => onSelectChord(chord)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[#1D4ED8] bg-[#EFF6FF] shadow-sm'
-                          : 'border-[#E5E2DC] bg-[#FBFAF7] hover:bg-[#F3F1EC]'
-                      }`}
-                    >
-                      <span
-                        className={`font-serif text-base font-bold ${
-                          isSelected ? 'text-[#1D4ED8]' : 'text-[#1C1917]'
-                        }`}
-                      >
-                        {chord.symbol}
-                      </span>
-                      <div className="leading-tight">
-                        <div className="font-mono text-[10px] font-semibold text-[#78716C]">
-                          {chord.roman}
-                        </div>
-                        <div className="text-[11px] text-[#57534E]">{chord.feel}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <button
+                type="button"
+                onClick={toggleBothAccordions}
+                className="text-[11px] font-semibold text-[var(--cn-accent-2)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {bothAccordionsOpen ? 'Fold all sections' : 'Unfold all sections'}
+              </button>
             </div>
-
-            {/* Step 2: Pick how to play that chord with the left hand */}
-            <div className="space-y-2">
-              <span className="text-xs font-medium text-[#57534E]">
-                2. Choose how to play <strong className="text-[#1D4ED8]">{activeChord.symbol}</strong> with your left hand
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {allOptions.map((opt) => {
-                  const isActive = opt.id === selectedStyle;
-                  return (
-                    <div
-                      key={opt.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => onSelectStyle(opt.id, opt)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onSelectStyle(opt.id, opt);
-                        }
-                      }}
-                      className={`group flex flex-col justify-between gap-2.5 p-3 rounded-xl border transition-all cursor-pointer ${
-                        isActive
-                          ? 'border-[#1D4ED8] bg-[#EFF6FF]/75 ring-1 ring-[#1D4ED8]/25'
-                          : 'border-[#E5E2DC] bg-[#FBFAF7] hover:border-[#C7C3BA] hover:bg-[#F5F3EE]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`text-sm font-semibold ${
-                                isActive ? 'text-[#1D4ED8]' : 'text-[#1C1917]'
-                              }`}
-                            >
-                              {opt.label}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${DIFFICULTY_STYLES[opt.difficulty]}`}
-                            >
-                              {opt.difficulty}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#57534E] mt-1 leading-snug">
-                            {opt.description}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onAuditionOption(opt);
-                          }}
-                          title={`Hear ${opt.label} with right-hand ${rhLabel}`}
-                          aria-label={`Hear ${opt.label} with right-hand ${rhLabel}`}
-                          className={`p-1.5 rounded-lg border transition-colors shrink-0 cursor-pointer ${
-                            isActive
-                              ? 'border-[#1D4ED8]/40 bg-white text-[#1D4ED8] hover:bg-[#DBEAFE]'
-                              : 'border-[#D6D3CD] bg-white text-[#44403C] hover:text-[#1D4ED8] hover:border-[#1D4ED8]/40'
-                          }`}
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {/* Exact keys & fingers for the left hand */}
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E2DC]/80">
-                        <span className="font-mono text-[11px] font-semibold text-[#1C1917] tracking-tight">
-                          {opt.noteLabels.join(
-                            opt.id === 'broken-arpeggio' || opt.id === 'alberti' ? ' → ' : ' + '
-                          )}
-                        </span>
-                        <span className="font-mono text-[10px] text-[#1D4ED8] font-medium whitespace-nowrap">
-                          LH {opt.fingers.join('·')}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            {renderAccordionSections(true)}
           </div>
         )}
       </div>
@@ -341,158 +428,41 @@ export const LeftHandOptionsPanel: React.FC<LeftHandOptionsPanelProps> = ({
   }
 
   return (
-    <div className="mt-6 rounded-2xl border border-[#E5E2DC] bg-white p-4 sm:p-5 space-y-4">
-      {/* Header describing what RH press is driving the left-hand options */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#EFECE6]">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-serif text-lg font-semibold text-[#1C1917]">
-              Left-Hand Options
-            </h3>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0F6B4E]/10 text-[#0F6B4E] font-mono text-xs font-semibold">
-              RH press: {rhLabel}
-            </span>
-            <span className="text-xs text-[#78716C]">in {parsedKey.label}</span>
-          </div>
-          <p className="text-xs text-[#57534E]">
-            {isCustomPress
-              ? `Showing left-hand chords and accompaniment styles that fit your pressed ${rhLabel} key.`
-              : `Choose which chord and playing style to use with your left hand when pressing ${rhLabel}. Your choice updates both the keyboard and the Grand Staff.`}
-          </p>
+    <div className="mt-4 rounded-2xl border border-[var(--cn-border)] bg-[var(--cn-surface)] p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--cn-border-subtle)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-serif text-base font-semibold text-[var(--cn-ink)]">
+            Left-Hand Options
+          </h3>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--cn-accent-soft)] text-[var(--cn-accent)] font-mono text-xs font-semibold">
+            RH: {rhLabel}
+          </span>
+          <span className="text-xs text-[var(--cn-ink-subtle)]">{parsedKey.label}</span>
         </div>
 
-        {isCustomPress && (
+        <div className="flex items-center gap-2">
+          {isCustomPress && (
+            <button
+              type="button"
+              onClick={onResetToSongNote}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-[var(--cn-border-strong)] bg-[var(--cn-surface-soft)] text-[var(--cn-ink-2)] hover:bg-[var(--cn-surface-well)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Sync to song
+            </button>
+          )}
           <button
             type="button"
-            onClick={onResetToSongNote}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#D6D3CD] bg-[#FBFAF7] text-[#44403C] hover:bg-[#EFECE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            onClick={toggleBothAccordions}
+            className="text-xs font-semibold text-[var(--cn-accent-2)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Sync to song note
+            {bothAccordionsOpen ? 'Fold all' : 'Unfold all'}
           </button>
-        )}
-      </div>
-
-      {/* Step 1: Pick which chord harmonizes the pressed right-hand note */}
-      <div className="space-y-2">
-        <span className="text-xs font-medium text-[#57534E]">
-          1. Pick a chord that fits <strong className="text-[#1C1917]">{rhLabel}</strong>
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {chordOptions.map((chord) => {
-            const isSelected = chord.id === activeChord.id;
-            return (
-              <button
-                key={chord.id}
-                type="button"
-                onClick={() => onSelectChord(chord)}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-all cursor-pointer ${
-                  isSelected
-                    ? 'border-[#1D4ED8] bg-[#EFF6FF] shadow-sm'
-                    : 'border-[#E5E2DC] bg-[#FBFAF7] hover:bg-[#F3F1EC]'
-                }`}
-              >
-                <span
-                  className={`font-serif text-base font-bold ${
-                    isSelected ? 'text-[#1D4ED8]' : 'text-[#1C1917]'
-                  }`}
-                >
-                  {chord.symbol}
-                </span>
-                <div className="leading-tight">
-                  <div className="font-mono text-[10px] font-semibold text-[#78716C]">
-                    {chord.roman}
-                  </div>
-                  <div className="text-[11px] text-[#57534E]">{chord.feel}</div>
-                </div>
-              </button>
-            );
-          })}
         </div>
       </div>
 
-      {/* Step 2: Pick how to play that chord with the left hand */}
-      <div className="space-y-2">
-        <span className="text-xs font-medium text-[#57534E]">
-          2. Choose how to play <strong className="text-[#1D4ED8]">{activeChord.symbol}</strong> with your left hand
-        </span>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {allOptions.map((opt) => {
-            const isActive = opt.id === selectedStyle;
-            return (
-              <div
-                key={opt.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectStyle(opt.id, opt)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectStyle(opt.id, opt);
-                  }
-                }}
-                className={`group flex flex-col justify-between gap-2.5 p-3 rounded-xl border transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-[#1D4ED8] bg-[#EFF6FF]/75 ring-1 ring-[#1D4ED8]/25'
-                    : 'border-[#E5E2DC] bg-[#FBFAF7] hover:border-[#C7C3BA] hover:bg-[#F5F3EE]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`text-sm font-semibold ${
-                          isActive ? 'text-[#1D4ED8]' : 'text-[#1C1917]'
-                        }`}
-                      >
-                        {opt.label}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${DIFFICULTY_STYLES[opt.difficulty]}`}
-                      >
-                        {opt.difficulty}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#57534E] mt-1 leading-snug">
-                      {opt.description}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAuditionOption(opt);
-                    }}
-                    title={`Hear ${opt.label} with right-hand ${rhLabel}`}
-                    aria-label={`Hear ${opt.label} with right-hand ${rhLabel}`}
-                    className={`p-1.5 rounded-lg border transition-colors shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'border-[#1D4ED8]/40 bg-white text-[#1D4ED8] hover:bg-[#DBEAFE]'
-                        : 'border-[#D6D3CD] bg-white text-[#44403C] hover:text-[#1D4ED8] hover:border-[#1D4ED8]/40'
-                    }`}
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Exact keys & fingers for the left hand */}
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E5E2DC]/80">
-                  <span className="font-mono text-[11px] font-semibold text-[#1C1917] tracking-tight">
-                    {opt.noteLabels.join(
-                      opt.id === 'broken-arpeggio' || opt.id === 'alberti' ? ' → ' : ' + '
-                    )}
-                  </span>
-                  <span className="font-mono text-[10px] text-[#1D4ED8] font-medium whitespace-nowrap">
-                    LH {opt.fingers.join('·')}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {renderAccordionSections(false)}
     </div>
   );
 };
+
