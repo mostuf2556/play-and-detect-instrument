@@ -151,7 +151,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-2.5 mb-2.5">
-        <div>
+        <div className="min-w-0 flex-1">
           {!isPopup && (
             <>
               <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)] tracking-tight">
@@ -162,26 +162,34 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
               </p>
             </>
           )}
-          {targetNote && !targetNote.isRest && isPopup && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
-              <span className="font-semibold">
-                {targetNote.writtenNote?.replace('#', '♯')} ({targetNote.solfege})
-              </span>
-              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-              {targetNote.string !== undefined && targetNote.fret !== undefined ? (
+          {isPopup && (
+            <div className="h-5 flex items-center gap-x-2 text-xs text-[var(--cn-ink)] whitespace-nowrap overflow-hidden tabular-nums">
+              {targetNote && !targetNote.isRest ? (
                 <>
-                  <span>
-                    String {targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
+                  <span className="font-semibold shrink-0">
+                    {targetNote.writtenNote?.replace('#', '♯')} ({targetNote.solfege})
                   </span>
-                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-                  <span>{targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}</span>
-                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-                  <span className="text-[var(--cn-accent)] font-medium">
-                    {FINGER_NAMES[targetNote.finger ?? 0]}
-                  </span>
+                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+                  {targetNote.string !== undefined && targetNote.fret !== undefined ? (
+                    <>
+                      <span className="shrink-0">
+                        S{targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
+                      </span>
+                      <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+                      <span className="shrink-0">
+                        {targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}
+                      </span>
+                      <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+                      <span className="text-[var(--cn-accent)] font-medium truncate">
+                        {FINGER_NAMES[targetNote.finger ?? 0]}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[var(--cn-ink-muted)] truncate">Outside guitar range</span>
+                  )}
                 </>
               ) : (
-                <span className="text-[var(--cn-ink-muted)]">Outside guitar range</span>
+                <span className="text-[var(--cn-ink-subtle)]">Rest</span>
               )}
             </div>
           )}
@@ -274,7 +282,7 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
       {/* Popup lyrics strip: prev closest · highlighted current · next closest */}
       {isPopup && lyricWindow && (
         <div
-          className="mb-2.5 px-3 py-2 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm leading-snug"
+          className="mb-2.5 px-3 h-10 rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] flex items-center gap-x-1.5 text-sm leading-none whitespace-nowrap overflow-x-auto overflow-y-hidden"
           aria-label="Current and surrounding lyrics"
         >
           <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)] mr-1 shrink-0">
@@ -333,27 +341,31 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
         </div>
       )}
 
-      {!isPopup && targetNote && !targetNote.isRest && (
-        <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-0.5 text-xs sm:text-sm text-[var(--cn-ink)] mb-1.5 sm:mb-3">
-          <span className="font-mono text-[10px] sm:text-xs uppercase tracking-wide text-[var(--cn-ink-muted)]">
+      {!isPopup && (
+        <div className="h-6 flex items-center gap-x-2 sm:gap-x-3 text-xs sm:text-sm text-[var(--cn-ink)] mb-1.5 sm:mb-3 whitespace-nowrap overflow-hidden tabular-nums">
+          <span className="font-mono text-[10px] sm:text-xs uppercase tracking-wide text-[var(--cn-ink-muted)] shrink-0">
             Target
           </span>
-          {targetNote.string !== undefined && targetNote.fret !== undefined ? (
-            <>
-              <span className="font-semibold">
-                S{targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
-              </span>
-              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-              <span className="font-semibold">
-                {targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}
-              </span>
-              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-              <span className="text-[var(--cn-accent)] font-medium">
-                {FINGER_NAMES[targetNote.finger ?? 0]}
-              </span>
-            </>
+          {targetNote && !targetNote.isRest ? (
+            targetNote.string !== undefined && targetNote.fret !== undefined ? (
+              <>
+                <span className="font-semibold shrink-0">
+                  S{targetNote.string} ({GUITAR_STRINGS.find((s) => s.stringNumber === targetNote.string)?.name})
+                </span>
+                <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+                <span className="font-semibold shrink-0">
+                  {targetNote.fret === 0 ? 'Open' : `Fret ${targetNote.fret}`}
+                </span>
+                <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+                <span className="text-[var(--cn-accent)] font-medium truncate">
+                  {FINGER_NAMES[targetNote.finger ?? 0]}
+                </span>
+              </>
+            ) : (
+              <span className="text-[var(--cn-ink-muted)] truncate">Outside guitar range (shift octave)</span>
+            )
           ) : (
-            <span className="text-[var(--cn-ink-muted)]">Outside guitar range (shift octave)</span>
+            <span className="text-[var(--cn-ink-subtle)]">Rest</span>
           )}
         </div>
       )}
@@ -616,17 +628,20 @@ export const GuitarFretboard: React.FC<GuitarFretboardProps> = ({
       </div>
 
       {/* Concise legend with explicit text labels */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[var(--cn-ink-muted)]">
-        <span>
+      <div className="mt-2.5 min-h-[20px] flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--cn-ink-muted)]">
+        <span className="whitespace-nowrap">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent)] mr-1.5 align-middle" />
-          Target fret (number shows left-hand finger, O = open string)
+          Target fret (number = finger, O = open)
         </span>
-        {isWrongNote && detectedPos && (
-          <span>
-            <span className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--cn-danger)] bg-[var(--cn-danger-soft)] mr-1.5 align-middle" />
-            Detected pitch ({midiToNoteLabel(detectedMidi ?? 48)})
-          </span>
-        )}
+        <span
+          className={`whitespace-nowrap transition-opacity ${
+            isWrongNote && detectedPos ? 'opacity-100' : 'opacity-0 pointer-events-none select-none'
+          }`}
+          aria-hidden={!(isWrongNote && detectedPos)}
+        >
+          <span className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--cn-danger)] bg-[var(--cn-danger-soft)] mr-1.5 align-middle" />
+          Detected: {midiToNoteLabel(detectedMidi ?? 48)}
+        </span>
       </div>
       </>
       )}

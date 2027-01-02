@@ -837,6 +837,8 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       fill={
                         feedback.kind === 'wrong-note'
                           ? 'var(--cn-danger-soft)'
+                          : feedback.kind === 'close-sharp' || feedback.kind === 'close-flat'
+                          ? 'var(--cn-warn-soft)'
                           : 'var(--cn-accent-soft)'
                       }
                     />
@@ -847,6 +849,7 @@ export const PianoGrandStaff: React.FC<PianoGrandStaffProps> = ({
                       y2={bassTopY + STAFF_HEIGHT + 6}
                       stroke={cursorColor}
                       strokeWidth={1.8}
+                      strokeDasharray={feedback.kind === 'wrong-note' ? '3 2' : undefined}
                       opacity={0.75}
                     />
                     <polygon

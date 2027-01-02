@@ -1124,6 +1124,7 @@ export default function App() {
       const isTimedPlayAlong = isPlayAlongRef.current && activeSettings.playMode === 'free';
 
       setPianoMatchedMidis(expectedMidis);
+      pitchHistoryRef.current = [];
       setFeedback({
         kind: 'matched',
         detectedLabel: label,
@@ -1242,10 +1243,20 @@ export default function App() {
       const isFlute = activeSettings.instrument === 'flute';
 
       // For multi-note piano targets (Left-hand chord or Both hands), latch matching notes cleanly
-      // so neither keyboard presses nor YIN harmonics ever trigger false "Wrong note" flashes!
+      // and only show wrong-note feedback when no target note is currently ringing and a mic pitch
+      // is stable (avoiding false flashes from chord harmonics or roll transients).
       if (isPiano) {
         const expectedMidis = getPianoExpectedMidis(ev, activeSettings);
         if (expectedMidis.length > 1) {
+          const isBrokenStyle =
+            activeSettings.leftHandStyle === 'broken-arpeggio' ||
+            activeSettings.leftHandStyle === 'alberti';
+          const graceMs = isInstantPluck
+            ? 1800
+            : isBrokenStyle
+            ? 1500
+            : 480;
+          const seen = pianoNoteLastSeenRef.current;
           const matchTarget = expectedMidis.find((tMidi) =>
             activeSettings.matchMode === 'guitar-8vb'
               ? reading.midi === tMidi
@@ -1253,15 +1264,7 @@ export default function App() {
           );
 
           if (matchTarget !== undefined) {
-            const isBrokenStyle =
-              activeSettings.leftHandStyle === 'broken-arpeggio' ||
-              activeSettings.leftHandStyle === 'alberti';
-            const graceMs = isInstantPluck
-              ? 1800
-              : isBrokenStyle
-              ? 1500
-              : 480;
-            const seen = pianoNoteLastSeenRef.current;
+            pitchHistoryRef.current = [];
             seen[matchTarget] = now;
             const activeMatched = expectedMidis.filter(
               (m) => seen[m] !== undefined && now - seen[m] <= graceMs
@@ -1281,14 +1284,41 @@ export default function App() {
                 progress: activeMatched.length / expectedMidis.length,
               });
             }
-          } else if (isInstantPluck && (activeSettings.playMode === 'wait' || isPlayAlongRef.current)) {
-            const nearest = expectedMidis[0] ?? reading.midi;
-            setFeedback({
-              kind: 'wrong-note',
-              detectedLabel: reading.label,
-              detectedMidi: reading.midi,
-              direction: reading.midi > nearest ? 'higher' : 'lower',
-            });
+          } else if (activeSettings.playMode === 'wait' || isPlayAlongRef.current) {
+            const activeMatched = expectedMidis.filter(
+              (m) => seen[m] !== undefined && now - seen[m] <= graceMs
+            );
+            const nearest = expectedMidis.reduce(
+              (best, m) =>
+                Math.abs(m - reading.midi) < Math.abs(best - reading.midi) ? m : best,
+              expectedMidis[0] ?? reading.midi
+            );
+            if (isInstantPluck) {
+              setFeedback({
+                kind: 'wrong-note',
+                detectedLabel: reading.label,
+                detectedMidi: reading.midi,
+                direction: reading.midi > nearest ? 'higher' : 'lower',
+              });
+            } else if (activeMatched.length === 0) {
+              pitchHistoryRef.current.push(reading.midi);
+              if (pitchHistoryRef.current.length > 4) {
+                pitchHistoryRef.current.shift();
+              }
+              const sorted = [...pitchHistoryRef.current].sort((a, b) => a - b);
+              const medianMidi = sorted[Math.floor(sorted.length / 2)];
+              if (
+                pitchHistoryRef.current.length >= 2 &&
+                Math.abs(reading.midi - medianMidi) <= 1
+              ) {
+                setFeedback({
+                  kind: 'wrong-note',
+                  detectedLabel: reading.label,
+                  detectedMidi: reading.midi,
+                  direction: reading.midi > nearest ? 'higher' : 'lower',
+                });
+              }
+            }
           }
           // When mic hears a complex chord, let evaluatePianoChordSpectrum handle full detection
           return;
@@ -6339,18 +6369,30 @@ export default function App() {
         {/* Floating Draggable Instrument Popup */}
         {isFretboardPopup && (() => {
           const isGuitarPopup = settings.instrument === 'guitar';
-          const desiredGuitarWidth = Math.round(860 * Math.max(0.4, Math.min(1.4, settings.fretboardScale))) + 32;
-          const dynamicGuitarWidth = Math.max(280, Math.min(viewportWidth - 24, desiredGuitarWidth));
-          const safeLeft = isGuitarPopup
-            ? Math.max(12, Math.min(popupPos.x, Math.max(12, viewportWidth - dynamicGuitarWidth - 12)))
-            : popupPos.x;
+          const clampedScale = Math.max(
+            isGuitarPopup ? 0.4 : 0.6,
+            Math.min(1.4, settings.fretboardScale)
+          );
+          const desiredPopupWidth = isGuitarPopup
+            ? Math.round(860 * clampedScale) + 32
+            : settings.instrument === 'piano'
+            ? Math.min(Math.round(1044 * Math.min(1.3, clampedScale)) + 48, viewportWidth - 24)
+            : Math.round(860 * Math.min(1.25, clampedScale)) + 64;
+          const dynamicPopupWidth = Math.max(
+            280,
+            Math.min(viewportWidth - 24, desiredPopupWidth)
+          );
+          const safeLeft = Math.max(
+            12,
+            Math.min(popupPos.x, Math.max(12, viewportWidth - dynamicPopupWidth - 12))
+          );
 
           return (
             <div
               style={{
                 left: `${safeLeft}px`,
                 top: `${popupPos.y}px`,
-                width: isGuitarPopup ? `${dynamicGuitarWidth}px` : undefined,
+                width: `${dynamicPopupWidth}px`,
                 maxWidth: 'calc(100vw - 24px)',
               }}
               className="fixed z-50 bg-[var(--cn-surface)] border border-[var(--cn-border-strong)] rounded-2xl shadow-2xl overflow-hidden"
@@ -6454,7 +6496,7 @@ export default function App() {
               {isGuitarPopup && (
                 <button
                   type="button"
-                  onPointerDown={(e) => handlePopupResizePointerDown(e, dynamicGuitarWidth)}
+                  onPointerDown={(e) => handlePopupResizePointerDown(e, dynamicPopupWidth)}
                   onPointerMove={handlePopupResizePointerMove}
                   onPointerUp={handlePopupResizePointerUp}
                   onPointerCancel={handlePopupResizePointerUp}

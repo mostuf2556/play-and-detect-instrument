@@ -133,41 +133,37 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 flex-1">
           {!isPopup ? (
             <>
-              <h2 className="font-serif text-lg font-semibold text-[var(--cn-ink)] tracking-tight">
+              <h2 className="font-serif text-lg font-semibold text-[var(--cn-ink)] tracking-tight shrink-0">
                 Piano Keyboard
               </h2>
-              <span className="text-xs text-[var(--cn-ink-muted)] hidden sm:inline">
+              <span className="text-xs text-[var(--cn-ink-muted)] hidden sm:inline shrink-0">
                 C2–C6 · Two-hand guide
               </span>
-              {rightHandMidi !== null && (
-                <span className="text-xs font-mono font-semibold text-[var(--cn-accent)]">
-                  RH {formatShortNoteName(rightHandMidi)}
-                </span>
-              )}
-              {leftHandMidis.length > 0 && (
-                <span className="text-xs font-mono font-semibold text-[var(--cn-accent-2)]">
-                  LH {leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}
-                </span>
-              )}
+              <span className="text-xs font-mono font-semibold text-[var(--cn-accent)] tabular-nums whitespace-nowrap min-w-[54px]">
+                {rightHandMidi !== null ? `RH ${formatShortNoteName(rightHandMidi)}` : 'RH —'}
+              </span>
+              <span className="text-xs font-mono font-semibold text-[var(--cn-accent-2)] tabular-nums whitespace-nowrap min-w-[96px] truncate">
+                {leftHandMidis.length > 0
+                  ? `LH ${leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}`
+                  : 'LH —'}
+              </span>
             </>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
-              {rightHandMidi !== null && (
-                <span className="font-semibold text-[var(--cn-accent)]">
-                  RH: {formatShortNoteName(rightHandMidi)} (f{rightHandFinger})
-                </span>
-              )}
-              {leftHandMidis.length > 0 && (
-                <>
-                  <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">·</span>
-                  <span className="font-semibold text-[var(--cn-accent-2)]">
-                    LH: {leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}
-                  </span>
-                </>
-              )}
+            <div className="h-5 flex items-center gap-x-2 text-xs text-[var(--cn-ink)] whitespace-nowrap overflow-hidden tabular-nums min-w-0">
+              <span className="font-semibold text-[var(--cn-accent)] shrink-0">
+                {rightHandMidi !== null
+                  ? `RH: ${formatShortNoteName(rightHandMidi)} (f${rightHandFinger})`
+                  : 'RH: —'}
+              </span>
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">·</span>
+              <span className="font-semibold text-[var(--cn-accent-2)] truncate">
+                {leftHandMidis.length > 0
+                  ? `LH: ${leftHandMidis.map((m) => formatShortNoteName(m)).join(' ')}`
+                  : 'LH: —'}
+              </span>
             </div>
           )}
         </div>
@@ -469,28 +465,33 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-          <span>
+      <div className="mt-2 min-h-[20px] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span className="whitespace-nowrap">
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent)] mr-1.5 align-middle" />
-            Right hand (finger 1–5)
+            Right hand (1–5)
           </span>
-          <span>
+          <span className="whitespace-nowrap">
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-accent-2)] mr-1.5 align-middle" />
-            Left hand voicing (finger 5–1)
+            Left hand (5–1)
           </span>
-          <span>
+          <span className="whitespace-nowrap">
             <span className="inline-block w-2 h-2 rounded-full bg-[var(--cn-warn)] mr-1.5 align-middle" />
-            Middle C (C4)
+            Middle C
           </span>
-          {isWrongNote && detectedMidi !== null && (
-            <span>
-              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
-              Heard: {midiToNoteLabel(detectedMidi)}
-            </span>
-          )}
+          <span
+            className={`whitespace-nowrap font-mono tabular-nums transition-opacity ${
+              isWrongNote && detectedMidi !== null
+                ? 'opacity-100'
+                : 'opacity-0 pointer-events-none select-none'
+            }`}
+            aria-hidden={!(isWrongNote && detectedMidi !== null)}
+          >
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
+            Heard: {detectedMidi !== null ? midiToNoteLabel(detectedMidi) : 'C4'}
+          </span>
         </div>
-        <span className="hidden md:inline font-mono text-[11px] text-[var(--cn-ink-subtle)]">
+        <span className="hidden md:inline font-mono text-[11px] text-[var(--cn-ink-subtle)] whitespace-nowrap">
           Keys: A–K melody (C4–C5) · Z–M bass
         </span>
       </div>

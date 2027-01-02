@@ -285,16 +285,16 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
         {/* Left cluster: Target note + Heard note + status */}
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 min-w-0">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 min-w-[132px] tabular-nums ${statusMeta.className}`}
           >
             {statusMeta.icon}
-            {statusMeta.label}
+            <span className="truncate max-w-[180px]">{statusMeta.label}</span>
           </span>
 
           {/* Target */}
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap min-w-[96px]">
             <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)]">Target</span>
-            <span className="font-serif text-lg font-semibold leading-none text-[var(--cn-ink)]">
+            <span className="font-serif text-lg font-semibold leading-none text-[var(--cn-ink)] tabular-nums">
               {targetNote && !targetNote.isRest
                 ? targetNote.writtenNote?.replace('#', '♯')
                 : '—'}
@@ -303,7 +303,7 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
               <span className="text-xs text-[var(--cn-ink-muted)]">{targetNote.solfege}</span>
             )}
             {targetHint && (
-              <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)]">{targetHint}</span>
+              <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)] truncate max-w-[110px]">{targetHint}</span>
             )}
           </div>
 
@@ -312,9 +312,9 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
           </span>
 
           {/* Heard */}
-          <div className="flex items-baseline gap-1.5">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap min-w-[130px] tabular-nums">
             <span className="text-[11px] font-medium text-[var(--cn-ink-subtle)]">Heard</span>
-            <span className="font-mono text-sm font-semibold tabular-nums text-[var(--cn-ink)]">
+            <span className="font-mono text-sm font-semibold tabular-nums text-[var(--cn-ink)] w-[36px]">
               {latestPitch ? latestPitch.label.replace('#', '♯') : '—'}
             </span>
             {latestPitch ? (
@@ -365,14 +365,17 @@ export const DetectionFeedbackBar: React.FC<DetectionFeedbackBarProps> = ({
                 style={{ left: `${needlePct}%` }}
               />
             </div>
-            {holdProgress > 0 && (
-              <div className="h-1 w-full rounded-full bg-[var(--cn-accent-soft)] overflow-hidden">
-                <div
-                  className="h-full bg-[var(--cn-accent)] transition-[width] duration-75"
-                  style={{ width: `${holdProgress}%` }}
-                />
-              </div>
-            )}
+            <div
+              className={`h-1 w-full rounded-full bg-[var(--cn-accent-soft)] overflow-hidden transition-opacity ${
+                holdProgress > 0 ? 'opacity-100' : 'opacity-0'
+              }`}
+              aria-hidden={holdProgress === 0}
+            >
+              <div
+                className="h-full bg-[var(--cn-accent)] transition-[width] duration-75"
+                style={{ width: `${holdProgress}%` }}
+              />
+            </div>
           </div>
 
           <div

@@ -278,7 +278,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div>
+        <div className="min-w-0 flex-1">
           {!isPopup ? (
             <>
               <h2 className="font-serif text-xl font-semibold text-[var(--cn-ink)] tracking-tight">
@@ -293,16 +293,16 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
               </p>
             </>
           ) : (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--cn-ink)]">
-              <span className="font-semibold" style={{ color: activeColor }}>
+            <div className="h-5 flex items-center gap-x-2 text-xs text-[var(--cn-ink)] whitespace-nowrap overflow-hidden tabular-nums">
+              <span className="font-semibold shrink-0" style={{ color: activeColor }}>
                 {isRecorder
                   ? `${recorderFingering.writtenLabel} → ${recorderFingering.soundingLabel} (${recorderFingering.register})`
                   : `${boehmFingering.label} (${boehmFingering.register})`}
               </span>
-              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)]">
+              <span aria-hidden="true" className="text-[var(--cn-ink-subtle)] shrink-0">
                 ·
               </span>
-              <span className="font-mono text-[var(--cn-ink-muted)]">
+              <span className="font-mono text-[var(--cn-ink-muted)] truncate">
                 {isRecorder ? recorderFingering.summary : boehmFingering.summary}
               </span>
             </div>
@@ -430,29 +430,32 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
       {(isPopup || !folded) && (
       <>
       <div className="rounded-xl border border-[var(--cn-border)] bg-[var(--cn-surface-soft)] p-3.5 space-y-3">
-        {/* Live Fingering Summary Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--cn-border)]">
-          <div className="flex flex-wrap items-baseline gap-2.5">
+        {/* Live Fingering Summary Strip (fixed height so changing tips/summaries never bounce the diagram) */}
+        <div className="flex flex-col gap-1 pb-2 border-b border-[var(--cn-border)]">
+          <div className="h-8 flex items-baseline gap-2.5 whitespace-nowrap overflow-hidden tabular-nums">
             <span
-              className="font-serif text-3xl font-semibold leading-none"
+              className="font-serif text-3xl font-semibold leading-none shrink-0 w-[3.4rem]"
               style={{ color: activeColor }}
             >
               {isRecorder ? recorderFingering.writtenLabel : boehmFingering.label}
             </span>
             {isRecorder && (
-              <span className="font-mono text-xs text-[var(--cn-ink-muted)]">
+              <span className="font-mono text-xs text-[var(--cn-ink-muted)] shrink-0">
                 sounds <strong className="text-[var(--cn-ink)]">{recorderFingering.soundingLabel}</strong>{' '}
                 ({midiToFrequency(recorderFingering.soundingMidi, refHz).toFixed(1)} Hz)
               </span>
             )}
-            <span className="px-2 py-0.5 rounded-md bg-[var(--cn-surface-well)] text-[11px] font-semibold text-[var(--cn-ink-2)]">
+            <span className="px-2 py-0.5 rounded-md bg-[var(--cn-surface-well)] text-[11px] font-semibold text-[var(--cn-ink-2)] shrink-0">
               {isRecorder ? `${recorderFingering.register} register` : `${boehmFingering.register} register`}
             </span>
-            <span className="font-mono text-xs font-semibold text-[var(--cn-ink)]">
+            <span className="font-mono text-xs font-semibold text-[var(--cn-ink)] truncate">
               {isRecorder ? recorderFingering.summary : boehmFingering.summary}
             </span>
           </div>
-          <span className="text-xs italic text-[var(--cn-ink-muted)]">
+          <span
+            className="text-xs italic text-[var(--cn-ink-muted)] h-4 leading-4 truncate"
+            title={isRecorder ? recorderFingering.airTip : boehmFingering.airTip}
+          >
             {isRecorder ? recorderFingering.airTip : boehmFingering.airTip}
           </span>
         </div>
@@ -950,9 +953,9 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
       </div>
 
       {/* Compact legend */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
+      <div className="mt-2.5 min-h-[20px] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cn-ink-muted)]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <span>
+          <span className="whitespace-nowrap">
             <span
               className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle"
               style={{ backgroundColor: activeColor }}
@@ -960,7 +963,7 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
             {isRecorder ? 'Covered hole' : 'Closed (pressed) key'}
           </span>
           {isRecorder && (
-            <span>
+            <span className="whitespace-nowrap">
               <span
                 className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle border border-[var(--cn-ink)]"
                 style={{ background: `linear-gradient(90deg, ${activeColor} 50%, #FFFFFF 50%)` }}
@@ -968,18 +971,23 @@ export const FluteFingeringView: React.FC<FluteFingeringViewProps> = ({
               Half-hole / pinched thumb
             </span>
           )}
-          <span>
+          <span className="whitespace-nowrap">
             <span className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--cn-ink-subtle)] bg-white mr-1.5 align-middle" />
             {isRecorder ? 'Open hole' : 'Open key'}
           </span>
-          {isWrongNote && detectedMidi !== null && (
-            <span>
-              <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
-              Heard: {midiToNoteLabel(detectedMidi).replace('#', '♯')}
-            </span>
-          )}
+          <span
+            className={`whitespace-nowrap font-mono tabular-nums transition-opacity ${
+              isWrongNote && detectedMidi !== null
+                ? 'opacity-100'
+                : 'opacity-0 pointer-events-none select-none'
+            }`}
+            aria-hidden={!(isWrongNote && detectedMidi !== null)}
+          >
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-[var(--cn-danger)] mr-1.5 align-middle" />
+            Heard: {detectedMidi !== null ? midiToNoteLabel(detectedMidi).replace('#', '♯') : 'C5'}
+          </span>
         </div>
-        <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)]">
+        <span className="font-mono text-[11px] text-[var(--cn-ink-subtle)] whitespace-nowrap">
           {isRecorder ? 'Yamaha YRS-24B · A4 = 442 Hz · 8va sounding' : 'Concert pitch (A4 = 440 Hz)'}
         </span>
       </div>
